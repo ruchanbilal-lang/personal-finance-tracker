@@ -307,6 +307,10 @@ def dashboard():
         RecurringTransaction.next_run_date <= today,
     ).count()
 
+    from routes.reports import compute_cashflow_forecast
+    cashflow_forecast = compute_cashflow_forecast(uid, days=30, today=today)
+    cashflow_alert = cashflow_forecast if cashflow_forecast['cash_crunch'] else None
+
     return render_template(
         'dashboard.html',
         total_balance=total_balance,
@@ -329,6 +333,7 @@ def dashboard():
         accounts_count=accounts_count,
         has_multiple_accounts=has_multiple_accounts,
         due_recurring_count=due_recurring_count,
+        cashflow_alert=cashflow_alert,
         month_options=month_options,
         selected_month_value=selected_month_value,
         selected_month_label=selected_month_label,

@@ -35,6 +35,17 @@
     </form>
 </div>
 
+<!-- Proactive 30-Day Cashflow Crunch Warning -->
+{% if cashflow_alert %}
+<div class="bg-red-900/30 border border-red-500/70 rounded-xl p-4 mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div class="text-sm text-red-200">
+        <strong>📉 30 Günlük Nakit Sıkışıklığı Uyarısı:</strong>
+        Planlı ödemeler ve düzenli giderlerle birlikte <strong>{{ cashflow_alert.min_balance_date|tr_date }}</strong> tarihinde tahmini bakiyeniz <strong>{{ cashflow_alert.min_balance|tl }}</strong> seviyesine düşebilir.
+    </div>
+    <a href="{{ url_for('reports.index') }}" class="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition shrink-0">Tahmini İncele →</a>
+</div>
+{% endif %}
+
 <!-- Due Recurring Transactions Banner -->
 {% if due_recurring_count and due_recurring_count > 0 %}
 <div class="bg-blue-900/30 border border-blue-500/60 rounded-xl p-4 mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -115,7 +126,7 @@
         <p class="text-2xl xl:text-3xl font-bold mt-1 text-blue-400">{{ income_sum|tl }}</p>
         <p class="text-xs text-gray-500 mt-1">
             {% if savings_rate is not none %}
-                Net: <span class="{{ 'text-green-400' if net_month >= 0 else 'text-red-400' }}">{{ net_month|tl }}</span> (%{{ '%.0f'|format(savings_rate) }})
+                Net: <span class="{{ 'text-green-400' if net_month >= 0 else 'text-red-400' }}">{{ net_month|tl }}</span> ({{ savings_rate|pct(0) }})
             {% else %}
                 Seçili dönem gelirleri
             {% endif %}

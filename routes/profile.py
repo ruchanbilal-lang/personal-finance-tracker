@@ -175,7 +175,7 @@ def import_json():
             return None
 
     acc_id_map = {}
-    counts = {'accounts': 0, 'transactions': 0, 'payments': 0, 'budgets': 0, 'goals': 0}
+    counts = {'accounts': 0, 'transactions': 0, 'payments': 0, 'budgets': 0, 'goals': 0, 'recurring': 0}
 
     try:
         for item in (payload.get('accounts') or [])[:200]:
@@ -244,14 +244,23 @@ def import_json():
         for item in (payload.get('budgets') or [])[:500]:
             if not isinstance(item, dict):
                 continue
-            cat = str(item.get('category') or '').strip()
+            cat = str(item.get('category') or '').strip()[:50]
             lim = parse_money(item.get('limit_amount'), allow_zero=True)
             m = _iso_date(item.get('month'))
             if not cat or lim is None or m is None:
                 continue
-            db.session.add(Budget(
-                user_id=uid, category=cat[:50], limit_amount=lim, month=m.replace(day=1),
-            ))
+            m_first = m.replace(day=1)
+            existing_b = Budget.query.filter(
+                Budget.user_id == uid,
+                Budget.month == m_first,
+                db.func.lower(Budget.category) == cat.lower(),
+            ).first()
+            if existing_b is not None:
+                existing_b.limit_amount = lim
+            else:
+                db.session.add(Budget(
+                    user_id=uid, category=cat, limit_amount=lim, month=m_first,
+                ))
             counts['budgets'] += 1
 
         for item in (payload.get('savings_goals') or [])[:200]:
@@ -282,7 +291,10 @@ def import_json():
             nrd = _iso_date(item.get('next_run_date')) or date.today()
             if not mapped_acc_id or not name or rtype not in ('income', 'expense') or amt is None:
                 continue
-            dom = int(item.get('day_of_month') or nrd.day)
+            try:
+                dom = int(item.get('day_of_month') or nrd.day)
+            except (TypeError, ValueError):
+                dom = nrd.day
             dom = max(1, min(31, dom))
             db.session.add(RecurringTransaction(
                 user_id=uid,
@@ -296,6 +308,7 @@ def import_json():
                 next_run_date=nrd,
                 active=bool(item.get('active', True)),
             ))
+            counts['recurring'] += 1
 
         db.session.commit()
     except Exception:
@@ -305,7 +318,8 @@ def import_json():
 
     flash(
         f"Yedek yüklendi: {counts['accounts']} hesap, {counts['transactions']} hareket, "
-        f"{counts['payments']} ödeme/borç, {counts['budgets']} bütçe, {counts['goals']} hedef.",
+        f"{counts['payments']} ödeme/borç, {counts['budgets']} bütçe, {counts['goals']} hedef, "
+        f"{counts['recurring']} düzenli işlem.",
         'success',
     )
     return redirect(url_for('profile.index'))

@@ -20,7 +20,7 @@
             <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">↻ Geçen Aydan Kopyala</button>
         </form>
         {% endif %}
-        <a href="{{ url_for('budgets.add_budget') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Bütçe</a>
+        <a href="{{ url_for('budgets.add_budget', month=selected_month_value) }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Bütçe</a>
     </div>
 </div>
 
@@ -57,7 +57,8 @@
             {% set b = row.budget %}
             <tr class="hover:bg-gray-700/40 transition {{ 'bg-red-950/20' if row.over else '' }}">
                 <td class="px-4 py-3 font-medium text-white whitespace-nowrap">
-                    {{ b.category }}
+                    <a href="{{ url_for('transactions.list_transactions', category=b.category, start_date=month_start_iso, end_date=month_end_iso, type='expense') }}"
+                       class="hover:text-green-400 transition" title="Bu kategorideki harcamaları gör">{{ b.category }} →</a>
                     {% if row.over %}
                     <span class="ml-1.5 inline-block bg-red-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">AŞILDI</span>
                     {% elif row.warning %}

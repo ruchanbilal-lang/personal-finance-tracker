@@ -54,6 +54,7 @@ def list_budgets():
     ).filter(
         Transaction.user_id == uid,
         Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
         Transaction.date >= month_start,
         Transaction.date <= month_end,
     ).group_by(Transaction.category).all()
@@ -92,6 +93,8 @@ def list_budgets():
         month_options=month_options,
         selected_month_value=selected_month_value,
         selected_month_label=selected_month_label,
+        month_start_iso=month_start.isoformat(),
+        month_end_iso=(next_month_start - timedelta(days=1)).isoformat(),
         has_prev_budgets=has_prev_budgets,
     )
 
@@ -132,14 +135,16 @@ def copy_previous_month():
 
 @budgets_bp.route('/add', methods=['GET', 'POST'])
 def add_budget():
+    today = date.today()
+    default_month = _parse_month(request.args.get('month', ''), today)
     if request.method == 'POST':
         uid = session['user_id']
         category = (request.form.get('category') or '').strip()
         limit_amount = parse_money(request.form.get('limit_amount'), allow_zero=True)
+        month = _parse_month(request.form.get('month', ''), today)
         if not category or limit_amount is None:
             flash('Geçerli bir kategori ve limit tutarı girin.', 'error')
-            return render_template('add_budget.html'), 400
-        month = date.today().replace(day=1)
+            return render_template('add_budget.html', selected_month_value=month.strftime('%Y-%m')), 400
         existing = Budget.query.filter(
             Budget.user_id == uid,
             Budget.month == month,
@@ -149,14 +154,14 @@ def add_budget():
             existing.limit_amount = limit_amount
             db.session.commit()
             flash(f'"{existing.category}" bütçe limiti güncellendi.', 'success')
-            return redirect(url_for('budgets.list_budgets'))
+            return redirect(url_for('budgets.list_budgets', month=month.strftime('%Y-%m')))
 
         budget = Budget(user_id=uid, category=category[:50], limit_amount=limit_amount, month=month)
         db.session.add(budget)
         db.session.commit()
         flash('Bütçe başarıyla eklendi.', 'success')
-        return redirect(url_for('budgets.list_budgets'))
-    return render_template('add_budget.html')
+        return redirect(url_for('budgets.list_budgets', month=month.strftime('%Y-%m')))
+    return render_template('add_budget.html', selected_month_value=default_month.strftime('%Y-%m'))
 
 
 @budgets_bp.route('/edit/<int:id>', methods=['GET', 'POST'])
@@ -172,11 +177,20 @@ def edit_budget(id):
         if not category or limit_amount is None:
             flash('Geçerli bir kategori ve limit tutarı girin.', 'error')
             return render_template('edit_budget.html', budget=budget), 400
+        dup = Budget.query.filter(
+            Budget.user_id == uid,
+            Budget.month == budget.month,
+            Budget.id != budget.id,
+            func.lower(Budget.category) == category.lower(),
+        ).first()
+        if dup is not None:
+            flash(f'"{dup.category}" için bu ayda zaten bir bütçe tanımlı.', 'error')
+            return render_template('edit_budget.html', budget=budget), 400
         budget.category = category[:50]
         budget.limit_amount = limit_amount
         db.session.commit()
         flash('Bütçe güncellendi.', 'success')
-        return redirect(url_for('budgets.list_budgets'))
+        return redirect(url_for('budgets.list_budgets', month=budget.month.strftime('%Y-%m')))
     return render_template('edit_budget.html', budget=budget)
 
 
