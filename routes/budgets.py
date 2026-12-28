@@ -1,3 +1,4 @@
+import math
 from datetime import date, timedelta
 from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
@@ -83,6 +84,45 @@ def list_budgets():
     prev_month = _shift_month(month_start.year, month_start.month, -1)
     has_prev_budgets = Budget.query.filter_by(user_id=uid, month=prev_month).count() > 0
 
+    # Smart 3-month spending-based budget suggestions for unbudgeted categories
+    existing_budget_cats = {b.category.lower() for b in budgets}
+    hist_start = _shift_month(month_start.year, month_start.month, -3)
+    hist_rows = db.session.query(
+        Transaction.category,
+        func.sum(Transaction.amount),
+    ).filter(
+        Transaction.user_id == uid,
+        Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
+        Transaction.date >= hist_start,
+        Transaction.date <= month_end,
+    ).group_by(Transaction.category).all()
+    # Count distinct active months in the window (at least 1)
+    hist_dates = db.session.query(Transaction.date).filter(
+        Transaction.user_id == uid,
+        Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
+        Transaction.date >= hist_start,
+        Transaction.date <= month_end,
+    ).all()
+    active_months = max(1, len({(d.year, d.month) for (d,) in hist_dates}))
+    suggestions = []
+    for cat, total_amt in hist_rows:
+        if not cat or cat.lower() in existing_budget_cats:
+            continue
+        avg_val = to_money(to_money(total_amt) / Decimal(active_months))
+        if avg_val <= 0:
+            continue
+        # Round up nicely to nearest 100 TL (min 100 TL)
+        suggested_limit = Decimal(max(100, math.ceil(float(avg_val) / 100.0) * 100)).quantize(Decimal('0.01'))
+        suggestions.append({
+            'category': cat,
+            'avg_spent': avg_val,
+            'suggested_limit': suggested_limit,
+        })
+    suggestions.sort(key=lambda s: s['avg_spent'], reverse=True)
+    suggestions = suggestions[:5]
+
     return render_template(
         'budgets.html',
         budgets=budgets,
@@ -96,6 +136,7 @@ def list_budgets():
         month_start_iso=month_start.isoformat(),
         month_end_iso=(next_month_start - timedelta(days=1)).isoformat(),
         has_prev_budgets=has_prev_budgets,
+        suggestions=suggestions,
     )
 
 

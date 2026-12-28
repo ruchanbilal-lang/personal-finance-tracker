@@ -146,6 +146,7 @@ def index():
 
     monthly = {m: {'income': Decimal('0.00'), 'expense': Decimal('0.00')} for m in range(1, 13)}
     cat_expenses = {}
+    cat_incomes = {}
     acct_flow = {}
 
     for t in txns:
@@ -156,6 +157,7 @@ def index():
             acct_flow.setdefault(t.account_id, {'in': Decimal('0.00'), 'out': Decimal('0.00')})['in'] += amt
             if not is_transfer:
                 monthly[m]['income'] += amt
+                cat_incomes[t.category] = cat_incomes.get(t.category, Decimal('0.00')) + amt
         else:
             acct_flow.setdefault(t.account_id, {'in': Decimal('0.00'), 'out': Decimal('0.00')})['out'] += amt
             if not is_transfer:
@@ -191,6 +193,11 @@ def index():
     for cat, amt in sorted(cat_expenses.items(), key=lambda kv: kv[1], reverse=True):
         pct = float(amt / annual_expense * 100) if annual_expense > 0 else 0.0
         category_rows.append({'category': cat, 'amount': amt, 'percent': pct})
+
+    income_category_rows = []
+    for cat, amt in sorted(cat_incomes.items(), key=lambda kv: kv[1], reverse=True):
+        pct = float(amt / annual_income * 100) if annual_income > 0 else 0.0
+        income_category_rows.append({'category': cat, 'amount': amt, 'percent': pct})
 
     accounts = Account.query.filter_by(user_id=uid).order_by(Account.id.asc()).all()
     account_rows = []
@@ -265,6 +272,7 @@ def index():
         annual_rate=annual_rate,
         monthly_rows=monthly_rows,
         category_rows=category_rows,
+        income_category_rows=income_category_rows,
         account_rows=account_rows,
         txn_count=len(txns),
         avg_monthly_expense=avg_monthly_expense,

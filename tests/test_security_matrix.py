@@ -20,6 +20,7 @@ PROTECTED_GET_ROUTES = [
     '/transactions/',
     '/transactions/add',
     '/transactions/import',
+    '/transactions/import-template',
     '/transactions/export',
     '/payments/',
     '/payments/add',

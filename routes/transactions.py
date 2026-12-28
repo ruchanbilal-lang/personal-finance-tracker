@@ -499,6 +499,23 @@ def _parse_import_amount(raw: str):
     return (-val if negative else val)
 
 
+@transactions_bp.route('/import-template')
+def download_import_template():
+    """Download a ready-to-fill Turkish Excel CSV sample template (UTF-8 BOM + ';')."""
+    today_str = date.today().strftime('%d.%m.%Y')
+    out = io.StringIO()
+    out.write('\ufeff')
+    writer = csv.writer(out, delimiter=';')
+    writer.writerow(['Tarih', 'Tür', 'Tutar', 'Kategori', 'Açıklama', 'Kişi'])
+    writer.writerow([today_str, 'Gider', '450,50', 'Market', 'Haftalık alışveriş', ''])
+    writer.writerow([today_str, 'Gelir', '35000,00', 'Maaş', 'Aylık maaş', ''])
+    return Response(
+        out.getvalue(),
+        mimetype='text/csv; charset=utf-8',
+        headers={'Content-Disposition': 'attachment; filename=ornek_hareket_sablonu.csv'},
+    )
+
+
 @transactions_bp.route('/import', methods=['GET', 'POST'])
 def import_csv():
     uid = session['user_id']

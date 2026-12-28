@@ -97,7 +97,33 @@
 <div class="bg-gray-800 border border-gray-700 p-8 rounded-xl text-center">
     <p class="text-gray-300 font-medium mb-1">Bu ay için tanımlı bütçe yok.</p>
     <p class="text-gray-500 text-sm mb-4">Kategorilere aylık harcama limiti koyarak aşım uyarıları alabilirsiniz.</p>
-    <a href="{{ url_for('budgets.add_budget') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium">İlk Bütçeyi Ekle</a>
+    <a href="{{ url_for('budgets.add_budget', month=selected_month_value) }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium">İlk Bütçeyi Ekle</a>
+</div>
+{% endif %}
+
+{% if suggestions %}
+<div class="mt-6 bg-gray-800 border border-blue-500/40 rounded-xl p-5 shadow">
+    <div class="mb-3">
+        <h3 class="text-sm font-semibold text-blue-300">💡 Son Harcamalarına Göre Bütçe Önerileri</h3>
+        <p class="text-xs text-gray-400 mt-0.5">Henüz bütçe tanımlanmamış harcama kategorilerin için geçmiş ortalamana göre tek tıkla limit oluştur:</p>
+    </div>
+    <div class="flex flex-wrap gap-2.5">
+        {% for s in suggestions %}
+        <form method="POST" action="{{ url_for('budgets.add_budget') }}" class="inline-flex items-center gap-2 bg-gray-900/60 border border-gray-700 rounded-lg px-3 py-2 text-xs">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="category" value="{{ s.category }}">
+            <input type="hidden" name="limit_amount" value="{{ '%.2f'|format(s.suggested_limit) }}">
+            <input type="hidden" name="month" value="{{ selected_month_value }}">
+            <div>
+                <span class="font-semibold text-white">{{ s.category }}</span>
+                <span class="text-gray-400 ml-1">(Ort. {{ s.avg_spent|tl }})</span>
+            </div>
+            <button type="submit" class="bg-green-600 hover:bg-green-700 text-white font-semibold px-2.5 py-1 rounded transition">
+                + {{ s.suggested_limit|tl }}
+            </button>
+        </form>
+        {% endfor %}
+    </div>
 </div>
 {% endif %}
 {% endblock %}

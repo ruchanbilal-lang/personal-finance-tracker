@@ -122,7 +122,14 @@
         <p class="text-xs text-gray-500 mt-1">Tüm hesaplar toplamı</p>
     </div>
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
-        <h3 class="text-sm font-medium text-gray-400">{{ selected_month_label }} Gelir</h3>
+        <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-medium text-gray-400">{{ selected_month_label }} Gelir</h3>
+            {% if income_delta_pct is not none %}
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full {{ 'bg-green-900/40 text-green-300' if income_delta_pct >= 0 else 'bg-red-900/40 text-red-300' }}" title="Geçen aya göre">
+                {{ '↑' if income_delta_pct >= 0 else '↓' }} {{ income_delta_pct|abs|pct(0) }}
+            </span>
+            {% endif %}
+        </div>
         <p class="text-2xl xl:text-3xl font-bold mt-1 text-blue-400">{{ income_sum|tl }}</p>
         <p class="text-xs text-gray-500 mt-1">
             {% if savings_rate is not none %}
@@ -133,7 +140,14 @@
         </p>
     </div>
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
-        <h3 class="text-sm font-medium text-gray-400">{{ selected_month_label }} Gider</h3>
+        <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-medium text-gray-400">{{ selected_month_label }} Gider</h3>
+            {% if expense_delta_pct is not none %}
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full {{ 'bg-red-900/40 text-red-300' if expense_delta_pct > 0 else 'bg-green-900/40 text-green-300' }}" title="Geçen aya göre">
+                {{ '↑' if expense_delta_pct > 0 else '↓' }} {{ expense_delta_pct|abs|pct(0) }}
+            </span>
+            {% endif %}
+        </div>
         <p class="text-2xl xl:text-3xl font-bold mt-1 text-red-400">{{ expense_sum|tl }}</p>
         <p class="text-xs text-gray-500 mt-1">{{ categories|length }} aktif kategori</p>
     </div>

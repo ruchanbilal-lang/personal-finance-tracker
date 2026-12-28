@@ -26,7 +26,11 @@
     </form>
 
     <div class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow text-sm text-gray-300 space-y-3">
-        <h3 class="text-base font-semibold text-white">Desteklenen CSV Formatı</h3>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-semibold text-white">Desteklenen CSV Formatı</h3>
+            <a href="{{ url_for('transactions.download_import_template') }}"
+               class="text-xs bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-medium transition">⬇ Örnek CSV Şablonu</a>
+        </div>
         <p class="text-xs text-gray-400">Virgül (<code>,</code>) veya noktalı virgül (<code>;</code>) ayırıcılı, UTF-8 / Windows Türkçe kodlamalı dosyalar otomatik tanınır:</p>
         <pre class="bg-gray-900 border border-gray-700 rounded-lg p-3 text-xs text-green-300 overflow-x-auto">Tarih;Tür;Tutar;Kategori;Açıklama;Kişi
 28.12.2026;Gider;450,50;Market;Migros alışverişi;

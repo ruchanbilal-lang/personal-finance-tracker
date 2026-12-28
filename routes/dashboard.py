@@ -234,6 +234,21 @@ def dashboard():
     prev_dict = {c: to_money(amt or 0) for c, amt in prev_month_data}
 
     prev_month_total_expense = sum(prev_dict.values(), Decimal('0.00'))
+    prev_month_total_income = to_money(db.session.query(func.sum(Transaction.amount)).filter(
+        Transaction.user_id == uid,
+        Transaction.type == 'income',
+        Transaction.category != 'Transfer',
+        Transaction.date >= prev_month_start,
+        Transaction.date <= prev_month_end,
+    ).scalar() or 0)
+    income_delta_pct = (
+        float((income_sum - prev_month_total_income) / prev_month_total_income * 100)
+        if prev_month_total_income > 0 else None
+    )
+    expense_delta_pct = (
+        float((expense_sum - prev_month_total_expense) / prev_month_total_expense * 100)
+        if prev_month_total_expense > 0 else None
+    )
 
     # Current-month spending pace & end-of-month projection
     spending_pace = None
@@ -344,6 +359,8 @@ def dashboard():
         expense_sum=expense_sum,
         net_month=net_month,
         savings_rate=savings_rate,
+        income_delta_pct=income_delta_pct,
+        expense_delta_pct=expense_delta_pct,
         pending_payments=pending_payments,
         categories=categories,
         amounts=category_amounts,
