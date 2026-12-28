@@ -349,8 +349,10 @@ def dashboard():
     ).count()
 
     from routes.reports import compute_cashflow_forecast
+    from routes.assets import compute_portfolio_summary
     cashflow_forecast = compute_cashflow_forecast(uid, days=30, today=today)
     cashflow_alert = cashflow_forecast if cashflow_forecast['cash_crunch'] else None
+    portfolio_summary = compute_portfolio_summary(uid)
 
     return render_template(
         'dashboard.html',
@@ -378,6 +380,7 @@ def dashboard():
         due_recurring_count=due_recurring_count,
         cashflow_alert=cashflow_alert,
         spending_pace=spending_pace,
+        portfolio_summary=portfolio_summary,
         month_options=month_options,
         selected_month_value=selected_month_value,
         selected_month_label=selected_month_label,

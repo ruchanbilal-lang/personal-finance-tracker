@@ -2,7 +2,7 @@
 import json
 from datetime import date, datetime, timezone
 from flask import Blueprint, Response, flash, redirect, render_template, request, session, url_for
-from models import Account, Budget, RecurringTransaction, SavingsGoal, Transaction, UpcomingPayment, User, db
+from models import Account, Asset, Budget, RecurringTransaction, SavingsGoal, Transaction, UpcomingPayment, User, db
 
 profile_bp = Blueprint('profile', __name__)
 
@@ -15,6 +15,7 @@ def _profile_stats(uid: int) -> dict:
         'budgets': Budget.query.filter_by(user_id=uid).count(),
         'goals': SavingsGoal.query.filter_by(user_id=uid).count(),
         'recurring': RecurringTransaction.query.filter_by(user_id=uid, active=True).count(),
+        'assets': Asset.query.filter_by(user_id=uid).count(),
     }
 
 
@@ -80,6 +81,7 @@ def export_json():
     budgets = Budget.query.filter_by(user_id=uid).order_by(Budget.month.desc()).all()
     goals = SavingsGoal.query.filter_by(user_id=uid).order_by(SavingsGoal.id.asc()).all()
     recurring = RecurringTransaction.query.filter_by(user_id=uid).order_by(RecurringTransaction.id.asc()).all()
+    assets = Asset.query.filter_by(user_id=uid).order_by(Asset.id.asc()).all()
 
     payload = {
         'exported_at': datetime.now(timezone.utc).isoformat(),
@@ -139,6 +141,15 @@ def export_json():
             }
             for r in recurring
         ],
+        'assets': [
+            {
+                'id': a.id, 'name': a.name, 'asset_type': a.asset_type,
+                'symbol': a.symbol, 'quantity': str(a.quantity),
+                'unit_cost': str(a.unit_cost), 'current_price': str(a.current_price),
+                'notes': a.notes,
+            }
+            for a in assets
+        ],
     }
     filename = f'finans_yedek_{date.today().isoformat()}.json'
     return Response(
@@ -177,7 +188,7 @@ def import_json():
             return None
 
     acc_id_map = {}
-    counts = {'accounts': 0, 'transactions': 0, 'payments': 0, 'budgets': 0, 'goals': 0, 'recurring': 0}
+    counts = {'accounts': 0, 'transactions': 0, 'payments': 0, 'budgets': 0, 'goals': 0, 'recurring': 0, 'assets': 0}
 
     try:
         for item in (payload.get('accounts') or [])[:200]:
@@ -314,6 +325,31 @@ def import_json():
             ))
             counts['recurring'] += 1
 
+        from routes.assets import VALID_ASSET_TYPES, parse_quantity
+        for item in (payload.get('assets') or [])[:300]:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get('name') or '').strip()
+            atype = str(item.get('asset_type') or 'other').strip().lower()
+            if atype not in VALID_ASSET_TYPES:
+                atype = 'other'
+            qty = parse_quantity(item.get('quantity'))
+            uc = parse_money(item.get('unit_cost', 0), allow_zero=True)
+            cp = parse_money(item.get('current_price', 0), allow_zero=True)
+            if not name or qty is None or uc is None or cp is None:
+                continue
+            db.session.add(Asset(
+                user_id=uid,
+                name=name[:120],
+                asset_type=atype,
+                symbol=(str(item.get('symbol') or '').strip().upper()[:20] or None),
+                quantity=qty,
+                unit_cost=uc,
+                current_price=cp,
+                notes=(str(item.get('notes') or '').strip()[:240] or None),
+            ))
+            counts['assets'] += 1
+
         db.session.commit()
     except Exception:
         db.session.rollback()
@@ -323,7 +359,7 @@ def import_json():
     flash(
         f"Yedek yüklendi: {counts['accounts']} hesap, {counts['transactions']} hareket, "
         f"{counts['payments']} ödeme/borç, {counts['budgets']} bütçe, {counts['goals']} hedef, "
-        f"{counts['recurring']} düzenli işlem.",
+        f"{counts['recurring']} düzenli işlem, {counts['assets']} varlık.",
         'success',
     )
     return redirect(url_for('profile.index'))

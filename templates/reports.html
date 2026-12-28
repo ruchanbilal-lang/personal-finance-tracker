@@ -271,6 +271,88 @@
         {% endif %}
     </div>
 </div>
+
+<!-- Month-over-Month Category Delta & Fixed Commitments Burden -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-5 rounded-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+                <h3 class="text-base font-semibold">📊 Aylar Arası Harcama Değişimi</h3>
+                <p class="text-xs text-gray-400">{{ mom_prev_label }} → {{ mom_cur_label }} (en çok artanlar üstte)</p>
+            </div>
+        </div>
+        {% if mom_category_rows %}
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="text-xs text-gray-400 uppercase border-b border-gray-700">
+                    <tr>
+                        <th class="py-2 text-left">Kategori</th>
+                        <th class="py-2 text-right whitespace-nowrap">Geçen Ay</th>
+                        <th class="py-2 text-right whitespace-nowrap">Bu Ay</th>
+                        <th class="py-2 text-right whitespace-nowrap">Fark</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-700/60">
+                    {% for row in mom_category_rows[:10] %}
+                    <tr>
+                        <td class="py-2 font-medium text-gray-100 whitespace-nowrap">{{ row.category }}</td>
+                        <td class="py-2 text-right text-gray-400 whitespace-nowrap tabular-nums">{{ row.previous|tl }}</td>
+                        <td class="py-2 text-right text-gray-100 whitespace-nowrap tabular-nums">{{ row.current|tl }}</td>
+                        <td class="py-2 text-right font-semibold whitespace-nowrap tabular-nums {{ 'text-red-400' if row.delta > 0 else ('text-green-400' if row.delta < 0 else 'text-gray-400') }}">
+                            {{ '+' if row.delta > 0 else '' }}{{ row.delta|tl }}
+                            {% if row.delta_pct is not none %}
+                            <span class="text-xs font-normal">({{ '+' if row.delta_pct > 0 else '' }}{{ row.delta_pct|pct(0) }})</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-sm text-gray-500 py-4 text-center">Son iki ayda gider hareketi bulunmuyor.</p>
+        {% endif %}
+    </div>
+
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-5 rounded-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+                <h3 class="text-base font-semibold">🔁 Sabit Gider &amp; Abonelik Yükü</h3>
+                <p class="text-xs text-gray-400">Aktif düzenli gider kurallarınızın aylık ve yıllık maliyeti</p>
+            </div>
+            <a href="{{ url_for('recurring.list_recurring') }}" class="text-xs text-blue-400 hover:text-blue-300 no-print">Kuralları Yönet →</a>
+        </div>
+        <div class="grid grid-cols-2 gap-3 mb-4">
+            <div class="bg-gray-900/50 border border-gray-700/60 rounded-lg p-3">
+                <p class="text-xs text-gray-400">Aylık Sabit Yük ({{ fixed_burden.expense_count }} kural)</p>
+                <p class="text-lg font-bold text-red-400 whitespace-nowrap tabular-nums mt-0.5">{{ fixed_burden.monthly_expense|tl }}</p>
+            </div>
+            <div class="bg-gray-900/50 border border-gray-700/60 rounded-lg p-3">
+                <p class="text-xs text-gray-400">Yıllık Sabit Yük (×12)</p>
+                <p class="text-lg font-bold text-yellow-400 whitespace-nowrap tabular-nums mt-0.5">{{ fixed_burden.annual_expense|tl }}</p>
+            </div>
+        </div>
+        {% if fixed_burden.income_ratio_pct is not none %}
+        <p class="text-xs text-gray-300 mb-3">
+            Sabit giderleriniz aylık ortalama gelirinizin
+            <strong class="{{ 'text-red-400' if fixed_burden.income_ratio_pct >= 50 else 'text-green-400' }}">{{ fixed_burden.income_ratio_pct|pct(1) }}</strong>
+            kısmını oluşturuyor.
+        </p>
+        {% endif %}
+        {% if fixed_burden.top_rules %}
+        <ul class="divide-y divide-gray-700/60 text-sm">
+            {% for r in fixed_burden.top_rules %}
+            <li class="py-2 flex items-center justify-between gap-2">
+                <span class="text-gray-200 truncate">{{ r.name }} <span class="text-xs text-gray-400">({{ r.category }})</span></span>
+                <span class="font-semibold text-red-400 whitespace-nowrap tabular-nums">{{ r.amount|tl }}/ay</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-sm text-gray-500 py-3 text-center">Aktif sabit gider/abonelik kuralı eklenmemiş.</p>
+        {% endif %}
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}

@@ -12,8 +12,8 @@
     </span>
 </div>
 
-<!-- Account stats (all 6 core entities, clickable) -->
-<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
+<!-- Account stats (all 7 core entities, clickable) -->
+<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 mb-6">
     <a href="{{ url_for('accounts.list_accounts') }}" class="bg-gray-800 border border-gray-700/70 hover:border-green-500/60 p-4 rounded-xl transition">
         <p class="text-xs text-gray-400">Hesaplar</p>
         <p class="text-2xl font-bold text-green-400 mt-1">{{ stats.accounts }}</p>
@@ -37,6 +37,10 @@
     <a href="{{ url_for('recurring.list_recurring') }}" class="bg-gray-800 border border-gray-700/70 hover:border-blue-500/60 p-4 rounded-xl transition">
         <p class="text-xs text-gray-400">Düzenli Kural</p>
         <p class="text-2xl font-bold text-blue-400 mt-1">{{ stats.recurring }}</p>
+    </a>
+    <a href="{{ url_for('assets.list_assets') }}" class="bg-gray-800 border border-gray-700/70 hover:border-yellow-400/60 p-4 rounded-xl transition">
+        <p class="text-xs text-gray-400">Portföy Varlığı</p>
+        <p class="text-2xl font-bold text-yellow-400 mt-1">{{ stats.assets }}</p>
     </a>
 </div>
 

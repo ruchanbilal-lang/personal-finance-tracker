@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Portföy & Varlıklar - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+        <h2 class="text-2xl font-semibold">💎 Portföy &amp; Varlıklar</h2>
+        <p class="text-xs text-gray-400 mt-0.5">Altın, döviz, hisse, yatırım fonu ve kripto varlıklarınızın anlık değeri ve kâr/zarar takibi.</p>
+    </div>
+    <a href="{{ url_for('assets.add_asset') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Varlık Ekle</a>
+</div>
+
+<!-- Portfolio KPIs -->
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Portföy Değeri</p>
+        <p class="text-lg sm:text-2xl font-bold whitespace-nowrap tabular-nums text-green-400 mt-1">{{ summary.total_value|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Maliyet</p>
+        <p class="text-lg sm:text-2xl font-bold whitespace-nowrap tabular-nums text-gray-200 mt-1">{{ summary.total_cost|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Net Kâr / Zarar</p>
+        <p class="text-lg sm:text-2xl font-bold whitespace-nowrap tabular-nums mt-1 {{ 'text-red-400' if summary.profit_loss < 0 else 'text-green-400' }}">
+            {{ '+' if summary.profit_loss > 0 else '' }}{{ summary.profit_loss|tl }}
+        </p>
+        {% if summary.profit_loss_pct is not none %}
+        <p class="text-xs mt-0.5 {{ 'text-red-400' if summary.profit_loss < 0 else 'text-green-400' }}">
+            {{ '+' if summary.profit_loss_pct > 0 else '' }}{{ summary.profit_loss_pct|pct(1) }}
+        </p>
+        {% endif %}
+    </div>
+    <div class="bg-gray-800 border border-blue-500/40 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Servet (Hesaplar + Portföy)</p>
+        <p class="text-lg sm:text-2xl font-bold whitespace-nowrap tabular-nums mt-1 {{ 'text-red-400' if summary.combined_net_worth < 0 else 'text-blue-400' }}">{{ summary.combined_net_worth|tl }}</p>
+        <p class="text-xs text-gray-400 mt-0.5">Hesaplar: {{ summary.accounts_net|tl }}</p>
+    </div>
+</div>
+
+{% if summary.type_breakdown %}
+<div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl mb-5">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Portföy Dağılımı</h3>
+        <div class="flex flex-wrap gap-3 text-xs">
+            {% for tb in summary.type_breakdown %}
+            <span class="text-gray-300">
+                <strong class="text-white">{{ tb.type|asset_type_tr }}</strong> ({{ tb.count }}):
+                <span class="text-green-400 font-semibold">{{ tb.value|tl }}</span>
+                {% if tb.share > 0 %}<span class="text-gray-400">({{ tb.share|pct(1) }})</span>{% endif %}
+            </span>
+            {% endfor %}
+        </div>
+    </div>
+    {% if summary.total_value > 0 %}
+    <div class="w-full h-2.5 bg-gray-700 rounded-full overflow-hidden flex">
+        {% set bar_colors = ['bg-yellow-400', 'bg-blue-400', 'bg-green-400', 'bg-purple-400', 'bg-pink-400', 'bg-gray-400'] %}
+        {% for tb in summary.type_breakdown %}
+        {% if tb.share > 0 %}
+        <div class="{{ bar_colors[loop.index0 % bar_colors|length] }} h-2.5"
+             style="width: {{ tb.share }}%;"
+             title="{{ tb.type|asset_type_tr }}: {{ tb.share|pct(1) }}"></div>
+        {% endif %}
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if summary.assets %}
+<div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-800 shadow">
+    <table class="min-w-full text-sm">
+        <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
+            <tr>
+                <th class="px-4 py-3 text-left">Varlık</th>
+                <th class="px-4 py-3 text-left whitespace-nowrap">Tür</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Miktar</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Alış Birim</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Güncel Birim Fiyat (Hızlı Güncelle)</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Güncel Değer</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Kâr / Zarar</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">İşlem</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-700">
+            {% for a in summary.assets %}
+            <tr class="hover:bg-gray-700/40 transition">
+                <td class="px-4 py-3">
+                    <div class="font-medium text-white">
+                        {{ a.name }}
+                        {% if a.symbol %}<span class="ml-1 text-xs px-1.5 py-0.5 rounded bg-gray-700 text-gray-300">{{ a.symbol }}</span>{% endif %}
+                    </div>
+                    {% if a.notes %}<p class="text-xs text-gray-400 truncate max-w-xs">{{ a.notes }}</p>{% endif %}
+                </td>
+                <td class="px-4 py-3 whitespace-nowrap text-gray-300">{{ a.asset_type|asset_type_tr }}</td>
+                <td class="px-4 py-3 text-right whitespace-nowrap font-medium text-gray-200 tabular-nums">
+                    {{ ('%.4f'|format(a.quantity)).rstrip('0').rstrip('.').replace('.', ',') }}
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap text-gray-300 tabular-nums">{{ a.unit_cost|tl }}</td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                    <form method="POST" action="{{ url_for('assets.update_price', id=a.id) }}" class="inline-flex items-center justify-end gap-1.5">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="number" step="0.01" min="0" name="current_price" value="{{ '%.2f'|format(a.current_price) }}"
+                               aria-label="{{ a.name }} güncel birim fiyat"
+                               class="w-28 bg-gray-900 border border-gray-700 rounded px-2 py-1 text-right text-xs text-white tabular-nums">
+                        <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded text-xs font-medium transition" title="Güncel fiyatı kaydet">Kaydet</button>
+                    </form>
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap font-semibold text-white tabular-nums">{{ a.current_value|tl }}</td>
+                <td class="px-4 py-3 text-right whitespace-nowrap font-semibold tabular-nums {{ 'text-red-400' if a.profit_loss < 0 else 'text-green-400' }}">
+                    <div>{{ '+' if a.profit_loss > 0 else '' }}{{ a.profit_loss|tl }}</div>
+                    {% if a.profit_loss_pct is not none %}
+                    <div class="text-xs font-normal">{{ '+' if a.profit_loss_pct > 0 else '' }}{{ a.profit_loss_pct|pct(1) }}</div>
+                    {% endif %}
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                    <a href="{{ url_for('assets.edit_asset', id=a.id) }}" class="text-blue-400 hover:text-blue-300 text-xs font-medium">Düzenle</a>
+                    <form method="POST" action="{{ url_for('assets.delete_asset', id=a.id) }}" class="inline"
+                          onsubmit="return confirm('Bu varlığı portföyden silmek istediğinize emin misiniz?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="text-red-400 hover:text-red-300 text-xs font-medium">Sil</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="bg-gray-800 border border-gray-700/70 rounded-xl p-8 text-center">
+    <p class="text-gray-300 font-medium mb-1">Henüz portföyünüzde varlık yok</p>
+    <p class="text-xs text-gray-400 mb-4">Gram altın, döviz (USD/EUR), yatırım fonu, hisse veya BES birikimlerinizi ekleyip toplam servetinizi tek ekrandan izleyin.</p>
+    <a href="{{ url_for('assets.add_asset') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ İlk Varlığı Ekle</a>
+</div>
+{% endif %}
+{% endblock %}

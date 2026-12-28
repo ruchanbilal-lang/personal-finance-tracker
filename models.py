@@ -6,6 +6,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 db = SQLAlchemy()
 
 MONEY_QUANT = Decimal('0.01')
+QTY_QUANT = Decimal('0.0001')
 
 
 def to_money(value) -> Decimal:
@@ -15,6 +16,15 @@ def to_money(value) -> Decimal:
     if isinstance(value, Decimal):
         return value.quantize(MONEY_QUANT, rounding=ROUND_HALF_UP)
     return Decimal(str(value)).quantize(MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
+def to_quantity(value) -> Decimal:
+    """Convert any numeric/string quantity to a 4-decimal-place Decimal."""
+    if value is None:
+        return Decimal('0.0000')
+    if isinstance(value, Decimal):
+        return value.quantize(QTY_QUANT, rounding=ROUND_HALF_UP)
+    return Decimal(str(value)).quantize(QTY_QUANT, rounding=ROUND_HALF_UP)
 
 
 class MoneyType(db.TypeDecorator):
@@ -31,6 +41,22 @@ class MoneyType(db.TypeDecorator):
         if value is None:
             return None
         return to_money(value)
+
+
+class QuantityType(db.TypeDecorator):
+    """Stores asset quantities as NUMERIC(16, 4) and exposes exact Decimal in Python."""
+    impl = db.Numeric(16, 4, asdecimal=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        return to_quantity(value)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return to_quantity(value)
 
 
 def _utcnow_naive():
@@ -54,6 +80,7 @@ class User(db.Model):
     budgets = db.relationship('Budget', backref='owner', lazy=True, cascade='all, delete-orphan')
     savings_goals = db.relationship('SavingsGoal', backref='owner', lazy=True, cascade='all, delete-orphan')
     recurring_transactions = db.relationship('RecurringTransaction', backref='owner', lazy=True, cascade='all, delete-orphan')
+    assets = db.relationship('Asset', backref='owner', lazy=True, cascade='all, delete-orphan')
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -157,6 +184,43 @@ class RecurringTransaction(db.Model):
     next_run_date = db.Column(db.Date, nullable=False)
     active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=_utcnow_naive)
+
+
+class Asset(db.Model):
+    """Non-cash portfolio holding (Gold, FX, Stocks, Funds, Crypto, BES)."""
+    __tablename__ = 'assets'
+    __table_args__ = (
+        db.Index('ix_assets_user_id', 'user_id'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    name = db.Column(db.String(120), nullable=False)
+    asset_type = db.Column(db.String(40), default='gold', nullable=False)  # gold|fx|stock|fund|crypto|other
+    symbol = db.Column(db.String(20), nullable=True)
+    quantity = db.Column(QuantityType, default=Decimal('0.0000'), nullable=False)
+    unit_cost = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
+    current_price = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
+    notes = db.Column(db.String(240), nullable=True)
+    updated_at = db.Column(db.DateTime, default=_utcnow_naive, onupdate=_utcnow_naive)
+
+    @property
+    def total_cost(self) -> Decimal:
+        return to_money(to_quantity(self.quantity) * to_money(self.unit_cost))
+
+    @property
+    def current_value(self) -> Decimal:
+        return to_money(to_quantity(self.quantity) * to_money(self.current_price))
+
+    @property
+    def profit_loss(self) -> Decimal:
+        return self.current_value - self.total_cost
+
+    @property
+    def profit_loss_pct(self):
+        cost = self.total_cost
+        if cost <= 0:
+            return None
+        return float((self.profit_loss / cost) * 100)
 
 
 class PromoDeal(db.Model):

@@ -26,7 +26,7 @@ from datetime import date, datetime
 from flask import Blueprint, request, session, Response, jsonify
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
-from models import db, Account, Transaction, UpcomingPayment, Budget, SavingsGoal, RecurringTransaction, to_money
+from models import db, Account, Asset, Transaction, UpcomingPayment, Budget, SavingsGoal, RecurringTransaction, to_money
 from routes._helpers import csv_safe_cell, debt_category_filter, parse_money
 
 api_bp = Blueprint('api', __name__)
@@ -729,3 +729,107 @@ def api_list_categories():
         {'category': c, 'count': int(cnt), 'total_amount': float(to_money(tot or 0))}
         for c, cnt, tot in rows
     ])
+
+
+# --- Assets / Portfolio API ---
+@api_bp.route('/assets', methods=['GET'])
+def api_list_assets():
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    items = Asset.query.filter_by(user_id=uid).order_by(Asset.id.asc()).all()
+    return jsonify([
+        {
+            'id': a.id, 'name': a.name, 'asset_type': a.asset_type, 'symbol': a.symbol,
+            'quantity': float(a.quantity), 'unit_cost': float(a.unit_cost),
+            'current_price': float(a.current_price),
+            'total_cost': float(a.total_cost), 'current_value': float(a.current_value),
+            'profit_loss': float(a.profit_loss), 'notes': a.notes,
+        }
+        for a in items
+    ])
+
+
+@api_bp.route('/assets', methods=['POST'])
+def api_create_asset():
+    from routes.assets import VALID_ASSET_TYPES, parse_quantity
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    name = (data.get('name') or '').strip()
+    atype = (data.get('asset_type') or 'gold').strip().lower()
+    if atype not in VALID_ASSET_TYPES:
+        atype = 'other'
+    qty = parse_quantity(data.get('quantity'))
+    unit_cost = parse_money(data.get('unit_cost', 0), allow_zero=True)
+    current_price = parse_money(data.get('current_price', 0), allow_zero=True)
+    if not name or qty is None or unit_cost is None or current_price is None:
+        return jsonify(error='name, positive quantity, unit_cost and current_price are required'), 400
+    asset = Asset(
+        user_id=uid,
+        name=name[:120],
+        asset_type=atype,
+        symbol=((data.get('symbol') or '').strip().upper()[:20] or None),
+        quantity=qty,
+        unit_cost=unit_cost,
+        current_price=current_price,
+        notes=((data.get('notes') or '').strip()[:240] or None),
+    )
+    db.session.add(asset)
+    db.session.commit()
+    return jsonify(id=asset.id, current_value=float(asset.current_value)), 201
+
+
+@api_bp.route('/assets/<int:asset_id>', methods=['PUT'])
+def api_update_asset(asset_id):
+    from routes.assets import VALID_ASSET_TYPES, parse_quantity
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    asset = Asset.query.filter_by(id=asset_id, user_id=uid).first()
+    if asset is None:
+        return jsonify(error='asset not found'), 404
+    data = request.get_json(silent=True) or {}
+    if 'name' in data:
+        name = (data.get('name') or '').strip()
+        if not name:
+            return jsonify(error='name cannot be empty'), 400
+        asset.name = name[:120]
+    if 'asset_type' in data:
+        atype = (data.get('asset_type') or '').strip().lower()
+        asset.asset_type = atype if atype in VALID_ASSET_TYPES else 'other'
+    if 'symbol' in data:
+        asset.symbol = (data.get('symbol') or '').strip().upper()[:20] or None
+    if 'quantity' in data:
+        qty = parse_quantity(data.get('quantity'))
+        if qty is None:
+            return jsonify(error='quantity must be positive'), 400
+        asset.quantity = qty
+    if 'unit_cost' in data:
+        uc = parse_money(data.get('unit_cost'), allow_zero=True)
+        if uc is None:
+            return jsonify(error='invalid unit_cost'), 400
+        asset.unit_cost = uc
+    if 'current_price' in data:
+        cp = parse_money(data.get('current_price'), allow_zero=True)
+        if cp is None:
+            return jsonify(error='invalid current_price'), 400
+        asset.current_price = cp
+    if 'notes' in data:
+        asset.notes = (data.get('notes') or '').strip()[:240] or None
+    db.session.commit()
+    return jsonify(id=asset.id, current_value=float(asset.current_value)), 200
+
+
+@api_bp.route('/assets/<int:asset_id>', methods=['DELETE'])
+def api_delete_asset(asset_id):
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    asset = Asset.query.filter_by(id=asset_id, user_id=uid).first()
+    if asset is None:
+        return jsonify(error='asset not found'), 404
+    db.session.delete(asset)
+    db.session.commit()
+    return jsonify(deleted=asset_id), 200

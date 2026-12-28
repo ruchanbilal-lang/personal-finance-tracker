@@ -147,6 +147,7 @@
                 <li><a href="{{ url_for('budgets.list_budgets') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/budgets') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Bütçeler</a></li>
                 <li><a href="{{ url_for('categories.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/categories') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Kategoriler</a></li>
                 <li><a href="{{ url_for('goals.list_goals') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/goals') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Birikim Hedefleri</a></li>
+                <li><a href="{{ url_for('assets.list_assets') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/assets') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Portföy &amp; Varlıklar</a></li>
                 <li><a href="{{ url_for('reports.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/reports') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Raporlar</a></li>
                 <li><a href="{{ url_for('calendar.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/calendar') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Finans Takvimi</a></li>
                 <li><a href="{{ url_for('tools.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/tools') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hesaplayıcılar</a></li>
@@ -249,6 +250,8 @@
           {label: 'Bütçeler', url: '{{ url_for("budgets.list_budgets") }}', keys: 'bütçeler limit harcama'},
           {label: 'Kategori Yönetimi (Birleştir / Türkçeleştir)', url: '{{ url_for("categories.index") }}', keys: 'kategori yönetim yeniden adlandır birleştir türkçeleştir'},
           {label: 'Birikim Hedefleri', url: '{{ url_for("goals.list_goals") }}', keys: 'hedefler birikim kumbara tasarruf'},
+          {label: '💎 Portföy & Varlıklar (Altın / Döviz / Fon)', url: '{{ url_for("assets.list_assets") }}', keys: 'portföy varlık altın döviz usd eur hisse fon kripto'},
+          {label: '+ Yeni Varlık Ekle', url: '{{ url_for("assets.add_asset") }}', keys: 'yeni varlık altın döviz ekle'},
           {label: '+ Yeni Birikim Hedefi', url: '{{ url_for("goals.add_goal") }}', keys: 'yeni hedef birikim ekle'},
           {label: 'Yıllık Finansal Rapor (PDF)', url: '{{ url_for("reports.index") }}', keys: 'rapor yıllık pdf yazdır'},
           {label: '📅 Aylık Finans Takvimi', url: '{{ url_for("calendar.index") }}', keys: 'takvim ajanda aylık ödeme takvimi calendar'},

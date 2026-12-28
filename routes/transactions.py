@@ -6,7 +6,7 @@ import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, session
-from sqlalchemy import or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
 from models import db, Account, Transaction
@@ -28,7 +28,8 @@ def _parse_query_date(value):
         return None
 
 
-def _filtered_transactions():
+def _filtered_base_query():
+    """Return filtered Transaction query without eager loading or ordering (safe for SQL aggregates)."""
     uid = session['user_id']
     start_date = _parse_query_date(request.args.get('start_date'))
     end_date = _parse_query_date(request.args.get('end_date'))
@@ -37,7 +38,7 @@ def _filtered_transactions():
     filter_type = (request.args.get('type') or '').strip()
     search_q = (request.args.get('q') or '').strip()
 
-    query = Transaction.query.options(joinedload(Transaction.account)).filter(Transaction.user_id == uid)
+    query = Transaction.query.filter(Transaction.user_id == uid)
     if start_date:
         query = query.filter(Transaction.date >= start_date)
     if end_date:
@@ -61,12 +62,20 @@ def _filtered_transactions():
                 Account.name.ilike(like),
             )
         )
+    return query
 
-    return query.order_by(Transaction.date.desc())
+
+def _filtered_transactions():
+    return (
+        _filtered_base_query()
+        .options(joinedload(Transaction.account))
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
+    )
 
 
 @transactions_bp.route('/')
 def list_transactions():
+    from models import to_money
     uid = session['user_id']
     today = date.today()
     this_month_start = today.replace(day=1)
@@ -75,17 +84,24 @@ def list_transactions():
     prev_start = prev_end.replace(day=1)
     last_30_start = today - timedelta(days=29)
 
-    all_filtered = _filtered_transactions().all()
-    total_count = len(all_filtered)
+    base_q = _filtered_base_query()
     explicit_transfer_filter = (request.args.get('category') == 'Transfer')
-    total_income = sum(
-        (t.amount for t in all_filtered if t.type == 'income' and (explicit_transfer_filter or t.category != 'Transfer')),
-        Decimal('0.00'),
+
+    # Compute KPI totals & count directly in SQL (scales cleanly to 10k+ rows without hydrating all objects)
+    inc_cond = (Transaction.type == 'income') if explicit_transfer_filter else (
+        (Transaction.type == 'income') & (Transaction.category != 'Transfer')
     )
-    total_expense = sum(
-        (t.amount for t in all_filtered if t.type == 'expense' and (explicit_transfer_filter or t.category != 'Transfer')),
-        Decimal('0.00'),
+    exp_cond = (Transaction.type == 'expense') if explicit_transfer_filter else (
+        (Transaction.type == 'expense') & (Transaction.category != 'Transfer')
     )
+    agg_row = base_q.with_entities(
+        func.count(Transaction.id),
+        func.coalesce(func.sum(case((inc_cond, Transaction.amount), else_=0)), 0),
+        func.coalesce(func.sum(case((exp_cond, Transaction.amount), else_=0)), 0),
+    ).one()
+    total_count = int(agg_row[0] or 0)
+    total_income = to_money(agg_row[1] or 0)
+    total_expense = to_money(agg_row[2] or 0)
     net_total = total_income - total_expense
 
     try:
@@ -95,7 +111,13 @@ def list_transactions():
     total_pages = max(1, math.ceil(total_count / _PAGE_SIZE))
     page = min(page, total_pages)
     start_idx = (page - 1) * _PAGE_SIZE
-    transactions = all_filtered[start_idx:start_idx + _PAGE_SIZE]
+    transactions = (
+        base_q.options(joinedload(Transaction.account))
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
+        .limit(_PAGE_SIZE)
+        .offset(start_idx)
+        .all()
+    )
 
     accounts = Account.query.filter_by(user_id=uid).all()
     categories = db.session.query(Transaction.category).filter(

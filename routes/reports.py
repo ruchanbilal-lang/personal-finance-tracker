@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from flask import Blueprint, Response, render_template, request, session
 from sqlalchemy import func
-from models import Account, RecurringTransaction, Transaction, UpcomingPayment, db, to_money
+from models import Account, Asset, RecurringTransaction, Transaction, UpcomingPayment, db, to_money
 from routes._helpers import csv_safe_cell
 
 reports_bp = Blueprint('reports', __name__)
@@ -273,6 +273,74 @@ def index():
 
     forecast = compute_cashflow_forecast(uid, days=30, today=today)
 
+    # Month-over-month category comparison (current month vs previous month, Transfer excluded)
+    cur_m_start = today.replace(day=1)
+    prev_m_end = cur_m_start - timedelta(days=1)
+    prev_m_start = prev_m_end.replace(day=1)
+    mom_txns = Transaction.query.filter(
+        Transaction.user_id == uid,
+        Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
+        Transaction.date >= prev_m_start,
+        Transaction.date <= today,
+    ).all()
+    cur_cats = {}
+    prev_cats = {}
+    for t in mom_txns:
+        amt = to_money(t.amount)
+        if t.date >= cur_m_start:
+            cur_cats[t.category] = cur_cats.get(t.category, Decimal('0.00')) + amt
+        else:
+            prev_cats[t.category] = prev_cats.get(t.category, Decimal('0.00')) + amt
+    mom_category_rows = []
+    for cat in set(cur_cats.keys()) | set(prev_cats.keys()):
+        c_val = cur_cats.get(cat, Decimal('0.00'))
+        p_val = prev_cats.get(cat, Decimal('0.00'))
+        delta = c_val - p_val
+        delta_pct = float((delta / p_val) * 100) if p_val > 0 else None
+        mom_category_rows.append({
+            'category': cat,
+            'current': c_val,
+            'previous': p_val,
+            'delta': delta,
+            'delta_pct': delta_pct,
+        })
+    mom_category_rows.sort(key=lambda r: (r['delta'], r['current']), reverse=True)
+
+    # Fixed Monthly Commitments / Subscription Burden (active RecurringTransactions)
+    active_rules = RecurringTransaction.query.filter_by(user_id=uid, active=True).order_by(
+        RecurringTransaction.amount.desc()
+    ).all()
+    fixed_exp_rules = [r for r in active_rules if r.type == 'expense']
+    fixed_inc_rules = [r for r in active_rules if r.type == 'income']
+    fixed_expense_monthly = sum((to_money(r.amount) for r in fixed_exp_rules), Decimal('0.00'))
+    fixed_income_monthly = sum((to_money(r.amount) for r in fixed_inc_rules), Decimal('0.00'))
+    active_income_months = sum(1 for row in monthly_rows if row['income'] > 0)
+    avg_monthly_income = (
+        to_money(annual_income / Decimal(active_income_months))
+        if active_income_months > 0 else Decimal('0.00')
+    )
+    income_basis = avg_monthly_income if avg_monthly_income > 0 else fixed_income_monthly
+    fixed_ratio_pct = (
+        round(float(fixed_expense_monthly / income_basis * 100), 1)
+        if income_basis > 0 else None
+    )
+    fixed_burden = {
+        'expense_count': len(fixed_exp_rules),
+        'income_count': len(fixed_inc_rules),
+        'monthly_expense': fixed_expense_monthly,
+        'annual_expense': to_money(fixed_expense_monthly * Decimal('12')),
+        'monthly_income': fixed_income_monthly,
+        'income_ratio_pct': fixed_ratio_pct,
+        'top_rules': fixed_exp_rules[:6],
+    }
+
+    # Portfolio total value for combined net wealth context
+    portfolio_value = sum(
+        (a.current_value for a in Asset.query.filter_by(user_id=uid).all()),
+        Decimal('0.00'),
+    )
+
     return render_template(
         'reports.html',
         year=year,
@@ -294,6 +362,11 @@ def index():
         forecast=forecast,
         net_worth_labels=net_worth_labels,
         net_worth_values=net_worth_values,
+        mom_category_rows=mom_category_rows,
+        mom_cur_label=f"{_TR_MONTHS_FULL[cur_m_start.month]} {cur_m_start.year}",
+        mom_prev_label=f"{_TR_MONTHS_FULL[prev_m_start.month]} {prev_m_start.year}",
+        fixed_burden=fixed_burden,
+        portfolio_value=portfolio_value,
     )
 
 

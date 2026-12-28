@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Yeni Varlık Ekle - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto">
+    <a href="{{ url_for('assets.list_assets') }}" class="text-xs text-gray-400 hover:text-white">← Portföye Dön</a>
+    <h2 class="text-2xl font-semibold mt-1 mb-4">Yeni Varlık Ekle</h2>
+
+    <!-- Quick presets -->
+    <div class="flex flex-wrap gap-1.5 mb-4">
+        <button type="button" onclick="fillPreset('Gram Altın','gold','GAU')" class="text-xs px-2.5 py-1 rounded-full bg-gray-800 border border-gray-700 hover:bg-gray-700 text-yellow-300">🪙 Gram Altın</button>
+        <button type="button" onclick="fillPreset('Çeyrek Altın','gold','CEYREK')" class="text-xs px-2.5 py-1 rounded-full bg-gray-800 border border-gray-700 hover:bg-gray-700 text-yellow-300">🪙 Çeyrek Altın</button>
+        <button type="button" onclick="fillPreset('Amerikan Doları','fx','USD')" class="text-xs px-2.5 py-1 rounded-full bg-gray-800 border border-gray-700 hover:bg-gray-700 text-green-300">💵 USD</button>
+        <button type="button" onclick="fillPreset('Euro','fx','EUR')" class="text-xs px-2.5 py-1 rounded-full bg-gray-800 border border-gray-700 hover:bg-gray-700 text-blue-300">💶 EUR</button>
+        <button type="button" onclick="fillPreset('Yatırım Fonu','fund','FON')" class="text-xs px-2.5 py-1 rounded-full bg-gray-800 border border-gray-700 hover:bg-gray-700 text-purple-300">📈 Fon / BES</button>
+    </div>
+
+    <form method="POST" action="{{ url_for('assets.add_asset') }}" class="bg-gray-800 border border-gray-700/70 p-6 rounded-xl space-y-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="sm:col-span-2">
+                <label for="asset-name" class="block text-xs text-gray-400 mb-1">Varlık Adı *</label>
+                <input id="asset-name" type="text" name="name" required maxlength="120" placeholder="Örn: Gram Altın, Amerikan Doları"
+                       class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+            <div>
+                <label for="asset-symbol" class="block text-xs text-gray-400 mb-1">Kod / Sembol</label>
+                <input id="asset-symbol" type="text" name="symbol" maxlength="20" placeholder="USD, GAU..."
+                       class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white uppercase">
+            </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label for="asset-type" class="block text-xs text-gray-400 mb-1">Varlık Türü *</label>
+                <select id="asset-type" name="asset_type" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
+                    {% for val, lbl in asset_types %}
+                    <option value="{{ val }}">{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="asset-qty" class="block text-xs text-gray-400 mb-1">Miktar / Adet *</label>
+                <input id="asset-qty" type="number" step="0.0001" min="0.0001" name="quantity" required placeholder="Örn: 12.5"
+                       class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label for="asset-cost" class="block text-xs text-gray-400 mb-1">Ortalama Alış Birim Fiyatı (₺) *</label>
+                <input id="asset-cost" type="number" step="0.01" min="0" name="unit_cost" required placeholder="Örn: 2850.00"
+                       class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+            <div>
+                <label for="asset-price" class="block text-xs text-gray-400 mb-1">Güncel Birim Fiyatı (₺) *</label>
+                <input id="asset-price" type="number" step="0.01" min="0" name="current_price" required placeholder="Örn: 3250.00"
+                       class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
+            </div>
+        </div>
+        <div>
+            <label for="asset-notes" class="block text-xs text-gray-400 mb-1">Not (Opsiyonel)</label>
+            <input id="asset-notes" type="text" name="notes" maxlength="240" placeholder="Örn: Ziraat Altın Hesabı / Uzun vade"
+                   class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+            <a href="{{ url_for('assets.list_assets') }}" class="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm text-gray-200 transition">İptal</a>
+            <button type="submit" class="px-5 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-sm font-medium text-white transition">Portföye Kaydet</button>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function fillPreset(name, type, sym){
+  var n = document.getElementById('asset-name');
+  var t = document.getElementById('asset-type');
+  var s = document.getElementById('asset-symbol');
+  if (n) n.value = name;
+  if (t) t.value = type;
+  if (s) s.value = sym;
+  var q = document.getElementById('asset-qty');
+  if (q) q.focus();
+}
+</script>
+{% endblock %}

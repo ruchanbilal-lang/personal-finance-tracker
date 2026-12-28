@@ -23,6 +23,7 @@
         <a href="{{ url_for('recurring.list_recurring') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">↻ Düzenli</a>
         <a href="{{ url_for('payments.add_payment') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">+ Ödeme</a>
         <a href="{{ url_for('calendar.index') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">📅 Takvim</a>
+        <a href="{{ url_for('assets.list_assets') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">💎 Portföy</a>
         <a href="{{ url_for('tools.index') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">🧮 Araçlar</a>
     </div>
     <form method="GET" action="{{ url_for('dashboard.dashboard') }}" class="flex items-center gap-2">
@@ -120,7 +121,13 @@
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
         <h3 class="text-sm font-medium text-gray-400">Toplam Bakiye</h3>
         <p class="text-2xl xl:text-3xl font-bold mt-1 {{ 'text-red-400' if total_balance < 0 else 'text-green-400' }}">{{ total_balance|tl }}</p>
+        {% if portfolio_summary and portfolio_summary.count > 0 %}
+        <a href="{{ url_for('assets.list_assets') }}" class="text-xs text-blue-400 hover:text-blue-300 mt-1 inline-block">
+            💎 Portföy dahil: <strong>{{ portfolio_summary.combined_net_worth|tl }}</strong>
+        </a>
+        {% else %}
         <p class="text-xs text-gray-500 mt-1">Tüm hesaplar toplamı</p>
+        {% endif %}
     </div>
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
         <div class="flex items-center justify-between gap-2">
