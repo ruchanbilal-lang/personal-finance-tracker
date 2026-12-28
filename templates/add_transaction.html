@@ -70,8 +70,16 @@
         <input type="text" name="person_name" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
     </div>
     <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Tarih</label>
-        <input type="date" name="date" required value="{{ request.args.get('date') or today.isoformat() }}" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+        <div class="flex items-center justify-between mb-1">
+            <label for="txn-date-input" class="block text-gray-300">Tarih</label>
+            <div class="flex gap-1.5 text-xs">
+                <button type="button" onclick="(function(){var d=new Date(); document.getElementById('txn-date-input').value=d.toISOString().slice(0,10);})()"
+                        class="px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 border border-gray-600 transition">Bugün</button>
+                <button type="button" onclick="(function(){var d=new Date(); d.setDate(d.getDate()-1); document.getElementById('txn-date-input').value=d.toISOString().slice(0,10);})()"
+                        class="px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 border border-gray-600 transition">Dün</button>
+            </div>
+        </div>
+        <input id="txn-date-input" type="date" name="date" required value="{{ request.args.get('date') or today.isoformat() }}" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
     </div>
     <div class="flex flex-col sm:flex-row gap-2">
         <button type="submit" class="flex-1 bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-medium transition">Kaydet</button>

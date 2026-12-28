@@ -146,6 +146,7 @@ def list_transactions():
     cat = request.args.get('category')
     acc = request.args.get('account_id')
     txn_type = (request.args.get('type') or '').strip()
+    search_q = (request.args.get('q') or '').strip()
     if start:
         q = q.filter(Transaction.date >= start)
     if end:
@@ -159,6 +160,14 @@ def list_transactions():
             q = q.filter(Transaction.account_id == int(acc))
         except (TypeError, ValueError):
             return jsonify(error='account_id must be an integer'), 400
+    if search_q:
+        from sqlalchemy import or_
+        like = f'%{search_q}%'
+        q = q.filter(or_(
+            Transaction.description.ilike(like),
+            Transaction.category.ilike(like),
+            Transaction.person_name.ilike(like),
+        ))
     items = q.order_by(Transaction.date.desc()).all()
     return jsonify([
         {'id': t.id, 'account_id': t.account_id, 'type': t.type, 'amount': float(t.amount),

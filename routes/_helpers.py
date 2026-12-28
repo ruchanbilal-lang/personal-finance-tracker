@@ -1,7 +1,7 @@
 """Shared security & validation helpers for route blueprints."""
 import math
 import urllib.parse
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Optional
 
 from flask import request
@@ -11,6 +11,7 @@ from models import Account, to_money
 
 
 _CSV_FORMULA_PREFIXES = ('=', '+', '-', '@', '\t', '\r')
+_MAX_MONEY_ABS = Decimal('9999999999.99')  # Exact bound of SQL NUMERIC(12, 2)
 
 
 def csv_safe_cell(value):
@@ -45,11 +46,34 @@ def parse_finite_float(value, *, allow_zero: bool = False,
 
 def parse_money(value, *, allow_zero: bool = False,
                 allow_negative: bool = False) -> Optional[Decimal]:
-    """Parse a finite monetary amount into an exact 2-decimal-place Decimal."""
-    num = parse_finite_float(value, allow_zero=allow_zero, allow_negative=allow_negative)
-    if num is None:
+    """Parse a finite monetary amount directly into exact Decimal within NUMERIC(12, 2) bounds."""
+    if value is None or isinstance(value, bool):
         return None
-    return to_money(num)
+    if isinstance(value, str):
+        raw = value.replace(',', '.').strip()
+        if not raw:
+            return None
+    elif isinstance(value, Decimal):
+        raw = value
+    elif isinstance(value, (int, float)):
+        if not math.isfinite(value):
+            return None
+        raw = str(value)
+    else:
+        return None
+    try:
+        dec = raw if isinstance(raw, Decimal) else Decimal(raw)
+    except (InvalidOperation, ValueError):
+        return None
+    if not dec.is_finite():
+        return None
+    if not allow_negative and dec < 0:
+        return None
+    if not allow_zero and dec == 0:
+        return None
+    if abs(dec) > _MAX_MONEY_ABS:
+        return None
+    return to_money(dec)
 
 
 def default_account(uid: int) -> Optional[Account]:

@@ -14,6 +14,7 @@ def _profile_stats(uid: int) -> dict:
         'payments': UpcomingPayment.query.filter_by(user_id=uid, status='pending').count(),
         'budgets': Budget.query.filter_by(user_id=uid).count(),
         'goals': SavingsGoal.query.filter_by(user_id=uid).count(),
+        'recurring': RecurringTransaction.query.filter_by(user_id=uid, active=True).count(),
     }
 
 

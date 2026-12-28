@@ -63,3 +63,9 @@ def test_parse_bank_sms_unknown_bank_still_extracts_amount():
     result = parse_bank_sms(msg)
     assert result['bank'] is None
     assert result['amount'] == 75.50
+
+
+def test_extract_price_turkish_toplam_and_thousands():
+    assert extract_price("Süt 45,00\nTOPLAM: 245,90") == 245.90
+    assert extract_price("Fatura 1.250,50 TL") == 1250.50
+    assert extract_price("Tutar: 1.500") == 1500.0

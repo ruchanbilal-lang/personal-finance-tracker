@@ -25,16 +25,16 @@ except Exception:  # pragma: no cover - optional dependency
 
 
 PRICE_PATTERNS = [
-    # "₺" prefix or suffix, decimal or comma separated
-    re.compile(r"(?P<price>\d{1,7}(?:[.,]\d{1,2})?)\s*(?:TL|₺|T\.L\.?)", re.I),
-    re.compile(r"(?:TL|₺|T\.L\.?)\s*(?P<price>\d{1,7}(?:[.,]\d{1,2})?)"),
+    # "₺" prefix or suffix, supporting Turkish thousands dots (1.250,50 TL) and decimals
+    re.compile(r"(?P<price>\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:TL|₺|T\.L\.?)", re.I),
+    re.compile(r"(?:TL|₺|T\.L\.?)\s*(?P<price>\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)"),
 ]
 DISCOUNT_PATTERNS = [
     re.compile(r"%\s*(?P<pct>\d{1,2}(?:[.,]\d+)?)", re.I),
     re.compile(r"(?P<pct>\d{1,2}(?:[.,]\d+)?)\s*%", re.I),
 ]
 AMOUNT_TOTAL_KEYWORDS = re.compile(
-    r"(?i)\b(total|tutar|genel\s*toplam|grand\s*total|toptlam|toptlaml)\b"
+    r"(?i)\b(total|tutar|toplam|genel\s*toplam|grand\s*total|toptlam|toptlaml)\b"
 )
 
 
@@ -69,11 +69,12 @@ def pdf_to_text(pdf_bytes: bytes) -> str:
 
 
 def _to_float(num: str) -> float:
-    """Parse a possibly Turkish-formatted number: 1.250,50 → 1250.50."""
+    """Parse a possibly Turkish-formatted number: 1.250,50 -> 1250.50, 1.500 -> 1500.0."""
     s = num.strip()
-    # If both '.' and ',' are present, '.' is thousands and ',' is decimal.
     if '.' in s and ',' in s:
         s = s.replace('.', '').replace(',', '.')
+    elif re.fullmatch(r"\d{1,3}(?:\.\d{3})+", s):
+        s = s.replace('.', '')
     elif ',' in s:
         s = s.replace(',', '.')
     return float(s)

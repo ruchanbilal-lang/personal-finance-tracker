@@ -6,6 +6,7 @@ import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, session
+from sqlalchemy import or_
 from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
 from models import db, Account, Transaction
@@ -34,6 +35,7 @@ def _filtered_transactions():
     filter_category = request.args.get('category')
     filter_account = request.args.get('account_id')
     filter_type = (request.args.get('type') or '').strip()
+    search_q = (request.args.get('q') or '').strip()
 
     query = Transaction.query.options(joinedload(Transaction.account)).filter(Transaction.user_id == uid)
     if start_date:
@@ -49,6 +51,16 @@ def _filtered_transactions():
             query = query.filter(Transaction.account_id == int(filter_account))
         except (TypeError, ValueError):
             pass
+    if search_q:
+        like = f'%{search_q}%'
+        query = query.join(Account, Transaction.account_id == Account.id).filter(
+            or_(
+                Transaction.description.ilike(like),
+                Transaction.category.ilike(like),
+                Transaction.person_name.ilike(like),
+                Account.name.ilike(like),
+            )
+        )
 
     return query.order_by(Transaction.date.desc())
 

@@ -33,7 +33,7 @@
     </div>
 </div>
 
-{% set has_filters = request.args.get('start_date') or request.args.get('end_date') or request.args.get('category') or request.args.get('account_id') or request.args.get('type') %}
+{% set has_filters = request.args.get('start_date') or request.args.get('end_date') or request.args.get('category') or request.args.get('account_id') or request.args.get('type') or request.args.get('q') %}
 
 <!-- Quick 1-click Filter Chips -->
 {% if quick_dates %}
@@ -59,7 +59,9 @@
 </div>
 {% endif %}
 
-<form method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mb-4">
+<form method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 mb-4">
+    <input type="search" name="q" value="{{ request.args.get('q', '') }}" aria-label="Tüm geçmişte ara"
+           placeholder="Tüm geçmişte ara..." class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm placeholder-gray-400">
     <input type="date" name="start_date" value="{{ request.args.get('start_date', '') }}" aria-label="Başlangıç tarihi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
     <input type="date" name="end_date" value="{{ request.args.get('end_date', '') }}" aria-label="Bitiş tarihi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
     <select name="type" aria-label="Tür filtresi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
@@ -170,11 +172,11 @@
     <span class="text-gray-400">Sayfa {{ page }} / {{ total_pages }} ({{ total_count }} kayıt)</span>
     <div class="flex gap-2">
         {% if page > 1 %}
-        <a href="{{ url_for('transactions.list_transactions', page=page-1, start_date=request.args.get('start_date'), end_date=request.args.get('end_date'), category=request.args.get('category'), account_id=request.args.get('account_id'), type=request.args.get('type')) }}"
+        <a href="{{ url_for('transactions.list_transactions', page=page-1, q=request.args.get('q'), start_date=request.args.get('start_date'), end_date=request.args.get('end_date'), category=request.args.get('category'), account_id=request.args.get('account_id'), type=request.args.get('type')) }}"
            class="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 hover:bg-gray-700 text-white">← Önceki</a>
         {% endif %}
         {% if page < total_pages %}
-        <a href="{{ url_for('transactions.list_transactions', page=page+1, start_date=request.args.get('start_date'), end_date=request.args.get('end_date'), category=request.args.get('category'), account_id=request.args.get('account_id'), type=request.args.get('type')) }}"
+        <a href="{{ url_for('transactions.list_transactions', page=page+1, q=request.args.get('q'), start_date=request.args.get('start_date'), end_date=request.args.get('end_date'), category=request.args.get('category'), account_id=request.args.get('account_id'), type=request.args.get('type')) }}"
            class="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 hover:bg-gray-700 text-white">Sonraki →</a>
         {% endif %}
     </div>
