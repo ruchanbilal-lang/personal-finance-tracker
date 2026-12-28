@@ -68,3 +68,15 @@ def test_account_statement_csv_tenant_isolation(app, client):
     r = client.get(f'/accounts/{victim_acc_id}/statement.csv')
     assert r.status_code == 302
     assert 'Gizli Hesap' not in r.get_data(as_text=True)
+
+
+def test_privacy_mode_controls_present_for_authenticated_user(app, client):
+    with app.app_context():
+        _login(client, 'p26_privacy')
+    r = client.get('/')
+    assert r.status_code == 200
+    html = r.get_data(as_text=True)
+    assert 'data-privacy-toggle' in html
+    assert 'window.togglePrivacy' in html
+    assert 'fpu_privacy' in html
+
