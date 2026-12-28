@@ -20,6 +20,7 @@
         <a href="{{ url_for('accounts.transfer') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">⇄ Transfer</a>
         {% endif %}
         <a href="{{ url_for('receipt.receipts_page') }}" class="bg-purple-700 hover:bg-purple-600 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">Fiş / SMS</a>
+        <a href="{{ url_for('recurring.list_recurring') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">↻ Düzenli</a>
         <a href="{{ url_for('payments.add_payment') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">+ Ödeme</a>
     </div>
     <form method="GET" action="{{ url_for('dashboard.dashboard') }}" class="flex items-center gap-2">
@@ -32,6 +33,23 @@
         </select>
     </form>
 </div>
+
+<!-- Due Recurring Transactions Banner -->
+{% if due_recurring_count and due_recurring_count > 0 %}
+<div class="bg-blue-900/30 border border-blue-500/60 rounded-xl p-4 mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div class="text-sm text-blue-200">
+        <strong>⚡ Vadesi gelen {{ due_recurring_count }} düzenli işleminiz var.</strong>
+        <span class="text-gray-300">Tek tıkla ilgili hesaplarınıza işleyebilirsiniz.</span>
+    </div>
+    <div class="flex items-center gap-2">
+        <a href="{{ url_for('recurring.list_recurring') }}" class="text-xs text-blue-300 hover:text-white px-2.5 py-1.5 rounded-lg border border-blue-500/40">İncele</a>
+        <form method="POST" action="{{ url_for('recurring.run_due') }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">Tümünü İşle</button>
+        </form>
+    </div>
+</div>
+{% endif %}
 
 <!-- Smart Bill & Debt Reminders (with 1-click Pay / Collect) -->
 {% if due_soon %}

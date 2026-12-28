@@ -2,7 +2,7 @@
 import json
 from datetime import date, datetime, timezone
 from flask import Blueprint, Response, flash, redirect, render_template, request, session, url_for
-from models import Account, Budget, SavingsGoal, Transaction, UpcomingPayment, User, db
+from models import Account, Budget, RecurringTransaction, SavingsGoal, Transaction, UpcomingPayment, User, db
 
 profile_bp = Blueprint('profile', __name__)
 
@@ -78,6 +78,7 @@ def export_json():
     payments = UpcomingPayment.query.filter_by(user_id=uid).order_by(UpcomingPayment.due_date.asc()).all()
     budgets = Budget.query.filter_by(user_id=uid).order_by(Budget.month.desc()).all()
     goals = SavingsGoal.query.filter_by(user_id=uid).order_by(SavingsGoal.id.asc()).all()
+    recurring = RecurringTransaction.query.filter_by(user_id=uid).order_by(RecurringTransaction.id.asc()).all()
 
     payload = {
         'exported_at': datetime.now(timezone.utc).isoformat(),
@@ -126,6 +127,15 @@ def export_json():
                 'target_date': g.target_date.isoformat() if g.target_date else None,
             }
             for g in goals
+        ],
+        'recurring_transactions': [
+            {
+                'id': r.id, 'account_id': r.account_id, 'name': r.name, 'type': r.type,
+                'amount': str(r.amount), 'category': r.category,
+                'description': r.description, 'day_of_month': r.day_of_month,
+                'next_run_date': r.next_run_date.isoformat(), 'active': r.active,
+            }
+            for r in recurring
         ],
     }
     filename = f'finans_yedek_{date.today().isoformat()}.json'
@@ -261,6 +271,31 @@ def import_json():
                 target_date=_iso_date(item.get('target_date')),
             ))
             counts['goals'] += 1
+
+        for item in (payload.get('recurring_transactions') or [])[:200]:
+            if not isinstance(item, dict):
+                continue
+            mapped_acc_id = acc_id_map.get(item.get('account_id'))
+            name = str(item.get('name') or '').strip()
+            rtype = item.get('type')
+            amt = parse_money(item.get('amount'))
+            nrd = _iso_date(item.get('next_run_date')) or date.today()
+            if not mapped_acc_id or not name or rtype not in ('income', 'expense') or amt is None:
+                continue
+            dom = int(item.get('day_of_month') or nrd.day)
+            dom = max(1, min(31, dom))
+            db.session.add(RecurringTransaction(
+                user_id=uid,
+                account_id=mapped_acc_id,
+                name=name[:100],
+                type=rtype,
+                amount=amt,
+                category=str(item.get('category') or 'Genel')[:50],
+                description=(str(item.get('description') or '').strip()[:200] or None),
+                day_of_month=dom,
+                next_run_date=nrd,
+                active=bool(item.get('active', True)),
+            ))
 
         db.session.commit()
     except Exception:

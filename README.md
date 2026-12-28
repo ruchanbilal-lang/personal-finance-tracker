@@ -10,10 +10,11 @@ Flask, SQLAlchemy (`Numeric(12, 2)` / `Decimal`), Alembic ve PWA destekli çok k
 - **Borçlar & Alacaklar:** `Borç` (gider) / `Alacak` (gelir) yön ayrımı, kişi/kurum takibi ve 1–36 aylık otomatik taksit planı oluşturucu.
 - **Bütçeler:** Aylık kategori limitleri, gerçek harcama / kalan / aşım ilerleme çubukları, geçmiş ay inceleme ve tek tık "Geçen Aydan Kopyala".
 - **Birikim Hedefleri (`/goals`):** Hedef tutar, ilerleme çubuğu, hedef tarihe göre aylık gereken birikim ve hesaptan katkı ekleme.
-- **Yıllık Raporlar (`/reports`):** 12 aylık kırılım, kategori dağılımı, hesap akışları ve yazdırılabilir PDF baskı stili.
+- **Düzenli Gelir & Giderler (`/recurring`):** Aylık sabit maaş, kira ve abonelik kuralları; vadesi gelenleri tek tıkla hesaplara işleme ve Dashboard bildirimi.
+- **Yıllık Raporlar (`/reports`):** 12 aylık Gelir/Gider karşılaştırma grafiği, kategori dağılımı (hareketlere drill-down), hesap akışları ve yazdırılabilir PDF baskı stili.
 - **Akıllı Veri Girişi (`/receipts`):** Fiş OCR + banka SMS ayrıştırma (düzenlenebilir önizleme kartı ile).
 - **Market İndirimleri (`/discounts`):** BİM, A101, ŞOK, Migros gerçek katalog tarama, fiyat/indirim sıralama ve arka plan yenileme.
-- **Profil & Güvenlik (`/profile`):** Şifre ve e-posta güncelleme, tam JSON yedek indirme & geri yükleme, `Ctrl+K` hızlı komut paleti.
+- **Profil & Güvenlik (`/profile`):** Şifre ve e-posta güncelleme, tam JSON yedek indirme & geri yükleme, `Ctrl+K` hızlı komut paleti ve Koyu/Açık tema desteği.
 
 ## Güvenlik
 - Oturum tabanlı yerleşik CSRF koruması (formlar + `X-CSRFToken` AJAX), `SameSite=Lax`, `HttpOnly` ve production'da `Secure` çerezler.

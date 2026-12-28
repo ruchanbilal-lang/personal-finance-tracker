@@ -53,6 +53,7 @@ class User(db.Model):
     upcoming_payments = db.relationship('UpcomingPayment', backref='owner', lazy=True, cascade='all, delete-orphan')
     budgets = db.relationship('Budget', backref='owner', lazy=True, cascade='all, delete-orphan')
     savings_goals = db.relationship('SavingsGoal', backref='owner', lazy=True, cascade='all, delete-orphan')
+    recurring_transactions = db.relationship('RecurringTransaction', backref='owner', lazy=True, cascade='all, delete-orphan')
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -74,6 +75,7 @@ class Account(db.Model):
     initial_balance = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
     current_balance = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
     transactions = db.relationship('Transaction', backref='account', lazy=True, cascade='all, delete-orphan')
+    recurring_transactions = db.relationship('RecurringTransaction', backref='account', lazy=True, cascade='all, delete-orphan')
 
 
 class Transaction(db.Model):
@@ -134,6 +136,25 @@ class SavingsGoal(db.Model):
     current_amount = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
     target_date = db.Column(db.Date, nullable=True)
     category = db.Column(db.String(50), default='Birikim', nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow_naive)
+
+
+class RecurringTransaction(db.Model):
+    __tablename__ = 'recurring_transactions'
+    __table_args__ = (
+        db.Index('ix_recurring_txns_user_active_next', 'user_id', 'active', 'next_run_date'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    account_id = db.Column(db.Integer, db.ForeignKey('accounts.id', ondelete='CASCADE'), nullable=False)
+    name = db.Column(db.String(100), nullable=False)
+    type = db.Column(db.String(10), nullable=False)  # 'income' or 'expense'
+    amount = db.Column(MoneyType, nullable=False)
+    category = db.Column(db.String(50), nullable=False)
+    description = db.Column(db.String(200), nullable=True)
+    day_of_month = db.Column(db.Integer, default=1, nullable=False)
+    next_run_date = db.Column(db.Date, nullable=False)
+    active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, default=_utcnow_naive)
 
 

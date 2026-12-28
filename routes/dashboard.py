@@ -3,7 +3,7 @@ from decimal import Decimal
 from flask import Blueprint, render_template, request, session
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
-from models import db, Account, Transaction, UpcomingPayment, Budget, SavingsGoal, to_money
+from models import db, Account, Transaction, UpcomingPayment, Budget, SavingsGoal, RecurringTransaction, to_money
 
 dashboard_bp = Blueprint('dashboard', __name__)
 
@@ -294,6 +294,11 @@ def dashboard():
         })
     accounts_count = Account.query.filter_by(user_id=uid).count()
     has_multiple_accounts = accounts_count >= 2
+    due_recurring_count = RecurringTransaction.query.filter(
+        RecurringTransaction.user_id == uid,
+        RecurringTransaction.active.is_(True),
+        RecurringTransaction.next_run_date <= today,
+    ).count()
 
     return render_template(
         'dashboard.html',
@@ -316,6 +321,7 @@ def dashboard():
         goals_summary=goals_summary,
         accounts_count=accounts_count,
         has_multiple_accounts=has_multiple_accounts,
+        due_recurring_count=due_recurring_count,
         month_options=month_options,
         selected_month_value=selected_month_value,
         selected_month_label=selected_month_label,

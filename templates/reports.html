@@ -53,6 +53,14 @@
     </div>
 </div>
 
+<!-- Annual Income vs Expense Bar Chart -->
+<div class="print-card bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow mb-6 no-print">
+    <h3 class="text-base font-semibold mb-3">{{ year }} Aylık Gelir ve Gider Karşılaştırması</h3>
+    <div class="relative" style="height: 260px;">
+        <canvas id="annualCompareChart"></canvas>
+    </div>
+</div>
+
 <!-- 12-Month Breakdown Table -->
 <div class="print-card bg-gray-800 border border-gray-700/70 rounded-xl shadow mb-6 overflow-hidden">
     <div class="px-5 py-3.5 border-b border-gray-700">
@@ -93,7 +101,8 @@
             {% for row in category_rows %}
             <div>
                 <div class="flex justify-between text-sm mb-1">
-                    <span class="font-medium text-gray-200">{{ row.category }}</span>
+                    <a href="{{ url_for('transactions.list_transactions', category=row.category, start_date=year ~ '-01-01', end_date=year ~ '-12-31') }}"
+                       class="font-medium text-gray-200 hover:text-green-400 transition">{{ row.category }} →</a>
                     <span class="text-gray-300 whitespace-nowrap">{{ row.amount|tl }} <span class="text-xs text-gray-400">({{ row.percent|pct(1) }})</span></span>
                 </div>
                 <div class="w-full bg-gray-700 rounded-full h-2.5 overflow-hidden">
@@ -137,4 +146,44 @@
         {% endif %}
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+    var el = document.getElementById('annualCompareChart');
+    if (!el) return;
+    var labels = {{ monthly_rows | map(attribute='month_name') | list | tojson }};
+    var incomes = {{ monthly_rows | map(attribute='income') | map('float') | list | tojson }};
+    var expenses = {{ monthly_rows | map(attribute='expense') | map('float') | list | tojson }};
+    new Chart(el, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [
+                { label: 'Gelir (₺)', data: incomes, backgroundColor: '#60a5fa', borderRadius: 4 },
+                { label: 'Gider (₺)', data: expenses, backgroundColor: '#f87171', borderRadius: 4 }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { labels: { color: '#e5e7eb' } },
+                tooltip: {
+                    callbacks: {
+                        label: function(ctx) {
+                            return ctx.dataset.label + ': ' + Number(ctx.raw || 0).toLocaleString('tr-TR', {minimumFractionDigits:2}) + ' ₺';
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } },
+                y: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } }
+            }
+        }
+    });
+})();
+</script>
 {% endblock %}

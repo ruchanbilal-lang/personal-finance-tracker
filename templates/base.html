@@ -14,11 +14,43 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Chart.js CDN -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Theme initialization (no flash of wrong theme) -->
+    <script>
+      (function(){
+        try {
+          if (localStorage.getItem('fpu_theme') === 'light') {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.classList.add('light');
+          }
+        } catch(e){}
+      })();
+    </script>
     <style>
         .toast { transition: opacity .25s, transform .25s; }
         .toast.hide { opacity: 0; transform: translateY(-8px); }
         canvas { max-height: 100% !important; }
         .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 0); }
+        /* Clean high-contrast Light Mode overrides */
+        html.light body { background-color: #f3f4f6 !important; color: #111827 !important; }
+        html.light nav, html.light footer { background-color: #ffffff !important; border-color: #e5e7eb !important; color: #111827 !important; }
+        html.light .bg-gray-800 { background-color: #ffffff !important; color: #111827 !important; }
+        html.light .bg-gray-900, html.light .bg-gray-900\/60, html.light .bg-gray-900\/50, html.light .bg-gray-900\/40 { background-color: #f9fafb !important; color: #111827 !important; }
+        html.light .bg-gray-700, html.light .bg-gray-700\/80, html.light .bg-gray-700\/70, html.light .bg-gray-700\/60 { background-color: #f3f4f6 !important; color: #1f2937 !important; }
+        html.light .border-gray-700, html.light .border-gray-700\/70, html.light .border-gray-600 { border-color: #d1d5db !important; }
+        html.light .divide-gray-700 > :not([hidden]) ~ :not([hidden]) { border-color: #e5e7eb !important; }
+        html.light .text-white { color: #111827 !important; }
+        html.light .text-gray-100, html.light .text-gray-200 { color: #1f2937 !important; }
+        html.light .text-gray-300 { color: #374151 !important; }
+        html.light .text-gray-400, html.light .text-gray-500 { color: #4b5563 !important; }
+        html.light .bg-green-600, html.light .bg-blue-600, html.light .bg-red-600, html.light .bg-purple-700, html.light .bg-emerald-700, html.light .bg-yellow-600 { color: #ffffff !important; }
+        html.light .bg-green-600 *, html.light .bg-blue-600 *, html.light .bg-red-600 * { color: #ffffff !important; }
+        html.light .text-green-400 { color: #15803d !important; }
+        html.light .text-blue-400, html.light .text-blue-300 { color: #1d4ed8 !important; }
+        html.light .text-red-400, html.light .text-red-300 { color: #b91c1c !important; }
+        html.light .text-yellow-400, html.light .text-yellow-300 { color: #a16207 !important; }
+        html.light .bg-yellow-900\/30, html.light .bg-yellow-900\/40 { background-color: #fefce8 !important; border-color: #facc15 !important; }
+        html.light .bg-red-900\/30, html.light .bg-red-900\/40 { background-color: #fef2f2 !important; border-color: #f87171 !important; }
+        html.light .bg-blue-900\/30 { background-color: #eff6ff !important; border-color: #60a5fa !important; }
     </style>
 </head>
 <body class="bg-gray-900 text-gray-100 min-h-screen flex flex-col">
@@ -51,6 +83,9 @@
 
             <!-- User & Auth (desktop) -->
             <div class="hidden md:flex items-center gap-2 ml-auto shrink-0">
+                <button type="button" id="theme-toggle-btn" onclick="window.toggleTheme && window.toggleTheme()"
+                        class="text-xs px-2.5 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
+                        title="Koyu / Açık Tema Değiştir" aria-label="Tema değiştir">☀️</button>
                 {% if is_logged_in %}
                 <button type="button" onclick="window.openCmdPalette && window.openCmdPalette()"
                         class="text-xs px-2.5 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
@@ -85,6 +120,7 @@
                 <li><a href="{{ url_for('accounts.list_accounts') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/accounts') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hesaplar</a></li>
                 <li><a href="{{ url_for('transactions.list_transactions') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/transactions') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hareketler</a></li>
                 <li><a href="{{ url_for('payments.list_payments') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/payments') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Ödemeler</a></li>
+                <li><a href="{{ url_for('recurring.list_recurring') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/recurring') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Düzenli İşlemler</a></li>
                 <li><a href="{{ url_for('debts.list_debts') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/debts') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Borçlar</a></li>
                 <li><a href="{{ url_for('budgets.list_budgets') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/budgets') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Bütçeler</a></li>
                 <li><a href="{{ url_for('goals.list_goals') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/goals') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Birikim Hedefleri</a></li>
@@ -176,6 +212,7 @@
           {label: 'Hareketler', url: '{{ url_for("transactions.list_transactions") }}', keys: 'hareketler işlemler liste'},
           {label: '⬆ CSV Toplu İçe Aktar', url: '{{ url_for("transactions.import_csv") }}', keys: 'csv içe aktar import ekstre'},
           {label: 'Ödemeler & Faturalar', url: '{{ url_for("payments.list_payments") }}', keys: 'ödemeler faturalar tekrarlayan'},
+          {label: '↻ Düzenli Gelir / Giderler', url: '{{ url_for("recurring.list_recurring") }}', keys: 'düzenli maaş kira abonelik otomasyon'},
           {label: 'Borçlar & Alacaklar', url: '{{ url_for("debts.list_debts") }}', keys: 'borçlar alacaklar kredi'},
           {label: 'Bütçeler', url: '{{ url_for("budgets.list_budgets") }}', keys: 'bütçeler limit harcama'},
           {label: 'Birikim Hedefleri', url: '{{ url_for("goals.list_goals") }}', keys: 'hedefler birikim kumbara tasarruf'},
@@ -235,6 +272,18 @@
         });
       })();
       {% endif %}
+      window.toggleTheme = function(){
+        var root = document.documentElement;
+        var isLight = root.classList.toggle('light');
+        root.classList.toggle('dark', !isLight);
+        try { localStorage.setItem('fpu_theme', isLight ? 'light' : 'dark'); } catch(e){}
+        var btn = document.getElementById('theme-toggle-btn');
+        if (btn) btn.textContent = isLight ? '🌙' : '☀️';
+      };
+      (function(){
+        var btn = document.getElementById('theme-toggle-btn');
+        if (btn && document.documentElement.classList.contains('light')) btn.textContent = '🌙';
+      })();
       window.showToast = function(msg, cat, durationMs){
         var target = document.getElementById('toast-container');
         if (!target) return;

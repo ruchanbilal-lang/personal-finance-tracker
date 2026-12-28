@@ -276,6 +276,8 @@ def add_transaction():
 
         db.session.commit()
         flash('Hareket başarıyla eklendi.', 'success')
+        if request.form.get('save_and_new') == '1':
+            return redirect(url_for('transactions.add_transaction', account_id=account.id, date=date_obj.isoformat()))
         return redirect(url_for('transactions.list_transactions'))
 
     receipt_data = None
