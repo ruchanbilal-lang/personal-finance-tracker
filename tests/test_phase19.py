@@ -47,3 +47,4 @@ def test_dashboard_spending_pace_and_reports_net_worth_curve(app, client):
     rep_html = r_rep.get_data(as_text=True)
     assert 'Aylık Net Değer (Toplam Bakiye) Gelişimi' in rep_html
     assert 'id="netWorthChart"' in rep_html
+    assert '18000.0' in rep_html  # Current month anchored to exact live balance

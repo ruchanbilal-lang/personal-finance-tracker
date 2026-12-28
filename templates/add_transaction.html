@@ -40,7 +40,7 @@
     <div class="mb-4">
         <label class="block text-gray-300 mb-1">Miktar (₺)</label>
         <input id="txn-amount-input" type="number" step="0.01" min="0.01" name="amount" required
-               value="{{ receipt_data.amount|default('', true)|string if receipt_data else '' }}"
+               value="{{ request.args.get('amount') or (receipt_data.amount|default('', true)|string if receipt_data else '') }}"
                class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
         <div class="flex flex-wrap gap-1.5 mt-2">
             {% for chip in [50, 100, 250, 500, 1000] %}
@@ -52,7 +52,7 @@
     <div class="mb-4">
         <label class="block text-gray-300 mb-1">Kategori</label>
         <input type="text" name="category" list="txn-cat-list" required
-               value="{{ receipt_data.category|default('', true) if receipt_data else '' }}"
+               value="{{ request.args.get('category') or (receipt_data.category|default('', true) if receipt_data else '') }}"
                class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
         <datalist id="txn-cat-list">
             <option value="Maaş"><option value="Market"><option value="Faturalar">
@@ -63,11 +63,12 @@
     </div>
     <div class="mb-4">
         <label class="block text-gray-300 mb-1">Açıklama</label>
-        <textarea name="description" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">{{ receipt_data.description|default('', true) if receipt_data else '' }}</textarea>
+        <textarea name="description" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">{{ request.args.get('description') or (receipt_data.description|default('', true) if receipt_data else '') }}</textarea>
     </div>
     <div class="mb-4">
         <label class="block text-gray-300 mb-1">Kişi (Borç/Alacak için)</label>
-        <input type="text" name="person_name" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+        <input type="text" name="person_name" value="{{ request.args.get('person_name', '') }}"
+               class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
     </div>
     <div class="mb-4">
         <div class="flex items-center justify-between mb-1">

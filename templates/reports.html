@@ -26,6 +26,10 @@
                 {% endfor %}
             </select>
         </form>
+        <a href="{{ url_for('reports.export_annual_excel', year=year) }}"
+           class="bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-1.5 rounded-lg text-sm font-medium transition">
+            ⬇ Excel Özet
+        </a>
         <button type="button" onclick="window.print()"
                 class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-lg text-sm font-medium transition">
             🖨 Yazdır / PDF

@@ -1,10 +1,13 @@
 """Annual & Category Financial Reports + 30-Day Cashflow Forecast blueprint (/reports)."""
 import calendar
+import csv
+import io
 from datetime import date, timedelta
 from decimal import Decimal
-from flask import Blueprint, render_template, request, session
+from flask import Blueprint, Response, render_template, request, session
 from sqlalchemy import func
 from models import Account, RecurringTransaction, Transaction, UpcomingPayment, db, to_money
+from routes._helpers import csv_safe_cell
 
 reports_bp = Blueprint('reports', __name__)
 
@@ -236,29 +239,37 @@ def index():
         if positive_assets > 0 else (100.0 if total_liabilities > 0 else 0.0)
     )
 
-    # Cumulative Net Worth curve across the 12 months of `year`
-    base_initial = sum((to_money(a.initial_balance) for a in accounts), Decimal('0.00'))
-    prior_txns = Transaction.query.filter(
+    # Anchor Net Worth curve to live sum(current_balance) and walk backwards across months
+    # so the current month always matches the exact live Toplam Bakiye shown on Dashboard.
+    live_net_worth = sum((to_money(a.current_balance) for a in accounts), Decimal('0.00'))
+    later_cutoff = today if year == today.year else year_end
+    later_txns = Transaction.query.filter(
         Transaction.user_id == uid,
-        Transaction.date < year_start,
+        Transaction.date > later_cutoff,
     ).all()
-    prior_delta = sum(
-        (to_money(t.amount) if t.type == 'income' else -to_money(t.amount) for t in prior_txns),
+    later_delta = sum(
+        (to_money(t.amount) if t.type == 'income' else -to_money(t.amount) for t in later_txns),
         Decimal('0.00'),
     )
     monthly_all_delta = {m: Decimal('0.00') for m in range(1, 13)}
     for t in txns:
+        if year == today.year and t.date > today:
+            continue
         amt = to_money(t.amount)
         monthly_all_delta[t.date.month] += amt if t.type == 'income' else -amt
 
+    max_month = today.month if year == today.year else (0 if year > today.year else 12)
     net_worth_labels = []
     net_worth_values = []
-    running_nw = base_initial + prior_delta
-    max_month = today.month if year == today.year else (0 if year > today.year else 12)
-    for m in range(1, max_month + 1):
-        running_nw += monthly_all_delta[m]
-        net_worth_labels.append(_TR_MONTHS_FULL[m])
-        net_worth_values.append(float(running_nw))
+    if max_month > 0:
+        cursor_nw = live_net_worth - later_delta
+        rev_vals = []
+        for m in range(max_month, 0, -1):
+            rev_vals.append(float(cursor_nw))
+            cursor_nw -= monthly_all_delta[m]
+        rev_vals.reverse()
+        net_worth_labels = [_TR_MONTHS_FULL[m] for m in range(1, max_month + 1)]
+        net_worth_values = rev_vals
 
     forecast = compute_cashflow_forecast(uid, days=30, today=today)
 
@@ -283,4 +294,79 @@ def index():
         forecast=forecast,
         net_worth_labels=net_worth_labels,
         net_worth_values=net_worth_values,
+    )
+
+
+@reports_bp.route('/export')
+def export_annual_excel():
+    """Export the selected year's monthly & category financial summary as Turkish Excel CSV (UTF-8 BOM + ';')."""
+    uid = session['user_id']
+    today = date.today()
+    try:
+        year = int(request.args.get('year', today.year))
+        if not (2000 <= year <= 2100):
+            year = today.year
+    except (TypeError, ValueError):
+        year = today.year
+
+    txns = Transaction.query.filter(
+        Transaction.user_id == uid,
+        Transaction.date >= date(year, 1, 1),
+        Transaction.date <= date(year, 12, 31),
+    ).all()
+
+    monthly = {m: {'income': Decimal('0.00'), 'expense': Decimal('0.00')} for m in range(1, 13)}
+    cat_exp = {}
+    cat_inc = {}
+    for t in txns:
+        if t.category == 'Transfer':
+            continue
+        amt = to_money(t.amount)
+        if t.type == 'income':
+            monthly[t.date.month]['income'] += amt
+            cat_inc[t.category] = cat_inc.get(t.category, Decimal('0.00')) + amt
+        else:
+            monthly[t.date.month]['expense'] += amt
+            cat_exp[t.category] = cat_exp.get(t.category, Decimal('0.00')) + amt
+
+    def _tr_num(val):
+        return f"{float(val):.2f}".replace('.', ',')
+
+    out = io.StringIO()
+    out.write('\ufeff')
+    w = csv.writer(out, delimiter=';')
+    w.writerow([f'{year} YILI AYLIK FINANSAL OZET'])
+    w.writerow(['Ay', 'Gelir (₺)', 'Gider (₺)', 'Net Fark (₺)', 'Tasarruf Oranı (%)'])
+    tot_inc = Decimal('0.00')
+    tot_exp = Decimal('0.00')
+    for m in range(1, 13):
+        inc = monthly[m]['income']
+        exp = monthly[m]['expense']
+        net = inc - exp
+        rate = _tr_num(float(net / inc * 100)) if inc > 0 else '-'
+        tot_inc += inc
+        tot_exp += exp
+        w.writerow([_TR_MONTHS_FULL[m], _tr_num(inc), _tr_num(exp), _tr_num(net), rate])
+    tot_net = tot_inc - tot_exp
+    tot_rate = _tr_num(float(tot_net / tot_inc * 100)) if tot_inc > 0 else '-'
+    w.writerow(['TOPLAM', _tr_num(tot_inc), _tr_num(tot_exp), _tr_num(tot_net), tot_rate])
+    w.writerow([])
+
+    w.writerow(['KATEGORI BAZLI GIDER DAGILIMI'])
+    w.writerow(['Kategori', 'Toplam Gider (₺)', 'Pay (%)'])
+    for cat, amt in sorted(cat_exp.items(), key=lambda kv: kv[1], reverse=True):
+        pct = _tr_num(float(amt / tot_exp * 100)) if tot_exp > 0 else '0,00'
+        w.writerow([csv_safe_cell(cat), _tr_num(amt), pct])
+    w.writerow([])
+
+    w.writerow(['YILLIK GELIR KAYNAKLARI'])
+    w.writerow(['Kategori', 'Toplam Gelir (₺)', 'Pay (%)'])
+    for cat, amt in sorted(cat_inc.items(), key=lambda kv: kv[1], reverse=True):
+        pct = _tr_num(float(amt / tot_inc * 100)) if tot_inc > 0 else '0,00'
+        w.writerow([csv_safe_cell(cat), _tr_num(amt), pct])
+
+    return Response(
+        out.getvalue(),
+        mimetype='text/csv; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename=finans_raporu_{year}.csv'},
     )

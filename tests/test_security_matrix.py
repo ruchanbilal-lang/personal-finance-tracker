@@ -35,6 +35,7 @@ PROTECTED_GET_ROUTES = [
     '/recurring/',
     '/recurring/add',
     '/reports/',
+    '/reports/export',
     '/tools/',
     '/discounts',
     '/receipts',
