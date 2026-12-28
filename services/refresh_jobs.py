@@ -31,7 +31,7 @@ Statuses
 """
 import logging
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Optional
 
 from services.scrapers import scrape_all_markets, CATALOG_URLS
@@ -55,7 +55,7 @@ _thread: Optional[threading.Thread] = None
 
 
 def _iso_now() -> str:
-    return datetime.utcnow().isoformat() + 'Z'
+    return datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + 'Z'
 
 
 def _snapshot_locked() -> Dict:
@@ -90,10 +90,14 @@ def status() -> Dict:
     return out
 
 
-def _run_job() -> None:
-    """Body of the background thread: run the scrape, record the result."""
+def _run_job(app=None) -> None:
+    """Body of the background thread: run the scrape inside an app context."""
     try:
-        results = scrape_all_markets()
+        if app is not None:
+            with app.app_context():
+                results = scrape_all_markets()
+        else:
+            results = scrape_all_markets()
     except Exception as exc:  # noqa: BLE001 — record and surface as 'error'
         logger.exception("Background discounts refresh failed")
         with _lock:
@@ -121,14 +125,11 @@ def _run_job() -> None:
                                  f"({', '.join(f'{k}: {v}' for k, v in results.items() if v)})")
 
 
-def start() -> Dict:
+def start(app=None) -> Dict:
     """Start a background refresh if one is not already running.
 
-    Returns the current status dict *after* the attempt.  Callers inspect
-    ``status``:
-      - 'running'     → a new job was started (or one was already in flight)
-      - 'ok'/'unavailable'/'error' → no new job started; this reflects the
-        most recent completed run (caller can treat it as "up to date").
+    Pass the Flask ``app`` object from request handlers so the daemon thread
+    enters ``app.app_context()`` before touching SQLAlchemy ``db.session``.
     """
     global _thread
     spawn = False
@@ -144,14 +145,10 @@ def start() -> Dict:
             _state['message'] = None
             _state['error'] = None
             spawn = True
-        # Capture the authoritative "we just started / it's running" view
-        # *before* the new thread can finish and flip the state, so the
-        # caller's immediate response always reflects the start attempt.
-        # (We already hold _lock, so use the lock-free variant.)
         immediate = _snapshot_locked()
     if spawn:
         _thread = threading.Thread(
-            target=_run_job, name='discounts-refresh', daemon=True)
+            target=_run_job, args=(app,), name='discounts-refresh', daemon=True)
         _thread.start()
     return immediate
 

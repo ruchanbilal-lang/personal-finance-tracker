@@ -1,5 +1,6 @@
 Flask==3.0.3
 Flask_SQLAlchemy==3.1.1
+alembic
 gunicorn
 python-dotenv
 # Background catalog scraper

@@ -99,19 +99,21 @@ def make_account(app, user, name='Cash', type='Cash', balance=100.0):
 def make_transaction(app, user, account, type='expense', amount=50.0,
                      category='Market', description='', person_name='',
                      date=None):
-    from models import Transaction
+    from models import Account, Transaction, to_money
     from datetime import date as _date
+    amt = to_money(amount)
     with app.app_context():
+        live_acc = db.session.get(Account, account.id)
         t = Transaction(user_id=user.id, account_id=account.id, type=type,
-                        amount=amount, category=category,
+                        amount=amt, category=category,
                         description=description, person_name=person_name,
                         date=date or _date.today())
         db.session.add(t)
         if type == 'income':
-            account.current_balance += amount
+            live_acc.current_balance += amt
         else:
-            account.current_balance -= amount
-        db.session.add(account)
+            live_acc.current_balance -= amt
+        db.session.add(live_acc)
         db.session.commit()
         db.session.refresh(t)
         return t

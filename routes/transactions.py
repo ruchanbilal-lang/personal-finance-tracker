@@ -1,31 +1,45 @@
 import csv
 import io
 import re
-from datetime import datetime
+from datetime import date, datetime
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, session
 from werkzeug.utils import secure_filename
 from models import db, Account, Transaction
+from routes._helpers import csv_safe_cell, parse_money, safe_referrer
+from services.ocr import image_to_text, pdf_to_text, parse_receipt_text
 
 
 transactions_bp = Blueprint('transactions', __name__)
 
 
+def _parse_query_date(value):
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+
 def _filtered_transactions():
     uid = session['user_id']
-    start_date = request.args.get('start_date')
-    end_date = request.args.get('end_date')
+    start_date = _parse_query_date(request.args.get('start_date'))
+    end_date = _parse_query_date(request.args.get('end_date'))
     filter_category = request.args.get('category')
     filter_account = request.args.get('account_id')
 
     query = Transaction.query.filter(Transaction.user_id == uid)
     if start_date:
-        query = query.filter(Transaction.date >= datetime.strptime(start_date, '%Y-%m-%d').date())
+        query = query.filter(Transaction.date >= start_date)
     if end_date:
-        query = query.filter(Transaction.date <= datetime.strptime(end_date, '%Y-%m-%d').date())
+        query = query.filter(Transaction.date <= end_date)
     if filter_category:
         query = query.filter(Transaction.category == filter_category)
     if filter_account:
-        query = query.filter(Transaction.account_id == int(filter_account))
+        try:
+            query = query.filter(Transaction.account_id == int(filter_account))
+        except (TypeError, ValueError):
+            pass
 
     return query.order_by(Transaction.date.desc())
 
@@ -46,7 +60,6 @@ def list_transactions():
 
 @transactions_bp.route('/export')
 def export_csv():
-    uid = session['user_id']
     transactions = _filtered_transactions().all()
 
     output = io.StringIO()
@@ -59,12 +72,12 @@ def export_csv():
     for t in transactions:
         writer.writerow([
             t.id,
-            t.account.name,
-            t.type,
+            csv_safe_cell(t.account.name),
+            csv_safe_cell(t.type),
             t.amount,
-            t.category,
-            t.description or '',
-            t.person_name or '',
+            csv_safe_cell(t.category),
+            csv_safe_cell(t.description or ''),
+            csv_safe_cell(t.person_name or ''),
             t.date.isoformat(),
         ])
 
@@ -78,7 +91,7 @@ def export_csv():
     )
 
 
-@transactions_bp.route('/delete/<int:id>', methods=['POST', 'GET'])
+@transactions_bp.route('/delete/<int:id>', methods=['POST'])
 def delete_transaction(id):
     uid = session['user_id']
     transaction = Transaction.query.filter_by(id=id, user_id=uid).first()
@@ -95,48 +108,75 @@ def delete_transaction(id):
     db.session.delete(transaction)
     db.session.commit()
     flash('Transaction deleted successfully', 'success')
-    return redirect(request.referrer or url_for('transactions.list_transactions'))
+    return redirect(safe_referrer(url_for('transactions.list_transactions')))
 
 
 @transactions_bp.route('/add', methods=['GET', 'POST'])
 def add_transaction():
     uid = session['user_id']
+    accounts = Account.query.filter_by(user_id=uid).all()
     if request.method == 'POST':
-        account_id = int(request.form.get('account_id'))
+        try:
+            account_id = int(request.form.get('account_id') or '')
+        except (TypeError, ValueError):
+            flash('Geçerli bir hesap seçin.', 'error')
+            return render_template('add_transaction.html', accounts=accounts,
+                                   receipt_data=None, last_receipt=None), 400
+
+        # Strict ownership check before creating the transaction (prevents IDOR).
+        account = Account.query.filter_by(id=account_id, user_id=uid).first()
+        if account is None:
+            flash('Seçilen hesap bulunamadı veya size ait değil.', 'error')
+            return render_template('add_transaction.html', accounts=accounts,
+                                   receipt_data=None, last_receipt=None), 403
+
         trans_type = request.form.get('type')
-        amount = float(request.form.get('amount'))
-        category = request.form.get('category')
-        description = request.form.get('description')
-        person_name = request.form.get('person_name')
-        date_str = request.form.get('date')
-        date_obj = datetime.strptime(date_str, '%Y-%m-%d').date() if date_str else datetime.utcnow().date()
+        if trans_type not in ('income', 'expense'):
+            flash('Geçersiz işlem türü.', 'error')
+            return render_template('add_transaction.html', accounts=accounts,
+                                   receipt_data=None, last_receipt=None), 400
+
+        amount = parse_money(request.form.get('amount'))
+        if amount is None:
+            flash('Miktar sıfırdan büyük geçerli bir sayı olmalıdır.', 'error')
+            return render_template('add_transaction.html', accounts=accounts,
+                                   receipt_data=None, last_receipt=None), 400
+
+        category = (request.form.get('category') or '').strip() or 'General'
+        description = (request.form.get('description') or '').strip()[:200]
+        person_name = (request.form.get('person_name') or '').strip()[:100]
+        date_str = (request.form.get('date') or '').strip()
+        if date_str:
+            date_obj = _parse_query_date(date_str)
+            if date_obj is None:
+                flash('Geçersiz tarih formatı (YYYY-AA-GG).', 'error')
+                return render_template('add_transaction.html', accounts=accounts,
+                                       receipt_data=None, last_receipt=None), 400
+        else:
+            date_obj = date.today()
 
         transaction = Transaction(
             user_id=uid,
-            account_id=account_id,
+            account_id=account.id,
             type=trans_type,
             amount=amount,
-            category=category,
+            category=category[:50],
             description=description,
             person_name=person_name,
             date=date_obj
         )
         db.session.add(transaction)
 
-        # Update account balance
-        account = Account.query.filter_by(id=account_id, user_id=uid).first()
-        if account:
-            if trans_type == 'income':
-                account.current_balance += amount
-            else:
-                account.current_balance -= amount
-            db.session.add(account)
+        if trans_type == 'income':
+            account.current_balance += amount
+        else:
+            account.current_balance -= amount
+        db.session.add(account)
 
         db.session.commit()
         flash('Transaction added successfully', 'success')
         return redirect(url_for('transactions.list_transactions'))
 
-    accounts = Account.query.filter_by(user_id=uid).all()
     receipt_data = None
     prefill = session.pop('prefill_transaction', None)
     if prefill:
@@ -147,15 +187,15 @@ def add_transaction():
 
 
 # ---------------------------------------------------------------------------
-# Receipt / OCR Scanning (Simple Upload & Parse)
+# Receipt / OCR Scanning (delegates extraction to services.ocr)
 # ---------------------------------------------------------------------------
 CATEGORY_KEYWORDS = [
     ("Market", ["market", "bim", "a101", "sok", "migros", "seyir", "buyuk", "suk", "grocery", "mutfak"]),
     ("Bills", ["fatura", "elektrik", "su", "dogal", "doğal", "internet", "mobil", "telefon", "epay", "gaz", "abon"]),
     ("Fuel", ["akaryakit", "benzin", "motorin", "oil", "fuel", "istasyon", "petrol", "otomotiv"]),
-    ("Debt", ["kredi", "borrow", "deb", "alacak", "alacak", "ödünç", "taksit", "kart"]),
-    ("Personal", ["giyim", "kus", "ozel", "personal", "giys", "kose", "kozmetik", "cosmetic"]),
-    ("Transport", ["ulasim", "toplu", "otobus", "metro", "taksi", "taxi", "public", "feri"],),
+    ("Debt", ["kredi", "borrow", "deb", "alacak", "ödünç", "taksit", "kart", "borc", "borç"]),
+    ("Personal", ["giyim", "kuş", "kus", "ozel", "personal", "giys", "kose", "kozmetik", "cosmetic"]),
+    ("Transport", ["ulasim", "toplu", "otobus", "metro", "taksi", "taxi", "public", "feri"]),
     ("Entertainment", ["sinema", "muzik", "game", "oyun", "ticket", "film", "konser"]),
     ("Health", ["eczane", "pharmacy", "doctor", "doktor", "hospital", "hastane", "medical"]),
 ]
@@ -164,7 +204,7 @@ DEFAULT_CATEGORY = "Market"
 
 
 def _infer_category(text):
-    lowered = text.lower()
+    lowered = (text or '').lower()
     for category, keywords in CATEGORY_KEYWORDS:
         if any(k.lower() in lowered for k in keywords):
             return category
@@ -172,47 +212,17 @@ def _infer_category(text):
 
 
 def _extract_receipt_text(file_stream):
-    """Best-effort OCR-like text extraction.
-
-    Tries OCR (pytesseract + PIL) if available; otherwise falls back to
-    reading embedded text from PDFs. The extracted text is then analysed with
-    simple regex to pull out amount / category / description fields.
-    """
+    """Delegate image/PDF text extraction to services.ocr."""
     filename = secure_filename(file_stream.filename or "")
     ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-
-    # 1) Attempt real OCR for images when the libraries are present.
+    raw = file_stream.read()
+    if not raw:
+        return ""
+    text = pdf_to_text(raw) if ext == "pdf" else image_to_text(raw, filename)
+    if text:
+        return text
     try:
-        from PIL import Image  # noqa
-        import pytesseract  # noqa
-        import tempfile
-
-        if ext in ("jpg", "jpeg", "png", "bmp", "tiff"):
-            with tempfile.NamedTemporaryFile(suffix=ext) as tmp:
-                file_stream.save(tmp.name)
-                img = Image.open(tmp.name)
-                return pytesseract.image_to_string(img)
-    except Exception:
-        pass
-
-    # 2) Attempt PDF text extraction when PyPDF2 is installed.
-    if ext == "pdf":
-        try:
-            import PyPDF2
-            import tempfile
-            with tempfile.NamedTemporaryFile(suffix=".pdf") as tmp:
-                file_stream.save(tmp.name)
-                reader = PyPDF2.PdfReader(tmp.name)
-                return "\n".join((p.extract_text() or "") for p in reader.pages)
-        except Exception:
-            pass
-
-    # 3) Fallback: read any ASCII text content from image/PDF.
-    try:
-        raw = file_stream.read()
-        import contextlib
-        with contextlib.suppress(Exception):
-            return raw.decode("utf-8")
+        return raw.decode("utf-8")
     except Exception:
         return ""
 
@@ -225,30 +235,12 @@ def _parse_receipt(text):
         "description": "Yüklenen fiş (OCR)",
         "raw_text": text[:1000] if text else "",
     }
-
     if not text:
-        # No OCR library or empty file; let the user fill manually.
         return result
 
     result["category"] = _infer_category(text)
+    result["amount"] = parse_receipt_text(text).get("price")
 
-    # Total amount: look for lines containing "Total" / "Tutar" / "Genel".
-    amount = None
-    for line in text.splitlines():
-        if re.search(r"(?i)(total|tutar|genel\s*toplam|grand)", line):
-            nums = re.findall(r"\d+(?:[.,]\d+)?", line)
-            if nums:
-                amount = float(nums[-1].replace(",", "."))
-
-    # If no labelled total, take the largest number on its own line as total.
-    if amount is None:
-        standalone = [float(n.replace(",", ".")) for n in re.findall(r"^\s*\d+(?:[.,]\d+)?\s*$", text, re.M)]
-        if standalone:
-            amount = max(standalone)
-
-    result["amount"] = amount
-
-    # Description: first meaningful line that is not purely numeric.
     for line in text.splitlines():
         line = line.strip()
         if line and not re.fullmatch(r"[\d\s.,:;:%\-/]+", line) and len(line) > 3:
@@ -271,7 +263,6 @@ def upload_receipt():
             text = _extract_receipt_text(uploaded)
         parsed = _parse_receipt(text)
 
-        # If parsing succeeded, jump to the add form pre-filled via session.
         if parsed.get("amount"):
             session['prefill_transaction'] = parsed
             flash('Fiş tarandı ve form dolduruldu.', 'success')

@@ -31,7 +31,7 @@ import os
 import random
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
 try:
@@ -536,7 +536,7 @@ def scrape_all_markets() -> Dict[str, int]:
 
 def get_recent_deals(market: Optional[str] = None, hours: int = 72,
                     limit: int = 100) -> List[PromoDeal]:
-    cutoff = datetime.utcnow() - timedelta(hours=hours)
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=hours)
     q = PromoDeal.query.filter(PromoDeal.scraped_at >= cutoff) \
                       .order_by(PromoDeal.scraped_at.desc())
     if market:

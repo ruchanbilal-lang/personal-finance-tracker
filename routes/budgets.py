@@ -1,6 +1,7 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from models import db, Budget
 from datetime import date
+from routes._helpers import parse_money, safe_referrer
 
 budgets_bp = Blueprint('budgets', __name__)
 
@@ -15,17 +16,20 @@ def list_budgets():
 def add_budget():
     if request.method == 'POST':
         uid = session['user_id']
-        category = request.form.get('category')
-        limit_amount = float(request.form.get('limit_amount'))
+        category = (request.form.get('category') or '').strip()
+        limit_amount = parse_money(request.form.get('limit_amount'), allow_zero=True)
+        if not category or limit_amount is None:
+            flash('Geçerli bir kategori ve limit tutarı girin.', 'error')
+            return render_template('add_budget.html'), 400
         month = date.today().replace(day=1)
-        budget = Budget(user_id=uid, category=category, limit_amount=limit_amount, month=month)
+        budget = Budget(user_id=uid, category=category[:50], limit_amount=limit_amount, month=month)
         db.session.add(budget)
         db.session.commit()
         flash('Budget added successfully', 'success')
         return redirect(url_for('budgets.list_budgets'))
     return render_template('add_budget.html')
 
-@budgets_bp.route('/delete/<int:id>', methods=['POST', 'GET'])
+@budgets_bp.route('/delete/<int:id>', methods=['POST'])
 def delete_budget(id):
     uid = session['user_id']
     budget = Budget.query.filter_by(id=id, user_id=uid).first()
@@ -35,4 +39,4 @@ def delete_budget(id):
     db.session.delete(budget)
     db.session.commit()
     flash('Budget deleted successfully', 'success')
-    return redirect(request.referrer or url_for('budgets.list_budgets'))
+    return redirect(safe_referrer(url_for('budgets.list_budgets')))

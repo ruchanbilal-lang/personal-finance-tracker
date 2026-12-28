@@ -44,15 +44,16 @@ def test_transaction_crud_updates_balance(client, app, user):
     })
     assert r.status_code == 302
     with app.app_context():
-        fresh_acc = Account.query.get(acc.id)
+        fresh_acc = db.session.get(Account, acc.id)
         assert fresh_acc.current_balance == 60.0
 
-    # Delete it → balance rolls back to 100
+    # Delete it (POST only) → balance rolls back to 100
     with app.app_context():
         from models import Transaction
         txn = Transaction.query.filter_by(user_id=user.id).first()
-        client.get(f'/transactions/delete/{txn.id}', follow_redirects=True)
-        fresh_acc2 = Account.query.get(acc.id)
+        r_del = client.post(f'/transactions/delete/{txn.id}', follow_redirects=True)
+        assert r_del.status_code == 200
+        fresh_acc2 = db.session.get(Account, acc.id)
         assert fresh_acc2.current_balance == 100.0
 
 
@@ -91,3 +92,119 @@ def test_api_requires_login(client, app, user):
     c2 = client.application.test_client()
     r = c2.get('/api/accounts')
     assert r.status_code == 401
+
+
+def _api_client(client, user):
+    """A fresh client logged in as `user` (for API tests)."""
+    c = client.application.test_client()
+    r = c.post('/login', data={'username': user.username, 'password': 'secret123'})
+    assert r.status_code == 302
+    return c
+
+
+def test_api_update_account(client, app, user):
+    c = _api_client(client, user)
+    acc = make_account(app, user, name='Cash', balance=100.0)
+    r = c.put(f'/api/accounts/{acc.id}', json={'name': 'Cash2', 'is_default': True})
+    assert r.status_code == 200, r.get_data(as_text=True)
+    body = json.loads(r.get_data())
+    assert body['name'] == 'Cash2'
+    assert body['is_default'] is True
+    # Validation: empty name rejected
+    r2 = c.put(f'/api/accounts/{acc.id}', json={'name': '   '})
+    assert r2.status_code == 400
+    # Cross-user access rejected
+    with app.app_context():
+        bob = User(username='eve', email='eve@x.com')
+        bob.set_password('secret123')
+        db.session.add(bob)
+        db.session.commit()
+        db.session.refresh(bob)
+    c2 = client.application.test_client()
+    assert c2.post('/login', data={'username': 'eve', 'password': 'secret123'}).status_code == 302
+    r3 = c2.put(f'/api/accounts/{acc.id}', json={'name': 'Hacked'})
+    assert r3.status_code == 404
+
+
+def test_api_update_transaction_adjusts_balance(client, app, user):
+    c = _api_client(client, user)
+    acc = make_account(app, user, name='Bank', balance=0.0)
+    r = c.post('/api/transactions', json={
+        'account_id': acc.id, 'type': 'expense', 'amount': 50,
+        'category': 'Market',
+    })
+    txn_id = json.loads(r.get_data())['id']
+    with app.app_context():
+        fresh = db.session.get(Account, acc.id)
+        assert fresh.current_balance == -50.0
+    # Change the amount on the same account → balance follows
+    r2 = c.put(f'/api/transactions/{txn_id}', json={'amount': 30})
+    assert r2.status_code == 200, r2.get_data(as_text=True)
+    with app.app_context():
+        fresh = db.session.get(Account, acc.id)
+        assert fresh.current_balance == -30.0
+    # Flip type expense→income on the same account → +30
+    r3 = c.put(f'/api/transactions/{txn_id}', json={'type': 'income'})
+    assert r3.status_code == 200
+    with app.app_context():
+        fresh = db.session.get(Account, acc.id)
+        assert fresh.current_balance == 30.0
+
+
+def test_api_update_transaction_move_account(client, app, user):
+    c = _api_client(client, user)
+    acc1 = make_account(app, user, name='One', balance=100.0)
+    acc2 = make_account(app, user, name='Two', balance=0.0)
+    r = c.post('/api/transactions', json={
+        'account_id': acc1.id, 'type': 'expense', 'amount': 20,
+        'category': 'Market',
+    })
+    txn_id = json.loads(r.get_data())['id']
+    with app.app_context():
+        assert db.session.get(Account, acc1.id).current_balance == 80.0
+    r2 = c.put(f'/api/transactions/{txn_id}', json={'account_id': acc2.id})
+    assert r2.status_code == 200, r2.get_data(as_text=True)
+    with app.app_context():
+        assert db.session.get(Account, acc1.id).current_balance == 100.0
+        assert db.session.get(Account, acc2.id).current_balance == -20.0
+    # Invalid target account
+    r3 = c.put(f'/api/transactions/{txn_id}', json={'account_id': 999999})
+    assert r3.status_code == 403
+
+
+def test_api_update_budget_and_payment(client, app, user):
+    c = _api_client(client, user)
+    r = c.get('/api/budgets')
+    assert r.status_code == 200
+    # Create a payment via the form route, then update it via API
+    from models import UpcomingPayment
+    with app.app_context():
+        p = UpcomingPayment(user_id=user.id, title='Rent', amount=100.0,
+                            due_date=date.today(), category='Housing')
+        db.session.add(p)
+        db.session.commit()
+        p_id = p.id
+    r2 = c.put(f'/api/payments/{p_id}', json={'amount': 120.0, 'status': 'paid'})
+    assert r2.status_code == 200, r2.get_data(as_text=True)
+    body = json.loads(r2.get_data())
+    assert body['amount'] == 120.0
+    assert body['status'] == 'paid'
+    # Invalid status rejected
+    r3 = c.put(f'/api/payments/{p_id}', json={'status': 'bogus'})
+    assert r3.status_code == 400
+
+
+def test_api_update_budget_fields(client, app, user):
+    c = _api_client(client, user)
+    from models import Budget
+    with app.app_context():
+        b = Budget(user_id=user.id, category='Market', limit_amount=500.0,
+                   month=date.today().replace(day=1))
+        db.session.add(b)
+        db.session.commit()
+        b_id = b.id
+    r = c.put(f'/api/budgets/{b_id}', json={'limit_amount': 750.0})
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert json.loads(r.get_data())['limit_amount'] == 750.0
+    r2 = c.put(f'/api/budgets/{b_id}', json={'limit_amount': -5})
+    assert r2.status_code == 400

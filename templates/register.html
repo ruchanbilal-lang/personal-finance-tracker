@@ -18,6 +18,7 @@
         {% endif %}
 
         <form method="POST" action="{{ url_for('auth.register') }}" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div>
                 <label class="block text-gray-300 mb-1">Kullanıcı Adı</label>
                 <input type="text" name="username" required minlength="3"

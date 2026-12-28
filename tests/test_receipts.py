@@ -116,7 +116,7 @@ def test_sms_commit_creates_transaction(client, app, user):
     assert body['transaction_id'] is not None
 
     with app.app_context():
-        txn = Transaction.query.get(body['transaction_id'])
+        txn = db.session.get(Transaction, body['transaction_id'])
         assert txn is not None
         assert txn.amount == 1500.0
         assert 'Ziraat' in (txn.description or '')

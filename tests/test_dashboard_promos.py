@@ -1,7 +1,7 @@
 """Tests for dashboard budget alerts + promotions page."""
 from datetime import date, timedelta
 from unittest.mock import patch
-from models import db, Account, Transaction, Budget, PromoDeal
+from models import db, Account, Transaction, Budget, PromoDeal, to_money
 
 
 def _make_account(app, user, name='Cash', type='Cash', balance=100.0):
@@ -20,17 +20,18 @@ def _make_transaction(app, user, account, type='expense', amount=50.0,
     user_id = user.id
     account_id = account.id
     with app.app_context():
+        amt = to_money(amount)
         t = Transaction(user_id=user_id, account_id=account_id, type=type,
-                        amount=amount, category=category,
+                        amount=amt, category=category,
                         description=description,
                         date=txn_date or date.today())
         db.session.add(t)
         # Re-query a live instance so we don't mutate a detached one.
         live_acc = db.session.get(Account, account_id)
         if type == 'income':
-            live_acc.current_balance += amount
+            live_acc.current_balance += amt
         else:
-            live_acc.current_balance -= amount
+            live_acc.current_balance -= amt
         db.session.add(live_acc)
         db.session.commit()
         db.session.refresh(t)
@@ -103,10 +104,10 @@ def test_discounts_page_shows_honest_warning_without_data(client, app, user):
 
 def test_discounts_page_renders_real_deals_when_scraped(client, app, user):
     """When real scraped data exists, it renders (and no warning shows)."""
-    from datetime import datetime
+    from datetime import datetime, timezone
     with app.app_context():
         deal = PromoDeal(market='BIM', product='Gerçek Ürün 1L',
-                         price=123.45, scraped_at=datetime.utcnow())
+                         price=123.45, scraped_at=datetime.now(timezone.utc).replace(tzinfo=None))
         db.session.add(deal)
         db.session.commit()
     r = client.get('/discounts')

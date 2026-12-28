@@ -1,8 +1,15 @@
-import os
+import hmac
 import logging
+import os
+import secrets
+import time
 import urllib.parse
-from datetime import datetime
-from flask import Flask, Blueprint, render_template, request, redirect, url_for, session, flash
+from datetime import datetime, timedelta, timezone
+from flask import (
+    Flask, Blueprint, abort, current_app, flash, jsonify,
+    redirect, render_template, request, send_from_directory, session, url_for,
+)
+from werkzeug.middleware.proxy_fix import ProxyFix
 from models import db, User
 from routes.dashboard import dashboard_bp
 from routes.accounts import accounts_bp
@@ -20,6 +27,41 @@ except ImportError:
     pass
 
 
+# ---------------------------------------------------------------------------
+# Logging setup
+# ---------------------------------------------------------------------------
+# All application logging goes to:
+#   * the console (stdout/stderr — captured by gunicorn / Docker logs)
+#   * a rotating file at logs/app.log (10 MB × 5 backups), overridable via
+#     FPU_LOG_FILE (set to the empty string to disable file logging).
+# Error handler and request-logging hooks below use the root "fpu" logger
+# namespace so the same streams receive everything.
+def _setup_logging(app):
+    level = getattr(logging, os.environ.get('FPU_LOG_LEVEL', 'INFO').upper(), logging.INFO)
+    handlers = [logging.StreamHandler()]
+    log_file = os.environ.get('FPU_LOG_FILE', 'logs/app.log')
+    if log_file:
+        try:
+            from logging.handlers import RotatingFileHandler
+            os.makedirs(os.path.dirname(log_file) or '.', exist_ok=True)
+            handlers.append(RotatingFileHandler(
+                log_file, maxBytes=10 * 1024 * 1024, backupCount=5,
+                encoding='utf-8'))
+        except OSError:
+            # Log directory not writable (e.g. read-only container fs) —
+            # keep console-only logging rather than crash startup.
+            app.logger.warning('FPU_LOG_FILE=%s not writable; console-only logging', log_file)
+    fmt = logging.Formatter('%(asctime)s %(levelname)-7s %(name)s: %(message)s')
+    for h in handlers:
+        h.setFormatter(fmt)
+    logger = logging.getLogger('fpu')
+    logger.setLevel(level)
+    logger.handlers = handlers
+    logger.propagate = False
+    app.logger = logger
+    return logger
+
+
 # Optional: Flask-Mail for password-reset emails
 MAIL_SUPPORTED = False
 try:
@@ -34,28 +76,63 @@ auth_bp = Blueprint('auth', __name__)
 
 # Simple in-memory rate limiter for auth endpoints (per-IP).  In production,
 # swap for a Redis-backed limiter (e.g. flask-limiter) once you add the dep.
-import time
 _login_attempts = {}
 _RATE_WINDOW = 300          # 5 minutes
-_RATE_LIMIT = 10           # max attempts per window
+_RATE_LIMIT = 10            # max attempts per window
+_RATE_MAX_BUCKETS = 2000    # cap memory growth under spoofed IPs
+_RESET_TOKEN_TTL = timedelta(hours=1)
+_INSECURE_DEFAULT_SECRET = 'dev-secret-change-in-production'
+
+
+def _utcnow_naive():
+    """Return current UTC time as a naive datetime (SQLite-compatible, no deprecation warning)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _is_safe_redirect_url(target):
+    """Allow only relative same-origin paths (block open redirects like //evil.com)."""
+    if not target or not isinstance(target, str):
+        return False
+    target = target.strip()
+    if '\\' in target or not target.startswith('/') or target.startswith('//'):
+        return False
+    parsed = urllib.parse.urlparse(target)
+    return parsed.scheme == '' and parsed.netloc == ''
+
+
+def _client_ip():
+    return request.remote_addr or 'unknown'
 
 
 def _rate_limited(ip):
     now = time.time()
+    if len(_login_attempts) > _RATE_MAX_BUCKETS:
+        # Prune stale IPs to bound memory usage.
+        stale = [k for k, v in _login_attempts.items() if not v or now - v[-1] >= _RATE_WINDOW]
+        for k in stale:
+            _login_attempts.pop(k, None)
     bucket = _login_attempts.get(ip, [])
-    # prune old entries
-    _login_attempts[ip] = [t for t in bucket if now - t < _RATE_WINDOW]
-    if len(_login_attempts[ip]) >= _RATE_LIMIT:
+    bucket = [t for t in bucket if now - t < _RATE_WINDOW]
+    _login_attempts[ip] = bucket
+    if len(bucket) >= _RATE_LIMIT:
         return True
-    _login_attempts[ip].append(now)
+    bucket.append(now)
     return False
 
 
-# Rate-limiter for the /login endpoint.  In TESTING / dev (no FLASK_ENV set)
-# the limiter is disabled so test suites never trip it.
-_RATE_LIMIT_ENABLED = os.environ.get('FLASK_ENV', '').lower() not in ('test', 'testing')
-if os.environ.get('FLASK_ENV', '').lower() == '':
-    _RATE_LIMIT_ENABLED = False
+def _rate_limit_active():
+    if current_app.config.get('TESTING'):
+        return False
+    env = os.environ.get('FLASK_ENV', '').lower()
+    return env not in ('', 'test', 'testing')
+
+
+def _get_csrf_token():
+    token = session.get('_csrf_token')
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session['_csrf_token'] = token
+    return token
 
 
 @auth_bp.route('/login', methods=['GET', 'POST'])
@@ -64,17 +141,22 @@ def login():
         return redirect(url_for('dashboard.dashboard'))
     error = None
     if request.method == 'POST':
-        if _RATE_LIMIT_ENABLED and _rate_limited(request.remote_addr or 'unknown'):
+        if _rate_limit_active() and _rate_limited(_client_ip()):
             error = 'Çok fazla deneme. Lütfen 5 dakika sonra tekrar deneyin.'
         else:
             username = request.form.get('username', '').strip()
             password = request.form.get('password', '')
             user = User.query.filter_by(username=username).first()
             if user and user.check_password(password):
+                session.clear()
+                session.permanent = True
                 session['user_id'] = user.id
                 session['username'] = user.username
                 session['email'] = user.email
-                return redirect(request.args.get('next') or url_for('dashboard.dashboard'))
+                next_url = request.args.get('next') or request.form.get('next')
+                if _is_safe_redirect_url(next_url):
+                    return redirect(next_url)
+                return redirect(url_for('dashboard.dashboard'))
             error = 'Kullanıcı adı veya şifre hatalı'
     return render_template('login.html', error=error)
 
@@ -88,6 +170,9 @@ def register():
         return redirect(url_for('dashboard.dashboard'))
     errors = []
     if request.method == 'POST':
+        if _rate_limit_active() and _rate_limited(f"reg:{_client_ip()}"):
+            errors.append('Çok fazla deneme. Lütfen 5 dakika sonra tekrar deneyin.')
+            return render_template('register.html', errors=errors), 429
         username = request.form.get('username', '').strip()
         email = request.form.get('email', '').strip()
         password = request.form.get('password', '')
@@ -123,9 +208,8 @@ def _send_reset_email(to_email: str, token: str) -> bool:
     if not MAIL_SUPPORTED:
         return False
     try:
-        from app import current_app as _app  # noqa — avoid circular at module level
-        mail = getattr(_app, '_mail', None)
-        if mail is None:
+        mail = getattr(current_app._get_current_object(), '_mail', None)
+        if mail is None or not current_app.config.get('MAIL_USERNAME'):
             return False
         base_url = request.host_url.rstrip('/')
         link = f"{base_url}{url_for('auth.reset_password', token=token, _external=False)}"
@@ -149,42 +233,53 @@ def _send_reset_email(to_email: str, token: str) -> bool:
 
 @auth_bp.route('/forgot-password', methods=['GET', 'POST'])
 def forgot_password():
-    """Simple password-reset request infrastructure.
+    """Password-reset request flow.
 
-    The user submits their registered email; we look up the account and,
-    if it exists, generate a reset token that is stored on the user row and
-    emailed (stubbed here as a flash message / token display for dev use).
+    Never exposes reset tokens in production HTML responses and always returns
+    a neutral message so registered emails cannot be enumerated.
     """
     error = None
     reset_token = None
     email = None
+    submitted = False
     if request.method == 'POST':
+        if _rate_limit_active() and _rate_limited(f"fp:{_client_ip()}"):
+            error = 'Çok fazla deneme. Lütfen 5 dakika sonra tekrar deneyin.'
+            return render_template('forgot_password.html', error=error), 429
         email = request.form.get('email', '').strip()
         user = User.query.filter_by(email=email).first()
-        if not user:
-            # Do not reveal whether the email exists.
-            flash('Eğer bu e-posta kayıtlıysa, sıfırlama bağlantısı gönderildi.', 'warning')
-            return redirect(url_for('auth.forgot_password'))
-        import secrets
-        reset_token = secrets.token_urlsafe(32)
-        user.password_reset_token = reset_token
-        user.password_reset_sent_at = datetime.utcnow()
-        db.session.commit()
-        # Attempt to send reset email; fall back gracefully if mail is
-        # unavailable or SMTP fails so users are never blocked.
-        _send_reset_email(user.email, reset_token)
-        flash('Sıfırlama talebiniz alındı.', 'success')
-        return render_template('forgot_password.html', email=email, reset_token=reset_token)
+        submitted = True
+        if user:
+            token = secrets.token_urlsafe(32)
+            user.password_reset_token = token
+            user.password_reset_sent_at = _utcnow_naive()
+            db.session.commit()
+            _send_reset_email(user.email, token)
+            # Only expose raw reset token in explicit local dev mode, NEVER in production.
+            if (current_app.config.get('DEBUG')
+                    and not current_app.config.get('IS_PRODUCTION')
+                    and os.environ.get('FPU_EXPOSE_RESET_TOKEN') == '1'):
+                reset_token = token
+        flash('Eğer bu e-posta kayıtlıysa, sıfırlama bağlantısı gönderildi.', 'success')
+        return render_template('forgot_password.html', email=email,
+                               reset_token=reset_token, submitted=submitted)
 
-    return render_template('forgot_password.html', error=error)
+    return render_template('forgot_password.html', error=error, submitted=False)
 
 
 @auth_bp.route('/reset-password/<token>', methods=['GET', 'POST'])
 def reset_password(token):
-    """Consume a reset token and set a new password."""
+    """Consume a valid, non-expired reset token and set a new password."""
     user = User.query.filter_by(password_reset_token=token).first()
     if user is None:
         flash('Sıfırlama bağlantısı geçersiz veya süresi dolmuş.', 'error')
+        return redirect(url_for('auth.forgot_password'))
+    sent_at = user.password_reset_sent_at
+    if sent_at is None or (_utcnow_naive() - sent_at) > _RESET_TOKEN_TTL:
+        user.password_reset_token = None
+        user.password_reset_sent_at = None
+        db.session.commit()
+        flash('Sıfırlama bağlantısının süresi dolmuş. Lütfen yeni talep oluşturun.', 'error')
         return redirect(url_for('auth.forgot_password'))
     if request.method == 'POST':
         password = request.form.get('password', '')
@@ -204,7 +299,7 @@ def reset_password(token):
     return render_template('reset_password.html', token=token, error=None)
 
 
-@auth_bp.route('/logout')
+@auth_bp.route('/logout', methods=['GET', 'POST'])
 def logout():
     session.clear()
     return redirect(url_for('auth.login'))
@@ -227,19 +322,30 @@ def create_app(database_uri=None, engine_options=None):
         raw_uri = raw_uri.replace('postgres://', 'postgresql://', 1)
     app.config['SQLALCHEMY_DATABASE_URI'] = raw_uri
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-    app.config['SECRET_KEY'] = os.environ.get(
-        'FPU_SECRET_KEY',
-        'dev-secret-change-in-production',
+    secret_key = os.environ.get('FPU_SECRET_KEY', _INSECURE_DEFAULT_SECRET)
+    if is_production and (not secret_key or secret_key == _INSECURE_DEFAULT_SECRET or len(secret_key) < 16):
+        raise RuntimeError(
+            'FPU_SECRET_KEY must be set to a strong secret (>=16 chars) in production'
+        )
+    app.config['SECRET_KEY'] = secret_key
+    app.config['IS_PRODUCTION'] = is_production
+    app.config['MAX_CONTENT_LENGTH'] = int(
+        os.environ.get('FPU_MAX_UPLOAD_BYTES', 10 * 1024 * 1024)
     )
     if engine_options:
         app.config['SQLALCHEMY_ENGINE_OPTIONS'] = engine_options
     app.config['DEBUG'] = not is_production
     # Run in TESTING mode when an in-memory/ephemeral DB is requested, so
     # session & commit behaviour stays predictable in the test-suite.
-    app.config['TESTING'] = bool(
-        database_uri and database_uri.startswith('sqlite://')
-    )
+    is_testing = bool(database_uri and database_uri.startswith('sqlite://'))
+    app.config['TESTING'] = is_testing
+    app.config['WTF_CSRF_ENABLED'] = not is_testing
+    if is_production:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     db.init_app(app)
+
+    # Structured app logging (console + optional rotating file).
+    _setup_logging(app)
 
     # Initialize Flask-Mail if configured (SMTP env vars must be set).
     if MAIL_SUPPORTED:
@@ -256,16 +362,16 @@ def create_app(database_uri=None, engine_options=None):
         app._mail = mail  # expose for _send_reset_email lookup
 
 
-    # --- CSRF-like safety: JSON API + session cookie flag ---
+    # --- Session cookies ---
     app.config['SESSION_COOKIE_NAME'] = os.environ.get(
         'FPU_SESSION_COOKIE', 'fpu_session')
+    app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=7)
 
     if is_production:
         app.config.update(
             SESSION_COOKIE_SECURE=True,
             SESSION_COOKIE_HTTPONLY=True,
             SESSION_COOKIE_SAMESITE='Lax',
-            SESSION_COOKIE_MAXAGE=60 * 60 * 24 * 7,
         )
     else:
         app.config.update(
@@ -295,7 +401,7 @@ def create_app(database_uri=None, engine_options=None):
                 "default-src 'self'; "
                 "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; "
                 "style-src 'self' 'unsafe-inline'; "
-                "img-src 'self' data:; "
+                "img-src 'self' data: https:; "
                 "connect-src 'self'; "
                 "object-src 'none'; frame-ancestors 'self'; base-uri 'self'"
             )
@@ -304,16 +410,27 @@ def create_app(database_uri=None, engine_options=None):
         resp.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
         return resp
 
-    # --- Global error handlers (404 / 500) ---
-    from flask import render_template, jsonify
+    # --- Global error handlers (404 / 413 / 500) ---
     @app.errorhandler(404)
     def not_found(e):
+        app.logger.warning('404 %s %s', request.method, request.path)
         if request.path.startswith('/api'):
             return jsonify(error='not found'), 404
         return render_template('errors/404.html'), 404
 
+    @app.errorhandler(413)
+    def payload_too_large(e):
+        app.logger.warning('413 %s %s', request.method, request.path)
+        if request.path.startswith('/api') or request.path.startswith('/receipts/upload'):
+            return jsonify(error='dosya boyutu çok büyük (maks. 10 MB)'), 413
+        flash('Yüklenen dosya çok büyük (maks. 10 MB).', 'error')
+        return redirect(url_for('dashboard.dashboard'))
+
     @app.errorhandler(500)
     def server_error(e):
+        # Always log the full traceback so a 500 is never silent.
+        app.logger.exception('500 handling %s %s', request.method, request.path)
+        db.session.rollback()
         if request.path.startswith('/api'):
             return jsonify(error='internal server error'), 500
         return render_template('errors/500.html'), 500
@@ -321,6 +438,17 @@ def create_app(database_uri=None, engine_options=None):
     @app.errorhandler(401)
     def unauthorized(e):
         return jsonify(error='authentication required'), 401
+
+    # Log failed requests after response is generated.
+    @app.after_request
+    def _log_requests(resp):
+        if resp.status_code >= 500:
+            app.logger.error('%s %s -> %s', request.method,
+                            request.path, resp.status_code)
+        elif resp.status_code >= 400 and not request.path.startswith('/static'):
+            app.logger.warning('%s %s -> %s', request.method,
+                              request.path, resp.status_code)
+        return resp
 
     # Protect all data routes
     protected_prefixes = (
@@ -339,6 +467,20 @@ def create_app(database_uri=None, engine_options=None):
 
     @app.before_request
     def _before_request():
+        # CSRF check for state-changing requests (disabled when WTF_CSRF_ENABLED is False).
+        if (request.method in ('POST', 'PUT', 'PATCH', 'DELETE')
+                and current_app.config.get('WTF_CSRF_ENABLED', True)):
+            expected = session.get('_csrf_token')
+            supplied = (
+                request.form.get('csrf_token')
+                or request.headers.get('X-CSRFToken')
+                or request.headers.get('X-CSRF-Token')
+            )
+            if not expected or not supplied or not hmac.compare_digest(str(expected), str(supplied)):
+                if request.path.startswith('/api') or request.is_json:
+                    return jsonify(error='invalid or missing CSRF token'), 400
+                abort(400, description='Invalid or missing CSRF token')
+
         # The JSON API exposes its own clean 401/403 errors — skip the blanket
         # HTML redirect for /api/* so clients get machine-readable responses.
         if request.path.startswith('/api'):
@@ -348,21 +490,23 @@ def create_app(database_uri=None, engine_options=None):
         if not session.get('user_id'):
             return redirect(url_for('auth.login', next=request.full_path))
 
-    # Inject current_user into every template context
+    # Inject current_user and csrf_token into every template context
     @app.context_processor
     def inject_user():
         user = None
         uid = session.get('user_id')
         if uid:
             user = db.session.get(User, uid)
-        return {'current_user': user, 'is_logged_in': bool(user)}
+        return {
+            'current_user': user,
+            'is_logged_in': bool(user),
+            'csrf_token': _get_csrf_token,
+        }
 
     # Register custom Jinja filters
     app.jinja_env.filters['decode_uri'] = urllib.parse.unquote
 
     # PWA assets served at root
-    from flask import send_from_directory, jsonify
-
     @app.route('/manifest.json')
     def manifest_json():
         return send_from_directory(os.path.dirname(__file__), 'manifest.json')
@@ -370,10 +514,6 @@ def create_app(database_uri=None, engine_options=None):
     @app.route('/sw.js')
     def service_worker():
         return send_from_directory(os.path.dirname(__file__), 'sw.js')
-
-    @app.route('/api/health')
-    def health():
-        return jsonify({'status': 'ok'})
 
     with app.app_context():
         db.create_all()

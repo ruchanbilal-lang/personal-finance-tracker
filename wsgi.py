@@ -18,8 +18,4 @@ from dotenv import load_dotenv
 
 load_dotenv()  # loads .env if present
 
-from app import create_app  # noqa: E402
-
-# If the user has set a Postgres/SQLite URL via env, use it.
-# (create_app() already handles this; kept here so the env var is explicit.)
-app = create_app()
+from app import app  # noqa: E402, F401

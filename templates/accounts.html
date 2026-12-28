@@ -24,9 +24,11 @@
             <td class="px-4 py-2">{{ "{:,.2f}".format(acc.initial_balance) }}₺</td>
             <td class="px-4 py-2">{{ "{:,.2f}".format(acc.current_balance) }}₺</td>
             <td class="px-4 py-2">
-                <a href="{{ url_for('accounts.delete_account', id=acc.id) }}"
-                   class="text-red-400 hover:text-red-300 text-sm font-medium"
-                   onclick="return confirm('Bu kaydı silmek istediğinize emin misiniz?')">Sil</a>
+                <form method="POST" action="{{ url_for('accounts.delete_account', id=acc.id) }}" class="inline"
+                      onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">Sil</button>
+                </form>
             </td>
         </tr>
         {% endfor %}

@@ -8,11 +8,12 @@ All endpoints require a logged-in session.
     POST /api/parse-sms/commit     → commit the parsed SMS as a Transaction
 """
 import logging
-from datetime import datetime
+from datetime import date
 from typing import Optional
 
 from flask import Blueprint, jsonify, render_template, request, session
 from models import db, Account, Transaction
+from routes._helpers import default_account, parse_money
 
 receipt_bp = Blueprint('receipt', __name__)
 logger = logging.getLogger(__name__)
@@ -42,13 +43,7 @@ def _infer_category(text: str) -> str:
 
 
 def _default_account(uid) -> Optional[Account]:
-    """Return the user's default account: the one flagged as default, else
-    the most recently created one, else the first one on record."""
-    accounts = Account.query.filter_by(user_id=uid).all()
-    if not accounts:
-        return None
-    defaults = [a for a in accounts if getattr(a, 'is_default', False)]
-    return defaults[0] if defaults else sorted(accounts, key=lambda a: a.id)[-1]
+    return default_account(uid)
 
 
 @receipt_bp.route('/receipts')
@@ -76,11 +71,9 @@ def upload_receipt():
     # Manual fallback: when OCR could not find a price, the user may supply
     # amount / category / description manually from the receipts.html form.
     if price is None:
-        manual = request.form.get('manual_amount')
-        try:
-            price = float(str(manual).replace(',', '.').strip()) if manual else None
-        except ValueError:
-            price = None
+        price = parse_money(request.form.get('manual_amount'))
+    else:
+        price = parse_money(price)
     category = request.form.get('category') or (
         request.form.get('manual_category') or _infer_category(text or uploaded.filename))
     # A user-typed description (form field) is a plain string; fall back to the
@@ -101,17 +94,24 @@ def upload_receipt():
                        else 'Fişten fiyat çıkarılamadı; lütfen miktarı elle girin.',
         }), 422
 
-    account = Account.query.filter_by(id=request.form.get('account_id'), user_id=uid).first() \
-        if request.form.get('account_id') else _default_account(uid)
+    raw_account_id = request.form.get('account_id')
+    if raw_account_id:
+        try:
+            acc_id = int(raw_account_id)
+        except (TypeError, ValueError):
+            return jsonify(error='invalid account_id'), 400
+        account = Account.query.filter_by(id=acc_id, user_id=uid).first()
+    else:
+        account = _default_account(uid)
     if account is None:
         return jsonify(error='account required — önce bir hesap oluşturun'), 403
 
     try:
         txn = Transaction(user_id=uid, account_id=account.id, type='expense',
-                          amount=float(price), category=category,
-                          description=description, date=datetime.utcnow().date())
+                          amount=price, category=category[:50],
+                          description=description, date=date.today())
         db.session.add(txn)
-        account.current_balance -= float(price)
+        account.current_balance -= price
         db.session.add(account)
         db.session.commit()
     except Exception:
@@ -142,11 +142,18 @@ def api_parse_sms():
 
     should_commit = request.form.get('commit') or json_body.get('commit')
     if should_commit:
-        if not parsed.get('amount'):
+        sms_amount = parse_money(parsed.get('amount'))
+        if sms_amount is None:
             return jsonify(error='could not parse amount from SMS'), 422
-        account_id = request.form.get('account_id') or json_body.get('account_id')
-        account = (Account.query.filter_by(id=account_id, user_id=uid).first()
-                   if account_id else _default_account(uid))
+        raw_acc_id = request.form.get('account_id') or json_body.get('account_id')
+        if raw_acc_id is not None and str(raw_acc_id).strip() != '':
+            try:
+                acc_id = int(raw_acc_id)
+            except (TypeError, ValueError):
+                return jsonify(error='invalid account_id'), 400
+            account = Account.query.filter_by(id=acc_id, user_id=uid).first()
+        else:
+            account = _default_account(uid)
         if account is None:
             return jsonify(error='account required'), 403
         try:
@@ -154,14 +161,14 @@ def api_parse_sms():
                 user_id=uid,
                 account_id=account.id,
                 type='expense',
-                amount=float(parsed['amount']),
-                category=parsed.get('category') or 'Market',
+                amount=sms_amount,
+                category=(parsed.get('category') or 'Market')[:50],
                 description=(f"SMS: {parsed.get('bank') or 'banka'} — "
-                             f"{parsed.get('merchant') or 'harcama'}"),
-                date=parsed.get('date') or datetime.utcnow().date(),
+                             f"{parsed.get('merchant') or 'harcama'}")[:200],
+                date=parsed.get('date') or date.today(),
             )
             db.session.add(txn)
-            account.current_balance -= float(parsed['amount'])
+            account.current_balance -= sms_amount
             db.session.add(account)
             db.session.commit()
             return jsonify(ok=True, transaction_id=txn.id, parsed=parsed), 201

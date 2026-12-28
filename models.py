@@ -1,8 +1,40 @@
-from datetime import datetime
+from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 
 db = SQLAlchemy()
+
+MONEY_QUANT = Decimal('0.01')
+
+
+def to_money(value) -> Decimal:
+    """Convert any numeric/string value to a 2-decimal-place Decimal."""
+    if value is None:
+        return Decimal('0.00')
+    if isinstance(value, Decimal):
+        return value.quantize(MONEY_QUANT, rounding=ROUND_HALF_UP)
+    return Decimal(str(value)).quantize(MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
+class MoneyType(db.TypeDecorator):
+    """Stores monetary values as NUMERIC(12, 2) and exposes exact Decimal in Python."""
+    impl = db.Numeric(12, 2, asdecimal=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        return to_money(value)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return to_money(value)
+
+
+def _utcnow_naive():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class User(db.Model):
@@ -11,7 +43,7 @@ class User(db.Model):
     username = db.Column(db.String(80), nullable=False, unique=True)
     email = db.Column(db.String(120), nullable=False, unique=True)
     password_hash = db.Column(db.String(256), nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=_utcnow_naive)
     password_reset_token = db.Column(db.String(64), nullable=True)
     password_reset_sent_at = db.Column(db.DateTime, nullable=True)
 
@@ -34,8 +66,9 @@ class Account(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     name = db.Column(db.String(100), nullable=False)
     type = db.Column(db.String(50), nullable=False)
-    initial_balance = db.Column(db.Float, default=0.0)
-    current_balance = db.Column(db.Float, default=0.0)
+    is_default = db.Column(db.Boolean, default=False, nullable=False)
+    initial_balance = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
+    current_balance = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
     transactions = db.relationship('Transaction', backref='account', lazy=True, cascade='all, delete-orphan')
 
 
@@ -45,7 +78,7 @@ class Transaction(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     account_id = db.Column(db.Integer, db.ForeignKey('accounts.id', ondelete='CASCADE'), nullable=False)
     type = db.Column(db.String(10), nullable=False)  # 'income' or 'expense'
-    amount = db.Column(db.Float, nullable=False)
+    amount = db.Column(MoneyType, nullable=False)
     category = db.Column(db.String(50), nullable=False)
     description = db.Column(db.String(200))
     person_name = db.Column(db.String(100))
@@ -57,7 +90,7 @@ class UpcomingPayment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     title = db.Column(db.String(100), nullable=False)
-    amount = db.Column(db.Float, nullable=False)
+    amount = db.Column(MoneyType, nullable=False)
     due_date = db.Column(db.Date, nullable=False)
     status = db.Column(db.String(10), default='pending')  # 'pending' or 'paid'
     category = db.Column(db.String(50), nullable=False)
@@ -68,7 +101,7 @@ class Budget(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     category = db.Column(db.String(50), nullable=False)
-    limit_amount = db.Column(db.Float, nullable=False)
+    limit_amount = db.Column(MoneyType, nullable=False)
     month = db.Column(db.Date, nullable=False)
 
 
@@ -94,12 +127,12 @@ class PromoDeal(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     market = db.Column(db.String(20), nullable=False, index=True)
     product = db.Column(db.String(200), nullable=False, index=True)
-    price = db.Column(db.Float, nullable=True)
+    price = db.Column(MoneyType, nullable=True)
     discount_pct = db.Column(db.Float, nullable=True)
     image_url = db.Column(db.Text, nullable=True)
     ocr_text = db.Column(db.Text, nullable=True)
     source_page = db.Column(db.Text, nullable=True)
-    scraped_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
+    scraped_at = db.Column(db.DateTime, default=_utcnow_naive, nullable=False, index=True)
 
     def __repr__(self):
         return f"<PromoDeal {self.market}:{self.product} @ {self.price}>"

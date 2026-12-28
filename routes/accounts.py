@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from models import db, Account
+from routes._helpers import parse_money
 
 accounts_bp = Blueprint('accounts', __name__)
 
@@ -13,10 +14,17 @@ def list_accounts():
 def add_account():
     if request.method == 'POST':
         uid = session['user_id']
-        name = request.form.get('name')
-        acc_type = request.form.get('type')
-        initial_balance = float(request.form.get('initial_balance', 0))
-        account = Account(user_id=uid, name=name, type=acc_type,
+        name = (request.form.get('name') or '').strip()
+        acc_type = (request.form.get('type') or '').strip()
+        raw_bal = request.form.get('initial_balance', '0')
+        initial_balance = parse_money(raw_bal, allow_zero=True, allow_negative=True)
+        if not name or not acc_type:
+            flash('Hesap adı ve türü zorunludur.', 'error')
+            return render_template('add_account.html'), 400
+        if initial_balance is None:
+            flash('Geçersiz başlangıç bakiyesi.', 'error')
+            return render_template('add_account.html'), 400
+        account = Account(user_id=uid, name=name[:100], type=acc_type[:50],
                           initial_balance=initial_balance, current_balance=initial_balance)
         db.session.add(account)
         db.session.commit()
@@ -24,7 +32,7 @@ def add_account():
         return redirect(url_for('accounts.list_accounts'))
     return render_template('add_account.html')
 
-@accounts_bp.route('/delete/<int:id>', methods=['POST', 'GET'])
+@accounts_bp.route('/delete/<int:id>', methods=['POST'])
 def delete_account(id):
     uid = session['user_id']
     account = Account.query.filter_by(id=id, user_id=uid).first()

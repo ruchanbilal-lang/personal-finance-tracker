@@ -7,7 +7,7 @@
 <div class="bg-yellow-900/40 border border-yellow-600 rounded-lg p-4 mb-8">
     <h2 class="text-lg font-semibold text-yellow-300 mb-2">
         <svg class="inline w-5 h-5 mr-1" fill="currentColor" viewBox="0 0 20 20"><path d="M10 2a7 7 0 00-6.98 6 7 7 0 00.1 1.05L3 15h14l-.12-5.95A7 7 0 0010 2zm0 14a2 2 0 01-2-2h4a2 2 0 01-2 2z"/></svg>
-        Yaklaşan Ödemeler (3-5 Gün İçinde)
+        Yaklaşan ve Gecikmiş Ödemeler (5 Gün İçinde)
     </h2>
     <ul class="space-y-2">
         {% for p in due_soon %}
@@ -122,10 +122,11 @@
 
 {% block scripts %}
 <script>
-    const categories   = {{ categories|tojson }};
-    const amounts      = {{ amounts|tojson }};
-    const trendLabels  = {{ trend_labels|tojson }};
-    const trendData    = {{ trend_data|tojson }};
+    const categories      = {{ categories|tojson }};
+    const amounts         = {{ amounts|tojson }};
+    const trendLabels     = {{ trend_labels|tojson }};
+    const trendData       = {{ trend_data|tojson }};
+    const monthlyExpenses = {{ monthly_expenses|tojson }};
 
     const chartColors = ['#4ade80', '#60a5fa', '#f87171', '#fbbf24', '#a78bfa',
                          '#f472b6', '#34d399', '#fb923c'];
@@ -155,13 +156,12 @@
             layout: { padding: 10 } }
     });
 
-    // Bar: monthly spending (last 6 months; negative values = spending)
-    const spendData = trendData.map(v => -v);
+    // Bar: monthly spending (last 6 months — actual expense totals)
     new Chart(document.getElementById('monthlyBarChart'), {
         type: 'bar',
         data: { labels: trendLabels,
-                datasets: [{ label: 'Harcama', data: spendData,
-                             backgroundColor: spendData.map(v => v < 0 ? '#f87171' : '#34d399'),
+                datasets: [{ label: 'Aylık Harcama (₺)', data: monthlyExpenses,
+                             backgroundColor: '#f87171',
                              borderRadius: 4 }] },
         options: { responsive: true, maintainAspectRatio: false,
             plugins: { legend: { labels: { color: '#e5e7eb' } } },

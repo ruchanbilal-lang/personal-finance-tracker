@@ -12,6 +12,7 @@
 {% endif %}
 
 <form method="POST" class="bg-gray-800 p-6 rounded shadow max-w-xl">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="mb-4">
         <label class="block text-gray-300 mb-1">Hesap</label>
         <select name="account_id" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">

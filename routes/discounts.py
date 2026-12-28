@@ -17,7 +17,7 @@ database and shows ONLY real scraped data.  When no recent data is
 available the page shows an honest "Anlık indirim verisi alınamadı"
 warning — never fake/mock products.
 """
-from flask import Blueprint, render_template, request, jsonify, session
+from flask import Blueprint, current_app, render_template, request, jsonify, session
 from services.scrapers import (get_recent_deals, CATALOG_URLS,
                                get_last_scraped_per_market)
 from services.scheduler import is_running
@@ -77,10 +77,11 @@ def discounts():
 def _deal_to_dict(d):
     """Normalise a PromoDeal ORM row into a JSON-safe shape."""
     scraped = getattr(d, 'scraped_at', None)
+    raw_price = getattr(d, 'price', None)
     return {'id': getattr(d, 'id', None),
             'market': getattr(d, 'market', '') or '',
             'product': getattr(d, 'product', '') or '',
-            'price': getattr(d, 'price', None),
+            'price': float(raw_price) if raw_price is not None else None,
             'discount_pct': getattr(d, 'discount_pct', None),
             'image_url': getattr(d, 'image_url', None),
             'scraped_at': scraped.isoformat() if scraped else None}
@@ -119,7 +120,7 @@ def api_refresh():
     if not session.get('user_id'):
         return jsonify(error='authentication required'), 401
 
-    snap = refresh_jobs.start()
+    snap = refresh_jobs.start(app=current_app._get_current_object())
     if snap['status'] == 'running':
         return jsonify(
             status='running',

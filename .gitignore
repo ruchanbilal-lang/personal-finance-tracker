@@ -21,6 +21,10 @@ instance/*
 *.sqlite3
 *.sqlite
 
+# Logs
+logs/
+*.log
+
 # IDE
 .vscode/
 .idea/
