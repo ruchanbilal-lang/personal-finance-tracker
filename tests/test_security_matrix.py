@@ -56,6 +56,7 @@ PROTECTED_API_ROUTES = [
     ('GET', '/api/budgets'),
     ('GET', '/api/goals'),
     ('GET', '/api/summary'),
+    ('GET', '/api/forecast'),
     ('GET', '/api/export/csv'),
     ('GET', '/api/discounts'),
     ('POST', '/api/discounts/refresh'),
@@ -99,6 +100,8 @@ def test_cross_tenant_isolation_across_all_entities(app, user):
     cb.post(f'/transactions/delete/{ids[1]}')
     cb.post(f'/payments/delete/{ids[2]}')
     cb.post(f'/payments/pay/{ids[2]}')
+    cb.post(f'/payments/reopen/{ids[2]}')
+    cb.post(f'/debts/reopen/{ids[2]}')
     cb.post(f'/budgets/delete/{ids[3]}')
     cb.post(f'/goals/delete/{ids[4]}')
     cb.post(f'/goals/contribute/{ids[4]}', data={'amount': '50'})

@@ -82,6 +82,11 @@
                             {% endif %}
                             <button type="submit" class="text-green-400 hover:text-green-300 text-xs font-semibold px-2 py-1 rounded bg-green-900/40 border border-green-600/40">✓ Öde</button>
                         </form>
+                        {% else %}
+                        <form method="POST" action="{{ url_for('payments.reopen_payment', id=pay.id) }}" class="inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="text-yellow-400 hover:text-yellow-300 text-xs font-medium" title="Tekrar bekliyor durumuna al">↺ Geri Al</button>
+                        </form>
                         {% endif %}
                         <a href="{{ url_for('payments.edit_payment', id=pay.id) }}" class="text-blue-400 hover:text-blue-300 text-sm font-medium">Düzenle</a>
                         <form method="POST" action="{{ url_for('payments.clone_next_month', id=pay.id) }}" class="inline">

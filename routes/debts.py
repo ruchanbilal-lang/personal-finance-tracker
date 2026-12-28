@@ -32,6 +32,7 @@ def list_debts():
     uid = session['user_id']
     today = date.today()
     status_filter = (request.args.get('status') or 'all').lower()
+    cp_filter = (request.args.get('counterparty') or '').strip()
 
     all_debts = _user_debts_query(uid).order_by(UpcomingPayment.due_date.asc()).all()
     payable_pending = sum(
@@ -44,6 +45,26 @@ def list_debts():
     )
     net_debt_position = receivable_pending - payable_pending
 
+    # Group pending debts/receivables by counterparty for quick visual summary & filtering
+    cp_map = {}
+    for d in all_debts:
+        if d.status != 'pending' or not (d.counterparty or '').strip():
+            continue
+        name = d.counterparty.strip()
+        key = name.lower()
+        entry = cp_map.setdefault(key, {
+            'name': name, 'count': 0, 'net': Decimal('0.00'),
+            'payable': Decimal('0.00'), 'receivable': Decimal('0.00'),
+        })
+        entry['count'] += 1
+        if d.direction == 'receivable':
+            entry['receivable'] += d.amount
+            entry['net'] += d.amount
+        else:
+            entry['payable'] += d.amount
+            entry['net'] -= d.amount
+    counterparty_summary = sorted(cp_map.values(), key=lambda x: abs(x['net']), reverse=True)
+
     if status_filter == 'pending':
         debts = [d for d in all_debts if d.status == 'pending']
     elif status_filter == 'overdue':
@@ -54,6 +75,10 @@ def list_debts():
         status_filter = 'all'
         debts = all_debts
 
+    if cp_filter:
+        cp_low = cp_filter.lower()
+        debts = [d for d in debts if (d.counterparty or '').strip().lower() == cp_low]
+
     accounts = Account.query.filter_by(user_id=uid).order_by(
         Account.is_default.desc(), Account.id.asc()
     ).all()
@@ -62,6 +87,8 @@ def list_debts():
         debts=debts,
         accounts=accounts,
         status_filter=status_filter,
+        cp_filter=cp_filter,
+        counterparty_summary=counterparty_summary,
         payable_pending=payable_pending,
         receivable_pending=receivable_pending,
         net_debt_position=net_debt_position,
@@ -225,4 +252,20 @@ def mark_debt_paid(id):
 
     db.session.commit()
     flash('Alacak tahsil edildi olarak işaretlendi.' if is_receivable else 'Borç ödendi olarak işaretlendi.', 'success')
+    return redirect(safe_referrer(url_for('debts.list_debts')))
+
+
+@debts_bp.route('/reopen/<int:id>', methods=['POST'])
+def reopen_debt(id):
+    uid = session['user_id']
+    debt = UpcomingPayment.query.filter_by(id=id, user_id=uid).first()
+    if debt is None:
+        flash('Kayıt bulunamadı.', 'error')
+        return redirect(url_for('debts.list_debts'))
+    if debt.status == 'pending':
+        flash('Bu kayıt zaten bekliyor durumunda.', 'warning')
+        return redirect(safe_referrer(url_for('debts.list_debts')))
+    debt.status = 'pending'
+    db.session.commit()
+    flash('Kayıt tekrar bekliyor durumuna alındı. Gerekirse Hareketler sayfasından ilgili işlemi silin.', 'success')
     return redirect(safe_referrer(url_for('debts.list_debts')))

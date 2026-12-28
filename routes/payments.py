@@ -231,3 +231,19 @@ def mark_payment_paid(id):
     else:
         flash('Ödeme ödendi olarak işaretlendi.', 'success')
     return redirect(safe_referrer(url_for('payments.list_payments')))
+
+
+@payments_bp.route('/reopen/<int:id>', methods=['POST'])
+def reopen_payment(id):
+    uid = session['user_id']
+    payment = UpcomingPayment.query.filter_by(id=id, user_id=uid).first()
+    if payment is None:
+        flash('Ödeme bulunamadı.', 'error')
+        return redirect(url_for('payments.list_payments'))
+    if payment.status == 'pending':
+        flash('Bu ödeme zaten bekliyor durumunda.', 'warning')
+        return redirect(safe_referrer(url_for('payments.list_payments')))
+    payment.status = 'pending'
+    db.session.commit()
+    flash('Ödeme tekrar bekliyor durumuna alındı. Gerekirse Hareketler sayfasından ilgili işlemi silin.', 'success')
+    return redirect(safe_referrer(url_for('payments.list_payments')))

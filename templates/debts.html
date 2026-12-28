@@ -23,12 +23,37 @@
     </div>
 </div>
 
+<!-- Counterparty Pending Summary & Click-to-Filter -->
+{% if counterparty_summary %}
+<div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl mb-5">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Kişi / Kurum Bazlı Bekleyen Durum</h3>
+        {% if cp_filter %}
+        <a href="{{ url_for('debts.list_debts', status=status_filter) }}" class="text-xs text-blue-400 hover:text-blue-300">× Filtreyi Kaldır ({{ cp_filter }})</a>
+        {% endif %}
+    </div>
+    <div class="flex flex-wrap gap-2">
+        {% for cp in counterparty_summary %}
+        {% set active_cp = (cp_filter and cp_filter|lower == cp.name|lower) %}
+        <a href="{{ url_for('debts.list_debts', status=status_filter, counterparty=cp.name) }}"
+           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border transition {{ 'bg-blue-600 border-blue-500 text-white font-semibold' if active_cp else 'bg-gray-900/60 border-gray-700 text-gray-200 hover:bg-gray-700' }}">
+            <span>{{ cp.name }}</span>
+            <span class="opacity-70">({{ cp.count }})</span>
+            <span class="font-bold {{ 'text-white' if active_cp else ('text-green-400' if cp.net >= 0 else 'text-red-400') }}">
+                {{ '+' if cp.net > 0 else '' }}{{ cp.net|tl }}
+            </span>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
 <!-- Status Filter Pills -->
 <div class="flex flex-wrap gap-2 mb-4 text-sm">
-    <a href="{{ url_for('debts.list_debts', status='all') }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-green-600 text-white font-medium' if status_filter == 'all' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Tümü</a>
-    <a href="{{ url_for('debts.list_debts', status='pending') }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-yellow-600 text-white font-medium' if status_filter == 'pending' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Bekleyen</a>
-    <a href="{{ url_for('debts.list_debts', status='overdue') }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-red-600 text-white font-medium' if status_filter == 'overdue' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Gecikmiş</a>
-    <a href="{{ url_for('debts.list_debts', status='paid') }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-emerald-600 text-white font-medium' if status_filter == 'paid' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Tamamlanan</a>
+    <a href="{{ url_for('debts.list_debts', status='all', counterparty=cp_filter or None) }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-green-600 text-white font-medium' if status_filter == 'all' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Tümü</a>
+    <a href="{{ url_for('debts.list_debts', status='pending', counterparty=cp_filter or None) }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-yellow-600 text-white font-medium' if status_filter == 'pending' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Bekleyen</a>
+    <a href="{{ url_for('debts.list_debts', status='overdue', counterparty=cp_filter or None) }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-red-600 text-white font-medium' if status_filter == 'overdue' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Gecikmiş</a>
+    <a href="{{ url_for('debts.list_debts', status='paid', counterparty=cp_filter or None) }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-emerald-600 text-white font-medium' if status_filter == 'paid' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Tamamlanan</a>
 </div>
 
 {% if debts %}
@@ -88,6 +113,11 @@
                             </select>
                             {% endif %}
                             <button type="submit" class="text-green-400 hover:text-green-300 text-xs font-semibold px-2 py-1 rounded bg-green-900/40 border border-green-600/40">{{ '✓ Tahsil Et' if is_rec else '✓ Öde' }}</button>
+                        </form>
+                        {% else %}
+                        <form method="POST" action="{{ url_for('debts.reopen_debt', id=debt.id) }}" class="inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="text-yellow-400 hover:text-yellow-300 text-xs font-medium" title="Tekrar bekliyor durumuna al">↺ Geri Al</button>
                         </form>
                         {% endif %}
                         <a href="{{ url_for('debts.edit_debt', id=debt.id) }}" class="text-blue-400 hover:text-blue-300 text-sm font-medium">Düzenle</a>
