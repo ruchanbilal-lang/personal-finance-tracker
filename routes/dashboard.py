@@ -113,12 +113,14 @@ def dashboard():
     income_sum = to_money(db.session.query(func.sum(Transaction.amount)).filter(
         Transaction.user_id == uid,
         Transaction.type == 'income',
+        Transaction.category != 'Transfer',
         Transaction.date >= month_start,
         Transaction.date <= month_end,
     ).scalar() or 0)
     expense_sum = to_money(db.session.query(func.sum(Transaction.amount)).filter(
         Transaction.user_id == uid,
         Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
         Transaction.date >= month_start,
         Transaction.date <= month_end,
     ).scalar() or 0)
@@ -132,13 +134,14 @@ def dashboard():
     ).filter(
         Transaction.user_id == uid,
         Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
         Transaction.date >= month_start,
         Transaction.date <= month_end,
     ).group_by(Transaction.category).all()
     categories = [c for c, _ in category_data]
     category_amounts = [float(to_money(amt or 0)) for _, amt in category_data]
 
-    # 6-month trend ending at the selected month
+    # 6-month trend ending at the selected month (excluding inter-account transfers)
     labels = []
     balance_trend = []
     monthly_expenses = []
@@ -148,12 +151,14 @@ def dashboard():
         month_income = to_money(db.session.query(func.sum(Transaction.amount)).filter(
             Transaction.user_id == uid,
             Transaction.type == 'income',
+            Transaction.category != 'Transfer',
             Transaction.date >= month,
             Transaction.date < next_m,
         ).scalar() or 0)
         month_expense = to_money(db.session.query(func.sum(Transaction.amount)).filter(
             Transaction.user_id == uid,
             Transaction.type == 'expense',
+            Transaction.category != 'Transfer',
             Transaction.date >= month,
             Transaction.date < next_m,
         ).scalar() or 0)
@@ -211,6 +216,7 @@ def dashboard():
     ).filter(
         Transaction.user_id == uid,
         Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
         Transaction.date >= month_start,
         Transaction.date <= month_end,
     ).group_by(Transaction.category).all()
@@ -219,6 +225,7 @@ def dashboard():
     ).filter(
         Transaction.user_id == uid,
         Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
         Transaction.date >= prev_month_start,
         Transaction.date <= prev_month_end,
     ).group_by(Transaction.category).all()

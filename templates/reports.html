@@ -53,6 +53,28 @@
     </div>
 </div>
 
+<!-- Financial Health Summary -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Acil Durum Güvencesi (Runway)</p>
+        <p class="text-xl font-bold mt-1 {{ 'text-green-400' if runway_months and runway_months >= 3 else ('text-yellow-400' if runway_months and runway_months >= 1 else 'text-red-400') }}">
+            {% if runway_months is not none %}{{ ('%.1f'|format(runway_months)).replace('.', ',') }} Ay{% else %}-{% endif %}
+        </p>
+        <p class="text-xs text-gray-500 mt-1">Ort. aylık gider: {{ avg_monthly_expense|tl }}</p>
+    </div>
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Borç / Varlık Oranı</p>
+        <p class="text-xl font-bold mt-1 {{ 'text-green-400' if debt_ratio <= 30 else ('text-yellow-400' if debt_ratio <= 60 else 'text-red-400') }}">
+            {{ debt_ratio|pct(1) }}
+        </p>
+        <p class="text-xs text-gray-500 mt-1">Yükümlülük: {{ total_liabilities|tl }} / Varlık: {{ positive_assets|tl }}</p>
+    </div>
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Not: Transfer Kuralı</p>
+        <p class="text-sm font-medium text-gray-200 mt-1.5">Hesaplar arası transferler gelir/gider toplamlarını şişirmemek için hariç tutulur.</p>
+    </div>
+</div>
+
 <!-- Annual Income vs Expense Bar Chart -->
 <div class="print-card bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow mb-6 no-print">
     <h3 class="text-base font-semibold mb-3">{{ year }} Aylık Gelir ve Gider Karşılaştırması</h3>

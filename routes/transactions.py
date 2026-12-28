@@ -54,8 +54,15 @@ def list_transactions():
     uid = session['user_id']
     all_filtered = _filtered_transactions().all()
     total_count = len(all_filtered)
-    total_income = sum((t.amount for t in all_filtered if t.type == 'income'), Decimal('0.00'))
-    total_expense = sum((t.amount for t in all_filtered if t.type == 'expense'), Decimal('0.00'))
+    explicit_transfer_filter = (request.args.get('category') == 'Transfer')
+    total_income = sum(
+        (t.amount for t in all_filtered if t.type == 'income' and (explicit_transfer_filter or t.category != 'Transfer')),
+        Decimal('0.00'),
+    )
+    total_expense = sum(
+        (t.amount for t in all_filtered if t.type == 'expense' and (explicit_transfer_filter or t.category != 'Transfer')),
+        Decimal('0.00'),
+    )
     net_total = total_income - total_expense
 
     try:
@@ -190,6 +197,57 @@ def edit_transaction(id):
         return redirect(url_for('transactions.list_transactions'))
 
     return render_template('edit_transaction.html', txn=txn, accounts=accounts)
+
+
+@transactions_bp.route('/bulk', methods=['POST'])
+def bulk_action():
+    """Bulk delete or bulk recategorize selected transactions (strictly user-scoped)."""
+    uid = session['user_id']
+    action = (request.form.get('action') or '').strip()
+    raw_ids = request.form.getlist('txn_ids')
+    ids = []
+    for raw in raw_ids:
+        try:
+            ids.append(int(raw))
+        except (TypeError, ValueError):
+            continue
+    if not ids:
+        flash('Toplu işlem için en az bir hareket seçin.', 'warning')
+        return redirect(safe_referrer(url_for('transactions.list_transactions')))
+
+    txns = Transaction.query.filter(Transaction.user_id == uid, Transaction.id.in_(ids)).all()
+    if not txns:
+        flash('Seçilen hareketler bulunamadı.', 'error')
+        return redirect(safe_referrer(url_for('transactions.list_transactions')))
+
+    if action == 'delete':
+        acct_cache = {}
+        for t in txns:
+            acct = acct_cache.get(t.account_id)
+            if acct is None:
+                acct = Account.query.filter_by(id=t.account_id, user_id=uid).first()
+                if acct is not None:
+                    acct_cache[t.account_id] = acct
+            if acct is not None:
+                if t.type == 'income':
+                    acct.current_balance -= t.amount
+                else:
+                    acct.current_balance += t.amount
+            db.session.delete(t)
+        db.session.commit()
+        flash(f'{len(txns)} hareket silindi ve hesap bakiyeleri güncellendi.', 'success')
+    elif action == 'recategorize':
+        new_cat = (request.form.get('new_category') or '').strip()[:50]
+        if not new_cat:
+            flash('Yeni kategori adı boş olamaz.', 'error')
+            return redirect(safe_referrer(url_for('transactions.list_transactions')))
+        for t in txns:
+            t.category = new_cat
+        db.session.commit()
+        flash(f'{len(txns)} hareketin kategorisi "{new_cat}" olarak güncellendi.', 'success')
+    else:
+        flash('Geçersiz toplu işlem.', 'error')
+    return redirect(safe_referrer(url_for('transactions.list_transactions')))
 
 
 @transactions_bp.route('/delete/<int:id>', methods=['POST'])

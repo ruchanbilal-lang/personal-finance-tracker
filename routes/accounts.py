@@ -49,6 +49,28 @@ def account_detail(id):
     )
 
 
+@accounts_bp.route('/reconcile/<int:id>', methods=['POST'])
+def reconcile_balance(id):
+    """Recalculate account current_balance from initial_balance + all its transactions."""
+    uid = session['user_id']
+    account = Account.query.filter_by(id=id, user_id=uid).first()
+    if account is None:
+        flash('Hesap bulunamadı.', 'error')
+        return redirect(url_for('accounts.list_accounts'))
+    txns = Transaction.query.filter_by(user_id=uid, account_id=account.id).all()
+    computed = to_money(account.initial_balance)
+    for t in txns:
+        computed += t.amount if t.type == 'income' else -t.amount
+    diff = computed - to_money(account.current_balance)
+    account.current_balance = computed
+    db.session.commit()
+    if diff == 0:
+        flash(f'"{account.name}" bakiyesi hareketlerle birebir tutarlı.', 'success')
+    else:
+        flash(f'"{account.name}" bakiyesi hareketlerden yeniden hesaplanarak eşitlendi.', 'success')
+    return redirect(url_for('accounts.account_detail', id=account.id))
+
+
 @accounts_bp.route('/add', methods=['GET', 'POST'])
 def add_account():
     if request.method == 'POST':

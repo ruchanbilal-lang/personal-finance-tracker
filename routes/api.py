@@ -561,10 +561,12 @@ def api_summary():
     ).scalar() or 0)
     month_income = to_money(db.session.query(func.sum(Transaction.amount)).filter(
         Transaction.user_id == uid, Transaction.type == 'income',
+        Transaction.category != 'Transfer',
         Transaction.date >= month_start, Transaction.date <= today,
     ).scalar() or 0)
     month_expense = to_money(db.session.query(func.sum(Transaction.amount)).filter(
         Transaction.user_id == uid, Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
         Transaction.date >= month_start, Transaction.date <= today,
     ).scalar() or 0)
     pending_count = UpcomingPayment.query.filter_by(user_id=uid, status='pending').count()
