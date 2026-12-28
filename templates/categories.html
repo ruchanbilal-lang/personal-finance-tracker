@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Kategori Yönetimi - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+        <h2 class="text-2xl font-semibold">Kategori Yönetimi</h2>
+        <p class="text-sm text-gray-400 mt-0.5">Kategorilerinizi tek yerden yeniden adlandırın veya aynı anlama gelenleri birleştirin.</p>
+    </div>
+    <a href="{{ url_for('transactions.list_transactions') }}" class="bg-gray-700 hover:bg-gray-600 text-white px-3.5 py-2 rounded-lg text-sm transition">← Hareketlere Dön</a>
+</div>
+
+{% if legacy_candidates %}
+<div class="bg-blue-900/30 border border-blue-500/60 rounded-xl p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div class="text-sm text-blue-200">
+        <strong>🇹🇷 {{ legacy_candidates|length }} İngilizce kategori tespit edildi:</strong>
+        <span class="text-gray-300">
+            {% for lc in legacy_candidates %}{{ lc.name }} → {{ lc.legacy_tr }}{% if not loop.last %}, {% endif %}{% endfor %}
+        </span>
+    </div>
+    <form method="POST" action="{{ url_for('categories.standardize_legacy') }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">Tümünü Türkçeleştir</button>
+    </form>
+</div>
+{% endif %}
+
+{% if rows %}
+<div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-800 shadow">
+    <table class="min-w-full text-sm">
+        <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
+            <tr>
+                <th class="px-4 py-3 text-left">Kategori</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Hareket</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Toplam Gider</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Toplam Gelir</th>
+                <th class="px-4 py-3 text-left whitespace-nowrap">Bağlı Kayıtlar</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Yeniden Adlandır / Birleştir</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-700">
+            {% for row in rows %}
+            <tr class="hover:bg-gray-700/40 transition">
+                <td class="px-4 py-3 font-medium text-white whitespace-nowrap">
+                    <a href="{{ url_for('transactions.list_transactions', category=row.name) }}" class="hover:text-green-400 transition">{{ row.name }} →</a>
+                </td>
+                <td class="px-4 py-3 text-right text-gray-300 whitespace-nowrap">{{ row.txn_count }}</td>
+                <td class="px-4 py-3 text-right text-red-400 font-medium whitespace-nowrap">{{ row.expense|tl }}</td>
+                <td class="px-4 py-3 text-right text-green-400 font-medium whitespace-nowrap">{{ row.income|tl }}</td>
+                <td class="px-4 py-3 text-xs text-gray-400 whitespace-nowrap">
+                    {% set tags = [] %}
+                    {% if row.budget_count %}{% set _ = tags.append(row.budget_count|string ~ ' bütçe') %}{% endif %}
+                    {% if row.payment_count %}{% set _ = tags.append(row.payment_count|string ~ ' ödeme') %}{% endif %}
+                    {% if row.recurring_count %}{% set _ = tags.append(row.recurring_count|string ~ ' düzenli') %}{% endif %}
+                    {{ tags|join(', ') if tags else '-' }}
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                    <form method="POST" action="{{ url_for('categories.rename_category') }}" class="inline-flex items-center gap-1.5">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="old_name" value="{{ row.name }}">
+                        <input type="text" name="new_name" required maxlength="50"
+                               value="{{ row.legacy_tr or '' }}"
+                               placeholder="Yeni ad veya hedef..."
+                               aria-label="{{ row.name }} için yeni kategori adı"
+                               class="bg-gray-700 border border-gray-600 rounded-lg px-2.5 py-1 text-xs text-white w-40">
+                        <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-2.5 py-1 rounded-lg transition">Uygula</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="bg-gray-800 border border-gray-700 p-8 rounded-xl text-center">
+    <p class="text-gray-300 font-medium mb-1">Henüz kayıtlı kategori bulunmuyor.</p>
+    <p class="text-gray-500 text-sm">Hareket, bütçe veya ödeme ekledikçe kategorileriniz burada otomatik listelenir.</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,3 +1,4 @@
+import calendar
 from datetime import date, timedelta
 from decimal import Decimal
 from flask import Blueprint, render_template, request, session
@@ -232,6 +233,31 @@ def dashboard():
     this_dict = {c: to_money(amt or 0) for c, amt in this_month_data}
     prev_dict = {c: to_money(amt or 0) for c, amt in prev_month_data}
 
+    prev_month_total_expense = sum(prev_dict.values(), Decimal('0.00'))
+
+    # Current-month spending pace & end-of-month projection
+    spending_pace = None
+    if is_current_month and expense_sum > 0:
+        days_in_month = calendar.monthrange(today.year, today.month)[1]
+        days_elapsed = max(1, today.day)
+        daily_avg = to_money(expense_sum / Decimal(days_elapsed))
+        projected_eom = to_money(daily_avg * Decimal(days_in_month))
+        vs_prev_pct = (
+            float((projected_eom - prev_month_total_expense) / prev_month_total_expense * 100)
+            if prev_month_total_expense > 0 else None
+        )
+        spending_pace = {
+            'days_elapsed': days_elapsed,
+            'days_in_month': days_in_month,
+            'days_remaining': days_in_month - days_elapsed,
+            'month_progress_pct': round(days_elapsed / days_in_month * 100, 1),
+            'daily_avg': daily_avg,
+            'projected_eom': projected_eom,
+            'prev_month_expense': prev_month_total_expense,
+            'vs_prev_pct': vs_prev_pct,
+            'exceeds_income': (income_sum > 0 and projected_eom > income_sum),
+        }
+
     insights = []
     if overdue_items:
         overdue_sum = sum((p.amount for p in overdue_items), Decimal('0.00'))
@@ -334,6 +360,7 @@ def dashboard():
         has_multiple_accounts=has_multiple_accounts,
         due_recurring_count=due_recurring_count,
         cashflow_alert=cashflow_alert,
+        spending_pace=spending_pace,
         month_options=month_options,
         selected_month_value=selected_month_value,
         selected_month_label=selected_month_label,

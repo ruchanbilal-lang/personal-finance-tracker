@@ -53,6 +53,24 @@
     </div>
 </div>
 
+{% if credit_info %}
+<div class="print-card bg-gray-800 border {{ 'border-red-500/70' if credit_info.high else 'border-gray-700/70' }} p-4 rounded-xl mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-sm">
+        <span class="font-semibold text-white">💳 Kart Limiti Kullanımı</span>
+        <span class="text-xs text-gray-300">
+            Kullanılan: <strong class="text-red-400">{{ credit_info.used|tl }}</strong> /
+            Limit: <strong class="text-white">{{ credit_info.limit|tl }}</strong> ·
+            Kullanılabilir: <strong class="text-green-400">{{ credit_info.available|tl }}</strong>
+            ({{ credit_info.pct|pct(1) }})
+        </span>
+    </div>
+    <div class="w-full bg-gray-700 rounded-full h-2.5 overflow-hidden">
+        <div class="h-2.5 rounded-full"
+             style="width: {{ [credit_info.pct, 100]|min }}%; background-color: {{ '#ef4444' if credit_info.high else ('#f59e0b' if credit_info.pct >= 50 else '#34d399') }};"></div>
+    </div>
+</div>
+{% endif %}
+
 <!-- Account Transactions Statement -->
 <div class="print-card bg-gray-800 border border-gray-700/70 rounded-xl shadow overflow-hidden">
     <div class="px-5 py-3.5 border-b border-gray-700 flex items-center justify-between">

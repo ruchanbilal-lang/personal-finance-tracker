@@ -27,6 +27,7 @@ PROTECTED_GET_ROUTES = [
     '/debts/add',
     '/budgets/',
     '/budgets/add',
+    '/categories/',
     '/goals/',
     '/goals/add',
     '/recurring/',

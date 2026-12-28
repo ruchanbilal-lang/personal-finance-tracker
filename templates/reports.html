@@ -140,11 +140,23 @@
 </div>
 {% endif %}
 
-<!-- Annual Income vs Expense Bar Chart -->
-<div class="print-card bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow mb-6 no-print">
-    <h3 class="text-base font-semibold mb-3">{{ year }} Aylık Gelir ve Gider Karşılaştırması</h3>
-    <div class="relative" style="height: 260px;">
-        <canvas id="annualCompareChart"></canvas>
+<!-- Annual Income vs Expense Bar Chart + Net Worth Curve -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6 no-print">
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        <h3 class="text-base font-semibold mb-3">{{ year }} Aylık Gelir ve Gider Karşılaştırması</h3>
+        <div class="relative" style="height: 250px;">
+            <canvas id="annualCompareChart"></canvas>
+        </div>
+    </div>
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        <h3 class="text-base font-semibold mb-3">{{ year }} Aylık Net Değer (Toplam Bakiye) Gelişimi</h3>
+        {% if net_worth_labels %}
+        <div class="relative" style="height: 250px;">
+            <canvas id="netWorthChart"></canvas>
+        </div>
+        {% else %}
+        <p class="text-sm text-gray-500 text-center py-20">Seçili yıl için henüz net değer verisi yok.</p>
+        {% endif %}
     </div>
 </div>
 
@@ -276,6 +288,39 @@
                 },
                 scales: {
                     x: { ticks: { color: tickColor, maxTicksLimit: 10 }, grid: { color: gridColor } },
+                    y: { ticks: { color: tickColor }, grid: { color: gridColor } }
+                }
+            }
+        });
+    }
+    {% endif %}
+
+    var nwEl = document.getElementById('netWorthChart');
+    {% if net_worth_labels %}
+    if (nwEl) {
+        new Chart(nwEl, {
+            type: 'line',
+            data: {
+                labels: {{ net_worth_labels | tojson }},
+                datasets: [{
+                    label: 'Net Değer (₺)',
+                    data: {{ net_worth_values | tojson }},
+                    borderColor: '#a78bfa',
+                    backgroundColor: 'rgba(167,139,250,0.14)',
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { labels: { color: legendColor } },
+                    tooltip: { callbacks: { label: function(ctx){ return fmtTL(ctx.raw); } } }
+                },
+                scales: {
+                    x: { ticks: { color: tickColor }, grid: { color: gridColor } },
                     y: { ticks: { color: tickColor }, grid: { color: gridColor } }
                 }
             }

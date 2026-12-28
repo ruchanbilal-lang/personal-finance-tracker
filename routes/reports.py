@@ -229,6 +229,30 @@ def index():
         if positive_assets > 0 else (100.0 if total_liabilities > 0 else 0.0)
     )
 
+    # Cumulative Net Worth curve across the 12 months of `year`
+    base_initial = sum((to_money(a.initial_balance) for a in accounts), Decimal('0.00'))
+    prior_txns = Transaction.query.filter(
+        Transaction.user_id == uid,
+        Transaction.date < year_start,
+    ).all()
+    prior_delta = sum(
+        (to_money(t.amount) if t.type == 'income' else -to_money(t.amount) for t in prior_txns),
+        Decimal('0.00'),
+    )
+    monthly_all_delta = {m: Decimal('0.00') for m in range(1, 13)}
+    for t in txns:
+        amt = to_money(t.amount)
+        monthly_all_delta[t.date.month] += amt if t.type == 'income' else -amt
+
+    net_worth_labels = []
+    net_worth_values = []
+    running_nw = base_initial + prior_delta
+    max_month = today.month if year == today.year else (0 if year > today.year else 12)
+    for m in range(1, max_month + 1):
+        running_nw += monthly_all_delta[m]
+        net_worth_labels.append(_TR_MONTHS_FULL[m])
+        net_worth_values.append(float(running_nw))
+
     forecast = compute_cashflow_forecast(uid, days=30, today=today)
 
     return render_template(
@@ -249,4 +273,6 @@ def index():
         positive_assets=positive_assets,
         total_liabilities=total_liabilities,
         forecast=forecast,
+        net_worth_labels=net_worth_labels,
+        net_worth_values=net_worth_values,
     )

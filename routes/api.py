@@ -64,7 +64,8 @@ def list_accounts():
     accounts = Account.query.filter_by(user_id=uid).all()
     return jsonify([
         {'id': a.id, 'name': a.name, 'type': a.type,
-         'initial_balance': float(a.initial_balance), 'current_balance': float(a.current_balance)}
+         'initial_balance': float(a.initial_balance), 'current_balance': float(a.current_balance),
+         'credit_limit': float(a.credit_limit) if a.credit_limit is not None else None}
         for a in accounts
     ])
 
@@ -84,8 +85,14 @@ def create_account():
     )
     if initial is None:
         return jsonify(error='initial_balance must be a finite number'), 400
+    credit_limit = None
+    if data.get('credit_limit') not in (None, ''):
+        credit_limit = parse_money(data.get('credit_limit'))
+        if credit_limit is None:
+            return jsonify(error='credit_limit must be a positive finite number'), 400
     acct = Account(user_id=uid, name=name[:100], type=acc_type[:50],
-                   initial_balance=initial, current_balance=initial)
+                   initial_balance=initial, current_balance=initial,
+                   credit_limit=credit_limit)
     db.session.add(acct)
     db.session.commit()
     return jsonify(id=acct.id), 201
@@ -104,12 +111,20 @@ def update_account(account_id):
         name = (data.get('name') or '').strip()
         if not name:
             return jsonify(error='name cannot be empty'), 400
-        acct.name = name
+        acct.name = name[:100]
     if 'type' in data:
         acc_type = (data.get('type') or '').strip()
         if not acc_type:
             return jsonify(error='type cannot be empty'), 400
-        acct.type = acc_type
+        acct.type = acc_type[:50]
+    if 'credit_limit' in data:
+        if data.get('credit_limit') in (None, ''):
+            acct.credit_limit = None
+        else:
+            cl = parse_money(data.get('credit_limit'))
+            if cl is None:
+                return jsonify(error='credit_limit must be a positive finite number'), 400
+            acct.credit_limit = cl
     if 'is_default' in data:
         want_default = bool(data.get('is_default'))
         if want_default:
@@ -118,7 +133,10 @@ def update_account(account_id):
             ).update({'is_default': False})
         acct.is_default = want_default
     db.session.commit()
-    return jsonify(id=acct.id, name=acct.name, type=acct.type, is_default=acct.is_default), 200
+    return jsonify(
+        id=acct.id, name=acct.name, type=acct.type, is_default=acct.is_default,
+        credit_limit=float(acct.credit_limit) if acct.credit_limit is not None else None,
+    ), 200
 
 
 @api_bp.route('/accounts/<int:account_id>', methods=['DELETE'])

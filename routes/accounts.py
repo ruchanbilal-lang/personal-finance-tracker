@@ -7,6 +7,24 @@ from routes._helpers import parse_money
 accounts_bp = Blueprint('accounts', __name__)
 
 
+def _credit_metrics(account: Account):
+    """Return credit card utilization metrics when account has a positive credit_limit."""
+    if not account.credit_limit or account.credit_limit <= 0:
+        return None
+    limit = to_money(account.credit_limit)
+    used = abs(to_money(account.current_balance)) if account.current_balance < 0 else Decimal('0.00')
+    available = max(Decimal('0.00'), limit - used)
+    pct = float(used / limit * 100) if limit > 0 else 0.0
+    return {
+        'limit': limit,
+        'used': used,
+        'available': available,
+        'pct': pct,
+        'over_limit': used > limit,
+        'high': pct >= 80.0,
+    }
+
+
 @accounts_bp.route('/')
 def list_accounts():
     uid = session['user_id']
@@ -17,7 +35,11 @@ def list_accounts():
     total_liabilities = sum((abs(a.current_balance) for a in accounts if a.current_balance < 0), Decimal('0.00'))
     net_worth = total_assets - total_liabilities
     by_type = {}
+    credit_map = {}
     for a in accounts:
+        cm = _credit_metrics(a)
+        if cm is not None:
+            credit_map[a.id] = cm
         key = a.type or 'other'
         entry = by_type.setdefault(key, {'type': key, 'count': 0, 'balance': Decimal('0.00'), 'positive': Decimal('0.00')})
         entry['count'] += 1
@@ -32,6 +54,7 @@ def list_accounts():
     return render_template(
         'accounts.html',
         accounts=accounts,
+        credit_map=credit_map,
         total_assets=total_assets,
         total_liabilities=total_liabilities,
         net_worth=net_worth,
@@ -57,6 +80,7 @@ def account_detail(id):
     return render_template(
         'account_detail.html',
         account=account,
+        credit_info=_credit_metrics(account),
         transactions=transactions,
         total_in=total_in,
         total_out=total_out,
@@ -92,13 +116,18 @@ def add_account():
         name = (request.form.get('name') or '').strip()
         acc_type = (request.form.get('type') or '').strip()
         raw_bal = request.form.get('initial_balance', '0')
+        raw_limit = (request.form.get('credit_limit') or '').strip()
         is_default = bool(request.form.get('is_default'))
         initial_balance = parse_money(raw_bal, allow_zero=True, allow_negative=True)
+        credit_limit = parse_money(raw_limit) if raw_limit else None
         if not name or not acc_type:
             flash('Hesap adı ve türü zorunludur.', 'error')
             return render_template('add_account.html'), 400
         if initial_balance is None:
             flash('Geçersiz başlangıç bakiyesi.', 'error')
+            return render_template('add_account.html'), 400
+        if raw_limit and credit_limit is None:
+            flash('Kart limiti sıfırdan büyük geçerli bir tutar olmalıdır.', 'error')
             return render_template('add_account.html'), 400
         if is_default:
             Account.query.filter_by(user_id=uid, is_default=True).update({'is_default': False})
@@ -109,6 +138,7 @@ def add_account():
             is_default=is_default,
             initial_balance=initial_balance,
             current_balance=initial_balance,
+            credit_limit=credit_limit,
         )
         db.session.add(account)
         db.session.commit()
@@ -127,9 +157,14 @@ def edit_account(id):
     if request.method == 'POST':
         name = (request.form.get('name') or '').strip()
         acc_type = (request.form.get('type') or '').strip()
+        raw_limit = (request.form.get('credit_limit') or '').strip()
+        credit_limit = parse_money(raw_limit) if raw_limit else None
         is_default = bool(request.form.get('is_default'))
         if not name or not acc_type:
             flash('Hesap adı ve türü zorunludur.', 'error')
+            return render_template('edit_account.html', account=account), 400
+        if raw_limit and credit_limit is None:
+            flash('Kart limiti sıfırdan büyük geçerli bir tutar olmalıdır.', 'error')
             return render_template('edit_account.html', account=account), 400
         if is_default:
             Account.query.filter(
@@ -137,6 +172,7 @@ def edit_account(id):
             ).update({'is_default': False})
         account.name = name[:100]
         account.type = acc_type[:50]
+        account.credit_limit = credit_limit
         account.is_default = is_default
         db.session.commit()
         flash('Hesap güncellendi.', 'success')

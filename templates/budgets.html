@@ -20,6 +20,7 @@
             <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">↻ Geçen Aydan Kopyala</button>
         </form>
         {% endif %}
+        <a href="{{ url_for('categories.index') }}" class="bg-gray-700 hover:bg-gray-600 text-white px-3.5 py-2 rounded-lg text-sm transition">🏷 Kategoriler</a>
         <a href="{{ url_for('budgets.add_budget', month=selected_month_value) }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Bütçe</a>
     </div>
 </div>

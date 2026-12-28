@@ -93,6 +93,7 @@ def export_json():
             {
                 'id': a.id, 'name': a.name, 'type': a.type, 'is_default': a.is_default,
                 'initial_balance': str(a.initial_balance), 'current_balance': str(a.current_balance),
+                'credit_limit': str(a.credit_limit) if a.credit_limit is not None else None,
             }
             for a in accounts
         ],
@@ -186,11 +187,13 @@ def import_json():
             acc_type = str(item.get('type') or 'Other').strip()
             init_b = parse_money(item.get('initial_balance', 0), allow_zero=True, allow_negative=True)
             cur_b = parse_money(item.get('current_balance', 0), allow_zero=True, allow_negative=True)
+            cl = parse_money(item.get('credit_limit')) if item.get('credit_limit') not in (None, '') else None
             if not name or init_b is None or cur_b is None:
                 continue
             acct = Account(
                 user_id=uid, name=name[:100], type=acc_type[:50],
                 is_default=False, initial_balance=init_b, current_balance=cur_b,
+                credit_limit=cl,
             )
             db.session.add(acct)
             db.session.flush()

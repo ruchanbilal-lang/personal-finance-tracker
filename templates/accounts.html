@@ -80,7 +80,18 @@
                 <td class="px-4 py-3 text-gray-300 whitespace-nowrap">{{ acc.type|account_type_tr }}</td>
                 <td class="px-4 py-3 text-right text-gray-300 whitespace-nowrap">{{ acc.initial_balance|tl }}</td>
                 <td class="px-4 py-3 text-right font-semibold whitespace-nowrap {{ 'text-red-400' if acc.current_balance < 0 else 'text-green-400' }}">
-                    {{ acc.current_balance|tl }}
+                    <div>{{ acc.current_balance|tl }}</div>
+                    {% set cm = credit_map.get(acc.id) if credit_map else none %}
+                    {% if cm %}
+                    <div class="mt-1.5 text-[11px] font-normal text-gray-400">
+                        Limit: {{ cm.used|tl }} / {{ cm.limit|tl }} ({{ cm.pct|pct(0) }})
+                        <div class="w-32 ml-auto bg-gray-700 rounded-full h-1.5 mt-1 overflow-hidden">
+                            <div class="h-1.5 rounded-full"
+                                 style="width: {{ [cm.pct, 100]|min }}%; background-color: {{ '#ef4444' if cm.high else ('#f59e0b' if cm.pct >= 50 else '#34d399') }};"></div>
+                        </div>
+                        <span class="text-[10px] {{ 'text-red-400' if cm.over_limit else 'text-green-400' }}">Kullanılabilir: {{ cm.available|tl }}</span>
+                    </div>
+                    {% endif %}
                 </td>
                 <td class="px-4 py-3 text-right whitespace-nowrap space-x-3">
                     {% if not acc.is_default %}

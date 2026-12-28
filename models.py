@@ -74,6 +74,7 @@ class Account(db.Model):
     is_default = db.Column(db.Boolean, default=False, nullable=False)
     initial_balance = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
     current_balance = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
+    credit_limit = db.Column(MoneyType, nullable=True)
     transactions = db.relationship('Transaction', backref='account', lazy=True, cascade='all, delete-orphan')
     recurring_transactions = db.relationship('RecurringTransaction', backref='account', lazy=True, cascade='all, delete-orphan')
 

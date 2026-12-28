@@ -144,6 +144,44 @@
     </div>
 </div>
 
+<!-- Monthly Spending Pace & End-of-Month Projection -->
+{% if spending_pace %}
+<div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl shadow mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+        <div>
+            <h3 class="text-sm font-semibold text-white">⏱ Harcama Hızı &amp; Ay Sonu Tahmini</h3>
+            <p class="text-xs text-gray-400">Ayın {{ spending_pace.days_elapsed }}/{{ spending_pace.days_in_month }}. günü ({{ spending_pace.days_remaining }} gün kaldı)</p>
+        </div>
+        <div class="flex flex-wrap gap-4 text-xs">
+            <div>
+                <span class="text-gray-400 block">Günlük Ortalama</span>
+                <strong class="text-sm text-gray-100">{{ spending_pace.daily_avg|tl }}/gün</strong>
+            </div>
+            <div>
+                <span class="text-gray-400 block">Bu Gidişle Ay Sonu</span>
+                <strong class="text-sm {{ 'text-red-400' if spending_pace.exceeds_income else 'text-yellow-400' }}">{{ spending_pace.projected_eom|tl }}</strong>
+            </div>
+            {% if spending_pace.prev_month_expense > 0 %}
+            <div>
+                <span class="text-gray-400 block">Geçen Ay Toplam</span>
+                <strong class="text-sm text-gray-200">
+                    {{ spending_pace.prev_month_expense|tl }}
+                    {% if spending_pace.vs_prev_pct is not none %}
+                    <span class="{{ 'text-red-400' if spending_pace.vs_prev_pct > 5 else ('text-green-400' if spending_pace.vs_prev_pct < -5 else 'text-gray-400') }}">
+                        ({{ '+' if spending_pace.vs_prev_pct > 0 else '' }}{{ spending_pace.vs_prev_pct|pct(0) }})
+                    </span>
+                    {% endif %}
+                </strong>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="w-full bg-gray-700 rounded-full h-2 overflow-hidden">
+        <div class="h-2 rounded-full bg-blue-400" style="width: {{ [spending_pace.month_progress_pct, 100]|min }}%;"></div>
+    </div>
+</div>
+{% endif %}
+
 <!-- Charts Row 1 -->
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow flex flex-col">

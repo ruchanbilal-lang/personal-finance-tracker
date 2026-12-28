@@ -22,6 +22,13 @@
     <div class="text-xs text-gray-400 bg-gray-900/50 border border-gray-700 rounded-lg p-3">
         Mevcut Bakiye: <strong class="text-gray-200">{{ account.current_balance|tl }}</strong>
     </div>
+    <div>
+        <label for="acc-limit" class="block text-gray-300 text-sm mb-1">Kart / Kredi Limiti (₺) <span class="text-xs text-gray-400">(İsteğe bağlı)</span></label>
+        <input id="acc-limit" type="number" step="0.01" min="0.01" name="credit_limit"
+               value="{{ '%.2f'|format(account.credit_limit) if account.credit_limit else '' }}"
+               placeholder="Örn: 50000"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    </div>
     <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
         <input type="checkbox" name="is_default" value="1" {% if account.is_default %}checked{% endif %} class="rounded bg-gray-700 border-gray-600 text-green-500">
         <span>Varsayılan hesap olarak ayarla</span>
