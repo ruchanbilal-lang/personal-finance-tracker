@@ -6,6 +6,7 @@
     <h2 class="text-2xl font-semibold">Hareketler</h2>
     <div class="flex flex-wrap gap-2">
         <a href="{{ url_for('transactions.add_transaction') }}" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Hareket</a>
+        <a href="{{ url_for('transactions.import_csv') }}" class="bg-gray-700 hover:bg-gray-600 text-white px-3.5 py-2 rounded-lg text-sm transition">⬆ CSV İçe Aktar</a>
         {% set qs = request.query_string|decode_uri %}
         <a href="{{ url_for('transactions.export_csv') }}{% if qs %}?{{ qs }}{% endif %}" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm transition">CSV İndir</a>
         <a href="{{ url_for('transactions.export_csv') }}?format=excel{% if qs %}&{{ qs }}{% endif %}" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">Excel'e Aktar</a>

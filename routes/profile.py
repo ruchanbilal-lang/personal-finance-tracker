@@ -1,6 +1,8 @@
-"""User profile & security settings blueprint (/profile)."""
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
-from models import Account, Budget, Transaction, UpcomingPayment, User, db
+"""User profile, security settings & full JSON backup blueprint (/profile)."""
+import json
+from datetime import date, datetime, timezone
+from flask import Blueprint, Response, flash, redirect, render_template, request, session, url_for
+from models import Account, Budget, SavingsGoal, Transaction, UpcomingPayment, User, db
 
 profile_bp = Blueprint('profile', __name__)
 
@@ -11,6 +13,7 @@ def _profile_stats(uid: int) -> dict:
         'transactions': Transaction.query.filter_by(user_id=uid).count(),
         'payments': UpcomingPayment.query.filter_by(user_id=uid, status='pending').count(),
         'budgets': Budget.query.filter_by(user_id=uid).count(),
+        'goals': SavingsGoal.query.filter_by(user_id=uid).count(),
     }
 
 
@@ -61,4 +64,213 @@ def change_password():
     user.set_password(new_pw)
     db.session.commit()
     flash('Şifreniz başarıyla güncellendi.', 'success')
+    return redirect(url_for('profile.index'))
+
+
+@profile_bp.route('/export-json')
+def export_json():
+    """Download a complete portable JSON backup of the authenticated user's data
+    (strictly excluding password hashes and reset tokens)."""
+    uid = session['user_id']
+    user = db.session.get(User, uid)
+    accounts = Account.query.filter_by(user_id=uid).order_by(Account.id.asc()).all()
+    txns = Transaction.query.filter_by(user_id=uid).order_by(Transaction.date.desc(), Transaction.id.desc()).all()
+    payments = UpcomingPayment.query.filter_by(user_id=uid).order_by(UpcomingPayment.due_date.asc()).all()
+    budgets = Budget.query.filter_by(user_id=uid).order_by(Budget.month.desc()).all()
+    goals = SavingsGoal.query.filter_by(user_id=uid).order_by(SavingsGoal.id.asc()).all()
+
+    payload = {
+        'exported_at': datetime.now(timezone.utc).isoformat(),
+        'version': 2,
+        'user': {
+            'username': user.username,
+            'email': user.email,
+            'created_at': user.created_at.isoformat() if user.created_at else None,
+        },
+        'accounts': [
+            {
+                'id': a.id, 'name': a.name, 'type': a.type, 'is_default': a.is_default,
+                'initial_balance': str(a.initial_balance), 'current_balance': str(a.current_balance),
+            }
+            for a in accounts
+        ],
+        'transactions': [
+            {
+                'id': t.id, 'account_id': t.account_id, 'type': t.type,
+                'amount': str(t.amount), 'category': t.category,
+                'description': t.description, 'person_name': t.person_name,
+                'date': t.date.isoformat(),
+            }
+            for t in txns
+        ],
+        'payments_and_debts': [
+            {
+                'id': p.id, 'title': p.title, 'amount': str(p.amount),
+                'due_date': p.due_date.isoformat(), 'status': p.status,
+                'category': p.category, 'direction': p.direction,
+                'counterparty': p.counterparty, 'is_recurring': p.is_recurring,
+            }
+            for p in payments
+        ],
+        'budgets': [
+            {
+                'id': b.id, 'category': b.category,
+                'limit_amount': str(b.limit_amount), 'month': b.month.isoformat(),
+            }
+            for b in budgets
+        ],
+        'savings_goals': [
+            {
+                'id': g.id, 'name': g.name, 'target_amount': str(g.target_amount),
+                'current_amount': str(g.current_amount), 'category': g.category,
+                'target_date': g.target_date.isoformat() if g.target_date else None,
+            }
+            for g in goals
+        ],
+    }
+    filename = f'finans_yedek_{date.today().isoformat()}.json'
+    return Response(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        mimetype='application/json; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename={filename}'},
+    )
+
+
+@profile_bp.route('/import-json', methods=['POST'])
+def import_json():
+    """Restore/merge accounts, transactions, payments, budgets, and goals from a JSON backup."""
+    from routes._helpers import parse_money
+    uid = session['user_id']
+    uploaded = request.files.get('backup_file')
+    if not uploaded or not uploaded.filename:
+        flash('Lütfen bir JSON yedek dosyası seçin.', 'error')
+        return redirect(url_for('profile.index'))
+
+    try:
+        payload = json.loads(uploaded.read().decode('utf-8-sig'))
+    except Exception:
+        flash('Geçersiz JSON dosyası.', 'error')
+        return redirect(url_for('profile.index'))
+
+    if not isinstance(payload, dict):
+        flash('Yedek dosya formatı tanınamadı.', 'error')
+        return redirect(url_for('profile.index'))
+
+    def _iso_date(val):
+        if not val:
+            return None
+        try:
+            return datetime.strptime(str(val)[:10], '%Y-%m-%d').date()
+        except ValueError:
+            return None
+
+    acc_id_map = {}
+    counts = {'accounts': 0, 'transactions': 0, 'payments': 0, 'budgets': 0, 'goals': 0}
+
+    try:
+        for item in (payload.get('accounts') or [])[:200]:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get('name') or '').strip()
+            acc_type = str(item.get('type') or 'Other').strip()
+            init_b = parse_money(item.get('initial_balance', 0), allow_zero=True, allow_negative=True)
+            cur_b = parse_money(item.get('current_balance', 0), allow_zero=True, allow_negative=True)
+            if not name or init_b is None or cur_b is None:
+                continue
+            acct = Account(
+                user_id=uid, name=name[:100], type=acc_type[:50],
+                is_default=False, initial_balance=init_b, current_balance=cur_b,
+            )
+            db.session.add(acct)
+            db.session.flush()
+            if item.get('id') is not None:
+                acc_id_map[item['id']] = acct.id
+            counts['accounts'] += 1
+
+        for item in (payload.get('transactions') or [])[:5000]:
+            if not isinstance(item, dict):
+                continue
+            mapped_acc_id = acc_id_map.get(item.get('account_id'))
+            txn_type = item.get('type')
+            amt = parse_money(item.get('amount'))
+            d = _iso_date(item.get('date')) or date.today()
+            if not mapped_acc_id or txn_type not in ('income', 'expense') or amt is None:
+                continue
+            db.session.add(Transaction(
+                user_id=uid,
+                account_id=mapped_acc_id,
+                type=txn_type,
+                amount=amt,
+                category=str(item.get('category') or 'Genel')[:50],
+                description=str(item.get('description') or '')[:200],
+                person_name=str(item.get('person_name') or '')[:100],
+                date=d,
+            ))
+            counts['transactions'] += 1
+
+        for item in (payload.get('payments_and_debts') or [])[:1000]:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get('title') or '').strip()
+            amt = parse_money(item.get('amount'))
+            due = _iso_date(item.get('due_date'))
+            if not title or amt is None or due is None:
+                continue
+            status = item.get('status') if item.get('status') in ('pending', 'paid') else 'pending'
+            direction = item.get('direction') if item.get('direction') in ('payable', 'receivable') else 'payable'
+            db.session.add(UpcomingPayment(
+                user_id=uid,
+                title=title[:100],
+                amount=amt,
+                due_date=due,
+                status=status,
+                category=str(item.get('category') or 'Genel')[:50],
+                direction=direction,
+                counterparty=(str(item.get('counterparty') or '').strip()[:100] or None),
+                is_recurring=bool(item.get('is_recurring')),
+            ))
+            counts['payments'] += 1
+
+        for item in (payload.get('budgets') or [])[:500]:
+            if not isinstance(item, dict):
+                continue
+            cat = str(item.get('category') or '').strip()
+            lim = parse_money(item.get('limit_amount'), allow_zero=True)
+            m = _iso_date(item.get('month'))
+            if not cat or lim is None or m is None:
+                continue
+            db.session.add(Budget(
+                user_id=uid, category=cat[:50], limit_amount=lim, month=m.replace(day=1),
+            ))
+            counts['budgets'] += 1
+
+        for item in (payload.get('savings_goals') or [])[:200]:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get('name') or '').strip()
+            tgt = parse_money(item.get('target_amount'))
+            cur = parse_money(item.get('current_amount', 0), allow_zero=True)
+            if not name or tgt is None or cur is None:
+                continue
+            db.session.add(SavingsGoal(
+                user_id=uid,
+                name=name[:100],
+                target_amount=tgt,
+                current_amount=cur,
+                category=str(item.get('category') or 'Birikim')[:50],
+                target_date=_iso_date(item.get('target_date')),
+            ))
+            counts['goals'] += 1
+
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        flash('Yedek geri yüklenirken hata oluştu.', 'error')
+        return redirect(url_for('profile.index'))
+
+    flash(
+        f"Yedek yüklendi: {counts['accounts']} hesap, {counts['transactions']} hareket, "
+        f"{counts['payments']} ödeme/borç, {counts['budgets']} bütçe, {counts['goals']} hedef.",
+        'success',
+    )
     return redirect(url_for('profile.index'))

@@ -8,7 +8,7 @@ on:
 
 jobs:
   test:
-    name: Tests & lint
+    name: Tests, migrations & compile check
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -26,8 +26,13 @@ jobs:
           pip install -r requirements.txt
           pip install pytest
 
+      - name: Verify Alembic migrations on a fresh database
+        env:
+          FPU_DATABASE_URL: sqlite:////tmp/ci_alembic_check.db
+        run: alembic upgrade head
+
       - name: Run pytest
         run: pytest -q
 
       - name: Byte-compile check (import safety)
-        run: python -m compileall -q app.py models.py wsgi.py routes
+        run: python -m compileall -q app.py models.py wsgi.py routes services

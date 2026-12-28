@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}CSV Hareket İçe Aktar - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<h2 class="text-2xl font-semibold mb-2">Toplu Hareket İçe Aktar (CSV)</h2>
+<p class="text-sm text-gray-400 mb-5">Banka ekstresi veya dışa aktarılmış CSV/Excel dosyalarını seçtiğiniz hesaba topluca yükleyin.</p>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <form method="POST" enctype="multipart/form-data" class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow space-y-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div>
+            <label for="imp-acc" class="block text-gray-300 text-sm mb-1">Hedef Hesap</label>
+            <select id="imp-acc" name="account_id" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm">
+                {% for acc in accounts %}
+                <option value="{{ acc.id }}" {% if acc.is_default %}selected{% endif %}>{{ acc.name }} ({{ acc.type|account_type_tr }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="imp-file" class="block text-gray-300 text-sm mb-1">CSV Dosyası</label>
+            <input id="imp-file" type="file" name="csv_file" accept=".csv,text/csv" required
+                   class="w-full text-sm text-gray-200 bg-gray-700 border border-gray-600 rounded-lg p-2 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-emerald-600 file:text-white file:text-xs hover:file:bg-emerald-500">
+        </div>
+        <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-medium transition">İçe Aktar</button>
+        <a href="{{ url_for('transactions.list_transactions') }}" class="block text-center text-sm text-gray-400 hover:text-white">İptal</a>
+    </form>
+
+    <div class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow text-sm text-gray-300 space-y-3">
+        <h3 class="text-base font-semibold text-white">Desteklenen CSV Formatı</h3>
+        <p class="text-xs text-gray-400">Virgül (<code>,</code>) veya noktalı virgül (<code>;</code>) ayırıcılı, UTF-8 / Windows Türkçe kodlamalı dosyalar otomatik tanınır:</p>
+        <pre class="bg-gray-900 border border-gray-700 rounded-lg p-3 text-xs text-green-300 overflow-x-auto">Tarih;Tür;Tutar;Kategori;Açıklama;Kişi
+28.12.2026;Gider;450,50;Market;Migros alışverişi;
+25.12.2026;Gelir;35000,00;Maaş;Aralık maaşı;</pre>
+        <ul class="list-disc list-inside text-xs text-gray-400 space-y-1">
+            <li>İngilizce başlıklar (<code>Date, Type, Amount, Category, Description</code>) da desteklenir.</li>
+            <li><code>Tür</code> sütunu yoksa negatif tutarlar otomatik <strong>Gider</strong>, pozitifler <strong>Gelir</strong> sayılır.</li>
+            <li>Tek seferde en fazla 2.000 satır güvenle aktarılır.</li>
+        </ul>
+    </div>
+</div>
+{% endblock %}

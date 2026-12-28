@@ -1,0 +1,42 @@
+# Kişisel Finans Takip (Personal Finance Tracker)
+
+Flask, SQLAlchemy (`Numeric(12, 2)` / `Decimal`), Alembic ve PWA destekli çok kullanıcılı kişisel finans yönetim uygulaması.
+
+## Özellikler
+- **Ana Sayfa (Dashboard):** 12 aylık dönem seçici, hızlı aksiyon çubuğu, KPI kartları, harcama kategorileri, 6 aylık net nakit akışı ve aylık harcama grafikleri, son hareketler, yaklaşan/gecikmiş ödemelerde tek tık ödeme/tahsilat, birikim hedefleri özeti ve Türkçe finansal içgörüler.
+- **Hesaplar & Transfer:** Banka / Nakit / Kredi Kartı hesap yönetimi, varsayılan hesap seçimi, hesap ekstresi detay sayfası (`/accounts/<id>`) ve atomik hesaplar arası transfer (`/accounts/transfer`).
+- **Hareketler:** Gelir/Gider ekleme, düzenleme, silme, tarih/kategori/hesap filtreleme, özet bandı, sayfalama, UTF-8 BOM Türkçe Excel & CSV dışa aktarma, toplu CSV içe aktarma (`/transactions/import`).
+- **Ödemeler & Tekrarlayan Faturalar:** Gecikmiş/Bekleyen/Ödenen durum filtreleri, öderken hesap seçimi, aylık otomatik tekrarlayan faturalar (`is_recurring`) ve tek tık `+1 Ay` kopyalama.
+- **Borçlar & Alacaklar:** `Borç` (gider) / `Alacak` (gelir) yön ayrımı, kişi/kurum takibi ve 1–36 aylık otomatik taksit planı oluşturucu.
+- **Bütçeler:** Aylık kategori limitleri, gerçek harcama / kalan / aşım ilerleme çubukları, geçmiş ay inceleme ve tek tık "Geçen Aydan Kopyala".
+- **Birikim Hedefleri (`/goals`):** Hedef tutar, ilerleme çubuğu, hedef tarihe göre aylık gereken birikim ve hesaptan katkı ekleme.
+- **Yıllık Raporlar (`/reports`):** 12 aylık kırılım, kategori dağılımı, hesap akışları ve yazdırılabilir PDF baskı stili.
+- **Akıllı Veri Girişi (`/receipts`):** Fiş OCR + banka SMS ayrıştırma (düzenlenebilir önizleme kartı ile).
+- **Market İndirimleri (`/discounts`):** BİM, A101, ŞOK, Migros gerçek katalog tarama, fiyat/indirim sıralama ve arka plan yenileme.
+- **Profil & Güvenlik (`/profile`):** Şifre ve e-posta güncelleme, tam JSON yedek indirme & geri yükleme, `Ctrl+K` hızlı komut paleti.
+
+## Güvenlik
+- Oturum tabanlı yerleşik CSRF koruması (formlar + `X-CSRFToken` AJAX), `SameSite=Lax`, `HttpOnly` ve production'da `Secure` çerezler.
+- Strict çok kiracılı (`user_id`) izolasyon, IDOR koruması, state değiştiren tüm işlemlerde POST zorunluluğu.
+- Production'da fail-closed `FPU_SECRET_KEY`, `ProxyFix`, CSP güvenlik başlıkları, 10 MB yükleme sınırı, CSV formül enjeksiyonu koruması, 1 saatlik şifre sıfırlama token süresi ve hassas veriyi önbelleklemeyen statik-only PWA Service Worker.
+
+## Yerel Kurulum
+```bash
+python -m venv venv
+# Windows PowerShell:
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+alembic upgrade head
+python app.py
+```
+
+## Testler
+```bash
+pytest -q
+```
+
+## Production (Docker / Render)
+1. `.env.example` dosyasını referans alarak `FLASK_ENV=production`, güçlü `FPU_SECRET_KEY` (en az 16 karakter) ve `FPU_DATABASE_URL` (PostgreSQL) ortam değişkenlerini tanımlayın.
+2. Yayın öncesi `alembic upgrade head` çalıştırın.
+3. Web sunucusu: `gunicorn wsgi:app -w 2 -b 0.0.0.0:$PORT --timeout 90` (sağlık kontrolü: `GET /api/health`).
+4. Opsiyonel katalog tarama işçisi: `python run_scheduler.py`.

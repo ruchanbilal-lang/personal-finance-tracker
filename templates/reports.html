@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}{{ year }} Finansal Rapor - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<style>
+@media print {
+    nav, footer, .no-print, #toast-container, #cmd-palette { display: none !important; }
+    body { background: #ffffff !important; color: #111827 !important; }
+    .print-card { background: #ffffff !important; border: 1px solid #d1d5db !important; color: #111827 !important; box-shadow: none !important; }
+    .print-card * { color: #111827 !important; }
+}
+</style>
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <div>
+        <h2 class="text-2xl font-semibold">{{ year }} Yılı Finansal Raporu</h2>
+        <p class="text-sm text-gray-400 mt-0.5">{{ txn_count }} hareket üzerinden yıllık nakit akışı ve kategori kırılımı.</p>
+    </div>
+    <div class="flex items-center gap-2 no-print">
+        <form method="GET" action="{{ url_for('reports.index') }}" class="flex items-center gap-2">
+            <label for="rep-year" class="text-xs text-gray-400">Yıl:</label>
+            <select id="rep-year" name="year" onchange="this.form.submit()"
+                    class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-white">
+                {% for y in year_options %}
+                <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+            </select>
+        </form>
+        <button type="button" onclick="window.print()"
+                class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-lg text-sm font-medium transition">
+            🖨 Yazdır / PDF
+        </button>
+    </div>
+</div>
+
+<!-- Annual KPIs -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Yıllık Toplam Gelir</p>
+        <p class="text-2xl font-bold text-blue-400 mt-1">{{ annual_income|tl }}</p>
+    </div>
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Yıllık Toplam Gider</p>
+        <p class="text-2xl font-bold text-red-400 mt-1">{{ annual_expense|tl }}</p>
+    </div>
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Yıllık Net Fark</p>
+        <p class="text-2xl font-bold mt-1 {{ 'text-red-400' if annual_net < 0 else 'text-green-400' }}">{{ annual_net|tl }}</p>
+    </div>
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Yıllık Tasarruf Oranı</p>
+        <p class="text-2xl font-bold text-purple-400 mt-1">{% if annual_rate is not none %}{{ annual_rate|pct(1) }}{% else %}-{% endif %}</p>
+    </div>
+</div>
+
+<!-- 12-Month Breakdown Table -->
+<div class="print-card bg-gray-800 border border-gray-700/70 rounded-xl shadow mb-6 overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-gray-700">
+        <h3 class="text-base font-semibold">12 Aylık Gelir / Gider Tablosu ({{ year }})</h3>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
+                <tr>
+                    <th class="px-4 py-3 text-left">Ay</th>
+                    <th class="px-4 py-3 text-right">Gelir</th>
+                    <th class="px-4 py-3 text-right">Gider</th>
+                    <th class="px-4 py-3 text-right">Net Fark</th>
+                    <th class="px-4 py-3 text-right">Tasarruf Oranı</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-700">
+                {% for row in monthly_rows %}
+                <tr class="{{ 'opacity-50' if row.income == 0 and row.expense == 0 else 'hover:bg-gray-700/30' }}">
+                    <td class="px-4 py-2.5 font-medium text-white whitespace-nowrap">{{ row.month_name }}</td>
+                    <td class="px-4 py-2.5 text-right text-blue-300 whitespace-nowrap">{{ row.income|tl }}</td>
+                    <td class="px-4 py-2.5 text-right text-red-300 whitespace-nowrap">{{ row.expense|tl }}</td>
+                    <td class="px-4 py-2.5 text-right font-semibold whitespace-nowrap {{ 'text-red-400' if row.net < 0 else 'text-green-400' }}">{{ row.net|tl }}</td>
+                    <td class="px-4 py-2.5 text-right text-gray-300 whitespace-nowrap">{% if row.savings_rate is not none %}{{ row.savings_rate|pct(1) }}{% else %}-{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Category Breakdown & Account Flow -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        <h3 class="text-base font-semibold mb-4">Kategori Bazlı Gider Dağılımı</h3>
+        {% if category_rows %}
+        <div class="space-y-3">
+            {% for row in category_rows %}
+            <div>
+                <div class="flex justify-between text-sm mb-1">
+                    <span class="font-medium text-gray-200">{{ row.category }}</span>
+                    <span class="text-gray-300 whitespace-nowrap">{{ row.amount|tl }} <span class="text-xs text-gray-400">({{ row.percent|pct(1) }})</span></span>
+                </div>
+                <div class="w-full bg-gray-700 rounded-full h-2.5 overflow-hidden">
+                    <div class="h-2.5 rounded-full bg-red-400" style="width: {{ [row.percent, 100]|min }}%;"></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-sm text-gray-500 py-4 text-center">{{ year }} yılında gider kaydı yok.</p>
+        {% endif %}
+    </div>
+
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        <h3 class="text-base font-semibold mb-4">Hesap Bazlı Yıllık Nakit Akışı</h3>
+        {% if account_rows %}
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+                <thead class="text-xs text-gray-400 border-b border-gray-700">
+                    <tr>
+                        <th class="py-2 text-left">Hesap</th>
+                        <th class="py-2 text-right">Giriş</th>
+                        <th class="py-2 text-right">Çıkış</th>
+                        <th class="py-2 text-right">Bakiye</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-700/60">
+                    {% for r in account_rows %}
+                    <tr>
+                        <td class="py-2.5 font-medium text-white whitespace-nowrap">{{ r.account.name }}</td>
+                        <td class="py-2.5 text-right text-green-400 whitespace-nowrap">{{ r.inflow|tl }}</td>
+                        <td class="py-2.5 text-right text-red-400 whitespace-nowrap">{{ r.outflow|tl }}</td>
+                        <td class="py-2.5 text-right font-semibold whitespace-nowrap {{ 'text-red-400' if r.account.current_balance < 0 else 'text-gray-100' }}">{{ r.account.current_balance|tl }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-sm text-gray-500 py-4 text-center">Hesap bulunmuyor.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

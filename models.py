@@ -52,6 +52,7 @@ class User(db.Model):
     transactions = db.relationship('Transaction', backref='owner', lazy=True, cascade='all, delete-orphan')
     upcoming_payments = db.relationship('UpcomingPayment', backref='owner', lazy=True, cascade='all, delete-orphan')
     budgets = db.relationship('Budget', backref='owner', lazy=True, cascade='all, delete-orphan')
+    savings_goals = db.relationship('SavingsGoal', backref='owner', lazy=True, cascade='all, delete-orphan')
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -62,6 +63,9 @@ class User(db.Model):
 
 class Account(db.Model):
     __tablename__ = 'accounts'
+    __table_args__ = (
+        db.Index('ix_accounts_user_id', 'user_id'),
+    )
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     name = db.Column(db.String(100), nullable=False)
@@ -74,6 +78,10 @@ class Account(db.Model):
 
 class Transaction(db.Model):
     __tablename__ = 'transactions'
+    __table_args__ = (
+        db.Index('ix_transactions_user_date', 'user_id', 'date'),
+        db.Index('ix_transactions_user_category', 'user_id', 'category'),
+    )
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     account_id = db.Column(db.Integer, db.ForeignKey('accounts.id', ondelete='CASCADE'), nullable=False)
@@ -87,6 +95,9 @@ class Transaction(db.Model):
 
 class UpcomingPayment(db.Model):
     __tablename__ = 'upcoming_payments'
+    __table_args__ = (
+        db.Index('ix_upcoming_payments_user_status_due', 'user_id', 'status', 'due_date'),
+    )
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     title = db.Column(db.String(100), nullable=False)
@@ -94,17 +105,36 @@ class UpcomingPayment(db.Model):
     due_date = db.Column(db.Date, nullable=False)
     status = db.Column(db.String(10), default='pending')  # 'pending' or 'paid'
     category = db.Column(db.String(50), nullable=False)
-    direction = db.Column(db.String(12), default='payable', nullable=False)  # 'payable' (borç/ödeme) | 'receivable' (alacak)
+    direction = db.Column(db.String(12), default='payable', nullable=False)  # 'payable' | 'receivable'
     counterparty = db.Column(db.String(100), nullable=True)
+    is_recurring = db.Column(db.Boolean, default=False, nullable=False)
 
 
 class Budget(db.Model):
     __tablename__ = 'budgets'
+    __table_args__ = (
+        db.Index('ix_budgets_user_month', 'user_id', 'month'),
+    )
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     category = db.Column(db.String(50), nullable=False)
     limit_amount = db.Column(MoneyType, nullable=False)
     month = db.Column(db.Date, nullable=False)
+
+
+class SavingsGoal(db.Model):
+    __tablename__ = 'savings_goals'
+    __table_args__ = (
+        db.Index('ix_savings_goals_user_id', 'user_id'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    name = db.Column(db.String(100), nullable=False)
+    target_amount = db.Column(MoneyType, nullable=False)
+    current_amount = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
+    target_date = db.Column(db.Date, nullable=True)
+    category = db.Column(db.String(50), default='Birikim', nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow_naive)
 
 
 class PromoDeal(db.Model):

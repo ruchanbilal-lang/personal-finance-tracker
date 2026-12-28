@@ -30,6 +30,10 @@
         <input id="ep-cat" type="text" name="category" required value="{{ payment.category }}"
                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
+    <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+        <input type="checkbox" name="is_recurring" value="1" {% if payment.is_recurring %}checked{% endif %} class="rounded bg-gray-700 border-gray-600 text-green-500">
+        <span>Her ay otomatik tekrarla</span>
+    </label>
     <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-medium transition">Güncelle</button>
     <a href="{{ url_for('payments.list_payments') }}" class="block text-center text-sm text-gray-400 hover:text-white">İptal</a>
 </form>

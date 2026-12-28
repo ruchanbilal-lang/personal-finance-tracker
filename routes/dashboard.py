@@ -2,7 +2,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from flask import Blueprint, render_template, request, session
 from sqlalchemy import func
-from models import db, Account, Transaction, UpcomingPayment, Budget, to_money
+from sqlalchemy.orm import joinedload
+from models import db, Account, Transaction, UpcomingPayment, Budget, SavingsGoal, to_money
 
 dashboard_bp = Blueprint('dashboard', __name__)
 
@@ -21,6 +22,54 @@ def _shift_month(year: int, month: int, delta: int) -> date:
 
 def _fmt_tl_inline(amount) -> str:
     return f"{float(amount):,.2f}".replace(',', '_').replace('.', ',').replace('_', '.') + ' ₺'
+
+
+def _tr_pct_acc(n: int) -> str:
+    """Turkish accusative suffix for percentage integers (e.g. %52'sini, %60'ını, %80'ini)."""
+    n = abs(int(round(n)))
+    last = n % 10
+    if last == 0:
+        tens = (n // 10) % 10
+        if tens in (1, 3, 4, 6, 9):
+            return f"%{n}'ını" if tens in (4, 6, 9) else f"%{n}'unu"
+        if tens in (2, 5, 7, 8):
+            return f"%{n}'sini" if tens in (2, 5) else f"%{n}'ini"
+        return f"%{n}'ünü"  # 0 or 100 (yüzünü)
+    if last in (2, 7):
+        return f"%{n}'sini"
+    if last == 6:
+        return f"%{n}'sını"
+    if last in (1, 5, 8):
+        return f"%{n}'ini"
+    if last in (3, 4):
+        return f"%{n}'ünü"
+    return f"%{n}'unu"  # 9
+
+
+def _tr_pct_poss(n: int) -> str:
+    """Turkish possessive suffix for percentage integers (e.g. %71'i, %52'si, %60'ı)."""
+    n = abs(int(round(n)))
+    last = n % 10
+    if last == 0:
+        tens = (n // 10) % 10
+        if tens in (4, 6, 9):
+            return f"%{n}'ı"
+        if tens in (1, 3):
+            return f"%{n}'u"
+        if tens in (2, 5):
+            return f"%{n}'si"
+        if tens in (7, 8):
+            return f"%{n}'i"
+        return f"%{n}'ü"
+    if last in (2, 7):
+        return f"%{n}'si"
+    if last == 6:
+        return f"%{n}'sı"
+    if last in (1, 5, 8):
+        return f"%{n}'i"
+    if last in (3, 4):
+        return f"%{n}'ü"
+    return f"%{n}'u"
 
 
 def _parse_selected_month(raw: str, today: date) -> date:
@@ -185,7 +234,7 @@ def dashboard():
     if income_sum > 0:
         if net_month >= 0:
             insights.append(
-                f"Bu dönem gelirinizin %{savings_rate:.0f}'ini ({_fmt_tl_inline(net_month)}) korudunuz."
+                f"Bu dönem gelirinizin {_tr_pct_acc(savings_rate)} ({_fmt_tl_inline(net_month)}) korudunuz."
             )
         else:
             insights.append(
@@ -195,7 +244,7 @@ def dashboard():
         top_cat, top_amt = max(this_dict.items(), key=lambda kv: kv[1])
         share_pct = float(top_amt / expense_sum * 100)
         insights.append(
-            f"En yüksek harcama kalemi '{top_cat}': {_fmt_tl_inline(top_amt)} (toplam giderin %{share_pct:.0f}'i)."
+            f"En yüksek harcama kalemi '{top_cat}': {_fmt_tl_inline(top_amt)} (toplam giderin {_tr_pct_poss(share_pct)})."
         )
 
     mom_added = False
@@ -216,15 +265,35 @@ def dashboard():
     if not mom_added:
         insights.append('Harcamalarınız geçen aya göre dengeli seyrediyor.')
 
-    # Recent 5 transactions for quick glance
+    # Recent 5 transactions (eager-loaded account, zero N+1)
     recent_transactions = (
         Transaction.query
+        .options(joinedload(Transaction.account))
         .filter_by(user_id=uid)
         .order_by(Transaction.date.desc(), Transaction.id.desc())
         .limit(5)
         .all()
     )
-    has_multiple_accounts = Account.query.filter_by(user_id=uid).count() >= 2
+    active_goals = (
+        SavingsGoal.query
+        .filter_by(user_id=uid)
+        .order_by(SavingsGoal.id.desc())
+        .limit(3)
+        .all()
+    )
+    goals_summary = []
+    for g in active_goals:
+        pct = float(g.current_amount / g.target_amount * 100) if g.target_amount > 0 else 0.0
+        goals_summary.append({
+            'id': g.id,
+            'name': g.name,
+            'current': g.current_amount,
+            'target': g.target_amount,
+            'percent': pct,
+            'completed': g.current_amount >= g.target_amount and g.target_amount > 0,
+        })
+    accounts_count = Account.query.filter_by(user_id=uid).count()
+    has_multiple_accounts = accounts_count >= 2
 
     return render_template(
         'dashboard.html',
@@ -244,6 +313,8 @@ def dashboard():
         due_soon=due_soon,
         over_budget_alerts=over_budget_alerts,
         recent_transactions=recent_transactions,
+        goals_summary=goals_summary,
+        accounts_count=accounts_count,
         has_multiple_accounts=has_multiple_accounts,
         month_options=month_options,
         selected_month_value=selected_month_value,

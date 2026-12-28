@@ -4,6 +4,13 @@
 {% block content %}
 <h2 class="text-2xl font-semibold mb-4">Yeni Hareket Ekle</h2>
 
+{% if not accounts %}
+<div class="bg-yellow-900/40 border border-yellow-600 text-yellow-200 rounded-xl p-6 max-w-xl">
+    <p class="font-semibold mb-1">Önce bir hesap oluşturmalısınız</p>
+    <p class="text-sm text-gray-300 mb-4">Gelir veya gider kaydı girebilmek için en az bir banka, nakit veya kredi kartı hesabınız olmalıdır.</p>
+    <a href="{{ url_for('accounts.add_account') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium">+ İlk Hesabını Ekle</a>
+</div>
+{% else %}
 {% if receipt_data and receipt_data.raw_text %}
 <div class="bg-blue-900/40 border border-blue-600 rounded-lg p-4 mb-6">
     <p class="text-blue-200 text-sm mb-1">Fiş tarandı, form otomatik dolduruldu (gerekirse düzenleyin):</p>
@@ -61,4 +68,5 @@
     <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2 rounded">Kaydet</button>
     <a href="{{ url_for('transactions.list_transactions') }}" class="block text-center mt-2 text-gray-400 hover:text-white">İptal</a>
 </form>
+{% endif %}
 {% endblock %}

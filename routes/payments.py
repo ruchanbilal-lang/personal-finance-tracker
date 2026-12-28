@@ -1,3 +1,4 @@
+import calendar
 from datetime import date, datetime
 from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
@@ -5,6 +6,14 @@ from models import db, Account, UpcomingPayment, Transaction
 from routes._helpers import default_account, parse_money, safe_referrer
 
 payments_bp = Blueprint('payments', __name__)
+
+
+def _add_one_month(d: date) -> date:
+    """Advance *d* by one calendar month, clamping day (e.g. Jan 31 -> Feb 28/29)."""
+    year = d.year + (1 if d.month == 12 else 0)
+    month = 1 if d.month == 12 else d.month + 1
+    max_day = calendar.monthrange(year, month)[1]
+    return date(year, month, min(d.day, max_day))
 
 
 @payments_bp.route('/')
@@ -57,6 +66,7 @@ def add_payment():
         due_date_str = (request.form.get('due_date') or '').strip()
         category = (request.form.get('category') or '').strip()
         counterparty = (request.form.get('counterparty') or '').strip()[:100] or None
+        is_recurring = bool(request.form.get('is_recurring'))
         try:
             due_date = datetime.strptime(due_date_str, '%Y-%m-%d').date()
         except ValueError:
@@ -72,6 +82,7 @@ def add_payment():
             category=category[:50],
             direction='payable',
             counterparty=counterparty,
+            is_recurring=is_recurring,
         )
         db.session.add(payment)
         db.session.commit()
@@ -93,6 +104,7 @@ def edit_payment(id):
         due_date_str = (request.form.get('due_date') or '').strip()
         category = (request.form.get('category') or '').strip()
         counterparty = (request.form.get('counterparty') or '').strip()[:100] or None
+        is_recurring = bool(request.form.get('is_recurring'))
         try:
             due_date = datetime.strptime(due_date_str, '%Y-%m-%d').date()
         except ValueError:
@@ -105,10 +117,36 @@ def edit_payment(id):
         payment.due_date = due_date
         payment.category = category[:50]
         payment.counterparty = counterparty
+        payment.is_recurring = is_recurring
         db.session.commit()
         flash('Ödeme güncellendi.', 'success')
         return redirect(url_for('payments.list_payments'))
     return render_template('edit_payment.html', payment=payment)
+
+
+@payments_bp.route('/clone-next/<int:id>', methods=['POST'])
+def clone_next_month(id):
+    uid = session['user_id']
+    payment = UpcomingPayment.query.filter_by(id=id, user_id=uid).first()
+    if payment is None:
+        flash('Ödeme bulunamadı.', 'error')
+        return redirect(url_for('payments.list_payments'))
+    next_due = _add_one_month(payment.due_date)
+    clone = UpcomingPayment(
+        user_id=uid,
+        title=payment.title,
+        amount=payment.amount,
+        due_date=next_due,
+        status='pending',
+        category=payment.category,
+        direction=payment.direction,
+        counterparty=payment.counterparty,
+        is_recurring=payment.is_recurring,
+    )
+    db.session.add(clone)
+    db.session.commit()
+    flash(f'"{payment.title}" sonraki aya ({next_due.strftime("%d.%m.%Y")}) kopyalandı.', 'success')
+    return redirect(safe_referrer(url_for('payments.list_payments')))
 
 
 @payments_bp.route('/delete/<int:id>', methods=['POST'])
@@ -168,6 +206,28 @@ def mark_payment_paid(id):
         else:
             acct.current_balance -= payment.amount
 
+    next_created = None
+    if payment.is_recurring:
+        next_due = _add_one_month(payment.due_date)
+        next_created = UpcomingPayment(
+            user_id=uid,
+            title=payment.title,
+            amount=payment.amount,
+            due_date=next_due,
+            status='pending',
+            category=payment.category,
+            direction=payment.direction,
+            counterparty=payment.counterparty,
+            is_recurring=True,
+        )
+        db.session.add(next_created)
+
     db.session.commit()
-    flash('Ödeme ödendi olarak işaretlendi.', 'success')
+    if next_created is not None:
+        flash(
+            f'Ödeme ödendi; tekrarlayan kayıt {next_created.due_date.strftime("%d.%m.%Y")} için otomatik oluşturuldu.',
+            'success',
+        )
+    else:
+        flash('Ödeme ödendi olarak işaretlendi.', 'success')
     return redirect(safe_referrer(url_for('payments.list_payments')))

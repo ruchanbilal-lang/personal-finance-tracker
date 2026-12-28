@@ -25,6 +25,30 @@ def list_accounts():
     )
 
 
+@accounts_bp.route('/<int:id>')
+def account_detail(id):
+    uid = session['user_id']
+    account = Account.query.filter_by(id=id, user_id=uid).first()
+    if account is None:
+        flash('Hesap bulunamadı.', 'error')
+        return redirect(url_for('accounts.list_accounts'))
+    transactions = (
+        Transaction.query
+        .filter_by(user_id=uid, account_id=account.id)
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
+        .all()
+    )
+    total_in = sum((t.amount for t in transactions if t.type == 'income'), Decimal('0.00'))
+    total_out = sum((t.amount for t in transactions if t.type == 'expense'), Decimal('0.00'))
+    return render_template(
+        'account_detail.html',
+        account=account,
+        transactions=transactions,
+        total_in=total_in,
+        total_out=total_out,
+    )
+
+
 @accounts_bp.route('/add', methods=['GET', 'POST'])
 def add_account():
     if request.method == 'POST':

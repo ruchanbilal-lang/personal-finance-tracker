@@ -40,6 +40,20 @@
             <option value="Borç"><option value="Kredi"><option value="Alacak"><option value="Kredi Kartı">
         </datalist>
     </div>
+    <div class="grid grid-cols-2 gap-3 pt-2 border-t border-gray-700">
+        <div>
+            <label for="ad-inst" class="block text-gray-300 text-xs mb-1">Taksit Sayısı (1–36)</label>
+            <input id="ad-inst" type="number" name="installments" min="1" max="36" value="1"
+                   class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm">
+        </div>
+        <div>
+            <label for="ad-mode" class="block text-gray-300 text-xs mb-1">Tutar Hesabı</label>
+            <select id="ad-mode" name="amount_mode" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-2 py-2 text-white text-sm">
+                <option value="per_installment">Her taksit tutarı</option>
+                <option value="split_total">Toplamı böl</option>
+            </select>
+        </div>
+    </div>
     <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-medium transition">Kaydet</button>
     <a href="{{ url_for('debts.list_debts') }}" class="block text-center text-sm text-gray-400 hover:text-white">İptal</a>
 </form>

@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}{{ account.name }} - Hesap Detayı{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+        <a href="{{ url_for('accounts.list_accounts') }}" class="text-xs text-gray-400 hover:text-white">← Hesaplara Dön</a>
+        <h2 class="text-2xl font-semibold mt-1 flex items-center gap-2">
+            <span>{{ account.name }}</span>
+            <span class="text-xs font-normal px-2.5 py-0.5 rounded-full bg-gray-700 text-gray-300">{{ account.type|account_type_tr }}</span>
+            {% if account.is_default %}
+            <span class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-green-900/60 border border-green-500/40 text-green-300">Varsayılan</span>
+            {% endif %}
+        </h2>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        <a href="{{ url_for('transactions.add_transaction') }}" class="bg-green-600 hover:bg-green-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">+ Hareket Ekle</a>
+        <a href="{{ url_for('accounts.transfer') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">⇄ Transfer</a>
+        <a href="{{ url_for('accounts.edit_account', id=account.id) }}" class="bg-gray-700 hover:bg-gray-600 text-white px-3.5 py-2 rounded-lg text-sm transition">Düzenle</a>
+    </div>
+</div>
+
+<!-- Account KPIs -->
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Mevcut Bakiye</p>
+        <p class="text-2xl font-bold mt-1 {{ 'text-red-400' if account.current_balance < 0 else 'text-green-400' }}">{{ account.current_balance|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Başlangıç Bakiyesi</p>
+        <p class="text-2xl font-bold text-gray-200 mt-1">{{ account.initial_balance|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Giriş</p>
+        <p class="text-2xl font-bold text-blue-400 mt-1">{{ total_in|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Çıkış</p>
+        <p class="text-2xl font-bold text-red-400 mt-1">{{ total_out|tl }}</p>
+    </div>
+</div>
+
+<!-- Account Transactions Statement -->
+<div class="bg-gray-800 border border-gray-700/70 rounded-xl shadow overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-gray-700 flex items-center justify-between">
+        <h3 class="text-base font-semibold">Hesap Ekstresi ({{ transactions|length }} hareket)</h3>
+        <a href="{{ url_for('transactions.export_csv', account_id=account.id, format='excel') }}" class="text-xs text-emerald-400 hover:text-emerald-300 font-medium">Excel'e Aktar</a>
+    </div>
+    {% if transactions %}
+    <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
+                <tr>
+                    <th class="px-4 py-3 text-left whitespace-nowrap">Tarih</th>
+                    <th class="px-4 py-3 text-left whitespace-nowrap">Tür</th>
+                    <th class="px-4 py-3 text-left whitespace-nowrap">Kategori</th>
+                    <th class="px-4 py-3 text-left">Açıklama</th>
+                    <th class="px-4 py-3 text-right whitespace-nowrap">Tutar</th>
+                    <th class="px-4 py-3 text-right whitespace-nowrap">İşlem</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-700">
+                {% for tr in transactions %}
+                <tr class="hover:bg-gray-700/40 transition">
+                    <td class="px-4 py-3 whitespace-nowrap text-gray-300">{{ tr.date|tr_date }}</td>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                        {% if tr.type == 'income' %}
+                        <span class="inline-block bg-green-900/60 border border-green-500/40 text-green-300 text-xs font-semibold px-2 py-0.5 rounded-full">Gelir</span>
+                        {% else %}
+                        <span class="inline-block bg-red-900/60 border border-red-500/40 text-red-300 text-xs font-semibold px-2 py-0.5 rounded-full">Gider</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 whitespace-nowrap text-gray-200">{{ tr.category }}</td>
+                    <td class="px-4 py-3 text-gray-300 max-w-xs truncate">{{ tr.description or '-' }}</td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap font-semibold {{ 'text-green-400' if tr.type == 'income' else 'text-red-400' }}">
+                        {{ '+' if tr.type == 'income' else '-' }}{{ tr.amount|tl }}
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                        <a href="{{ url_for('transactions.edit_transaction', id=tr.id) }}" class="text-blue-400 hover:text-blue-300 text-xs font-medium">Düzenle</a>
+                        <form method="POST" action="{{ url_for('transactions.delete_transaction', id=tr.id) }}" class="inline"
+                              onsubmit="return confirm('Bu hareketi silmek istediğinize emin misiniz?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="text-red-400 hover:text-red-300 text-xs font-medium">Sil</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="p-8 text-center text-gray-500 text-sm">Bu hesapta henüz hareket bulunmuyor.</p>
+    {% endif %}
+</div>
+{% endblock %}

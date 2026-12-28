@@ -5,6 +5,7 @@ import re
 from datetime import date, datetime
 from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, session
+from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
 from models import db, Account, Transaction
 from routes._helpers import csv_safe_cell, parse_money, safe_referrer
@@ -32,7 +33,7 @@ def _filtered_transactions():
     filter_category = request.args.get('category')
     filter_account = request.args.get('account_id')
 
-    query = Transaction.query.filter(Transaction.user_id == uid)
+    query = Transaction.query.options(joinedload(Transaction.account)).filter(Transaction.user_id == uid)
     if start_date:
         query = query.filter(Transaction.date >= start_date)
     if end_date:
@@ -372,3 +373,144 @@ def upload_receipt():
     return render_template('upload_receipt.html', accounts=accounts,
                            receipt_data=parsed, last_receipt=None,
                            standalone=True)
+
+
+# ---------------------------------------------------------------------------
+# Bulk CSV Import (supports Turkish Excel ';' and standard ',' CSVs)
+# ---------------------------------------------------------------------------
+_MAX_IMPORT_ROWS = 2000
+
+
+def _parse_import_date(raw: str):
+    s = (raw or '').strip()
+    for fmt in ('%Y-%m-%d', '%d.%m.%Y', '%d/%m/%Y', '%Y/%m/%d'):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _parse_import_amount(raw: str):
+    """Parse Turkish ('1.250,50', '-450,00') or standard ('1250.50') numbers."""
+    s = (raw or '').strip().replace('₺', '').replace('TL', '').replace(' ', '')
+    if not s:
+        return None
+    negative = s.startswith('-')
+    s = s.lstrip('+-')
+    if '.' in s and ',' in s:
+        s = s.replace('.', '').replace(',', '.')
+    elif ',' in s:
+        s = s.replace(',', '.')
+    val = parse_money(s)
+    if val is None:
+        return None
+    return (-val if negative else val)
+
+
+@transactions_bp.route('/import', methods=['GET', 'POST'])
+def import_csv():
+    uid = session['user_id']
+    accounts = Account.query.filter_by(user_id=uid).order_by(
+        Account.is_default.desc(), Account.id.asc()
+    ).all()
+    if request.method == 'POST':
+        try:
+            account_id = int(request.form.get('account_id') or '')
+        except (TypeError, ValueError):
+            flash('Geçerli bir hedef hesap seçin.', 'error')
+            return render_template('import_transactions.html', accounts=accounts), 400
+
+        account = Account.query.filter_by(id=account_id, user_id=uid).first()
+        if account is None:
+            flash('Seçilen hesap bulunamadı veya size ait değil.', 'error')
+            return render_template('import_transactions.html', accounts=accounts), 403
+
+        uploaded = request.files.get('csv_file')
+        if not uploaded or not uploaded.filename:
+            flash('Lütfen bir CSV dosyası seçin.', 'error')
+            return render_template('import_transactions.html', accounts=accounts), 400
+
+        raw_bytes = uploaded.read()
+        text = None
+        for enc in ('utf-8-sig', 'utf-8', 'cp1254', 'latin-1'):
+            try:
+                text = raw_bytes.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        if not text or not text.strip():
+            flash('Dosya okunamadı veya boş.', 'error')
+            return render_template('import_transactions.html', accounts=accounts), 400
+
+        # Auto-detect delimiter (';' vs ',') from header line
+        first_line = text.splitlines()[0]
+        delimiter = ';' if first_line.count(';') >= first_line.count(',') else ','
+        reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
+        if not reader.fieldnames:
+            flash('CSV başlık satırı okunamadı.', 'error')
+            return render_template('import_transactions.html', accounts=accounts), 400
+
+        def _pick(row, *keys):
+            lowered = {str(k).strip().lower(): v for k, v in row.items() if k is not None}
+            for k in keys:
+                if k in lowered and lowered[k] is not None:
+                    return str(lowered[k]).strip()
+            return ''
+
+        imported = 0
+        skipped = 0
+        balance_delta = Decimal('0.00')
+        for idx, row in enumerate(reader):
+            if idx >= _MAX_IMPORT_ROWS:
+                break
+            amt_signed = _parse_import_amount(_pick(row, 'tutar (₺)', 'tutar', 'amount', 'miktar'))
+            if amt_signed is None or amt_signed == 0:
+                skipped += 1
+                continue
+
+            raw_type = _pick(row, 'tür', 'tur', 'type').lower()
+            if raw_type in ('income', 'gelir', 'giriş', 'giris', '+'):
+                txn_type = 'income'
+                amount = abs(amt_signed)
+            elif raw_type in ('expense', 'gider', 'çıkış', 'cikis', '-'):
+                txn_type = 'expense'
+                amount = abs(amt_signed)
+            else:
+                txn_type = 'expense' if amt_signed < 0 else 'income'
+                amount = abs(amt_signed)
+
+            txn_date = _parse_import_date(_pick(row, 'tarih', 'date')) or date.today()
+            category = (_pick(row, 'kategori', 'category') or 'Genel')[:50]
+            description = _pick(row, 'açıklama', 'aciklama', 'description')[:200]
+            person = _pick(row, 'kişi', 'kisi', 'person')[:100]
+
+            txn = Transaction(
+                user_id=uid,
+                account_id=account.id,
+                type=txn_type,
+                amount=amount,
+                category=category,
+                description=description,
+                person_name=person,
+                date=txn_date,
+            )
+            db.session.add(txn)
+            balance_delta += amount if txn_type == 'income' else -amount
+            imported += 1
+
+        if imported == 0:
+            db.session.rollback()
+            flash('İçe aktarılabilecek geçerli satır bulunamadı.', 'warning')
+            return render_template('import_transactions.html', accounts=accounts), 400
+
+        account.current_balance += balance_delta
+        db.session.add(account)
+        db.session.commit()
+        msg = f'{imported} hareket "{account.name}" hesabına aktarıldı.'
+        if skipped:
+            msg += f' ({skipped} geçersiz satır atlandı.)'
+        flash(msg, 'success')
+        return redirect(url_for('transactions.list_transactions'))
+
+    return render_template('import_transactions.html', accounts=accounts)

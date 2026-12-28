@@ -1,11 +1,20 @@
+import calendar
 from datetime import date, datetime
 from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from sqlalchemy import or_
-from models import db, Account, UpcomingPayment, Transaction
+from models import db, Account, UpcomingPayment, Transaction, to_money
 from routes._helpers import debt_category_filter, default_account, parse_money, safe_referrer
 
 debts_bp = Blueprint('debts', __name__)
+
+
+def _add_months(d: date, months: int) -> date:
+    total = d.year * 12 + (d.month - 1) + months
+    y, m0 = divmod(total, 12)
+    m = m0 + 1
+    max_day = calendar.monthrange(y, m)[1]
+    return date(y, m, min(d.day, max_day))
 
 
 def _user_debts_query(uid):
@@ -81,18 +90,43 @@ def add_debt():
             return render_template('add_debt.html'), 400
         if not any(k in category.lower() for k in ('debt', 'borç', 'borc', 'kredi', 'alacak')):
             category = f'{default_cat} - {category}'
-        payment = UpcomingPayment(
-            user_id=uid,
-            title=title[:100],
-            amount=amount,
-            due_date=due_date,
-            category=category[:50],
-            direction=direction,
-            counterparty=counterparty,
-        )
-        db.session.add(payment)
-        db.session.commit()
-        flash('Borç/alacak kaydı eklendi.', 'success')
+
+        try:
+            installments = int(request.form.get('installments') or 1)
+        except (TypeError, ValueError):
+            installments = 1
+        installments = max(1, min(36, installments))
+        amount_mode = request.form.get('amount_mode', 'per_installment')
+
+        if installments == 1:
+            db.session.add(UpcomingPayment(
+                user_id=uid, title=title[:100], amount=amount, due_date=due_date,
+                category=category[:50], direction=direction, counterparty=counterparty,
+            ))
+            db.session.commit()
+            flash('Borç/alacak kaydı eklendi.', 'success')
+        else:
+            if amount_mode == 'split_total':
+                base_amt = to_money(amount / Decimal(installments))
+                # Put rounding remainder on the final installment so exact total matches.
+                last_amt = to_money(amount - base_amt * (installments - 1))
+            else:
+                base_amt = amount
+                last_amt = amount
+            for i in range(installments):
+                inst_amt = last_amt if i == installments - 1 else base_amt
+                inst_title = f'{title} ({i + 1}/{installments})'[:100]
+                db.session.add(UpcomingPayment(
+                    user_id=uid,
+                    title=inst_title,
+                    amount=inst_amt,
+                    due_date=_add_months(due_date, i),
+                    category=category[:50],
+                    direction=direction,
+                    counterparty=counterparty,
+                ))
+            db.session.commit()
+            flash(f'{installments} taksitli borç/alacak planı oluşturuldu.', 'success')
         return redirect(url_for('debts.list_debts'))
     return render_template('add_debt.html')
 

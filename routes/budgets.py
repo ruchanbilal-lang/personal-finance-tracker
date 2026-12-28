@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from sqlalchemy import func
@@ -7,12 +7,46 @@ from routes._helpers import parse_money, safe_referrer
 
 budgets_bp = Blueprint('budgets', __name__)
 
+_TR_MONTHS_FULL = ['', 'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
+                   'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
+
+
+def _shift_month(year: int, month: int, delta: int) -> date:
+    total = year * 12 + (month - 1) + delta
+    y, m0 = divmod(total, 12)
+    return date(y, m0 + 1, 1)
+
+
+def _parse_month(raw: str, today: date) -> date:
+    if raw:
+        try:
+            y, m = map(int, raw.strip().split('-'))
+            if 2000 <= y <= 2100 and 1 <= m <= 12:
+                return date(y, m, 1)
+        except (TypeError, ValueError):
+            pass
+    return today.replace(day=1)
+
 
 @budgets_bp.route('/')
 def list_budgets():
     uid = session['user_id']
     today = date.today()
-    month_start = today.replace(day=1)
+    month_start = _parse_month(request.args.get('month', ''), today)
+    next_month_start = _shift_month(month_start.year, month_start.month, 1)
+    is_current = (month_start.year == today.year and month_start.month == today.month)
+    month_end = today if is_current else (next_month_start - timedelta(days=1))
+
+    month_options = [
+        {
+            'value': m.strftime('%Y-%m'),
+            'label': f"{_TR_MONTHS_FULL[m.month]} {m.year}",
+        }
+        for m in (_shift_month(today.year, today.month, -i) for i in range(12))
+    ]
+    selected_month_value = month_start.strftime('%Y-%m')
+    selected_month_label = f"{_TR_MONTHS_FULL[month_start.month]} {month_start.year}"
+
     budgets = Budget.query.filter_by(user_id=uid, month=month_start).order_by(Budget.category.asc()).all()
 
     spent_rows = db.session.query(
@@ -21,7 +55,7 @@ def list_budgets():
         Transaction.user_id == uid,
         Transaction.type == 'expense',
         Transaction.date >= month_start,
-        Transaction.date <= today,
+        Transaction.date <= month_end,
     ).group_by(Transaction.category).all()
     spent_map = {cat.lower(): to_money(amt or 0) for cat, amt in spent_rows}
 
@@ -45,6 +79,9 @@ def list_budgets():
             'warning': (not (spent_val > limit_val)) and percent >= 80.0,
         })
 
+    prev_month = _shift_month(month_start.year, month_start.month, -1)
+    has_prev_budgets = Budget.query.filter_by(user_id=uid, month=prev_month).count() > 0
+
     return render_template(
         'budgets.html',
         budgets=budgets,
@@ -52,7 +89,45 @@ def list_budgets():
         total_limit=total_limit,
         total_spent=total_spent,
         total_remaining=total_limit - total_spent,
+        month_options=month_options,
+        selected_month_value=selected_month_value,
+        selected_month_label=selected_month_label,
+        has_prev_budgets=has_prev_budgets,
     )
+
+
+@budgets_bp.route('/copy-previous', methods=['POST'])
+def copy_previous_month():
+    uid = session['user_id']
+    today = date.today()
+    target_month = _parse_month(request.form.get('month', ''), today)
+    prev_month = _shift_month(target_month.year, target_month.month, -1)
+
+    prev_budgets = Budget.query.filter_by(user_id=uid, month=prev_month).all()
+    if not prev_budgets:
+        flash('Önceki ayda kopyalanacak bütçe bulunamadı.', 'warning')
+        return redirect(url_for('budgets.list_budgets', month=target_month.strftime('%Y-%m')))
+
+    existing_cats = {
+        b.category.lower()
+        for b in Budget.query.filter_by(user_id=uid, month=target_month).all()
+    }
+    copied = 0
+    for pb in prev_budgets:
+        if pb.category.lower() not in existing_cats:
+            db.session.add(Budget(
+                user_id=uid,
+                category=pb.category,
+                limit_amount=pb.limit_amount,
+                month=target_month,
+            ))
+            copied += 1
+    db.session.commit()
+    if copied:
+        flash(f'Önceki aydan {copied} bütçe kopyalandı.', 'success')
+    else:
+        flash('Önceki aydaki tüm bütçe kategorileri bu ayda zaten mevcut.', 'warning')
+    return redirect(url_for('budgets.list_budgets', month=target_month.strftime('%Y-%m')))
 
 
 @budgets_bp.route('/add', methods=['GET', 'POST'])
@@ -65,7 +140,6 @@ def add_budget():
             flash('Geçerli bir kategori ve limit tutarı girin.', 'error')
             return render_template('add_budget.html'), 400
         month = date.today().replace(day=1)
-        # Prevent duplicate budget for the same category in the same month: update existing instead.
         existing = Budget.query.filter(
             Budget.user_id == uid,
             Budget.month == month,

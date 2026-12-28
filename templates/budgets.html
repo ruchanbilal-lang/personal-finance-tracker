@@ -3,8 +3,25 @@
 
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
-    <h2 class="text-2xl font-semibold">Bütçeler (Bu Ay)</h2>
-    <a href="{{ url_for('budgets.add_budget') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Bütçe Ekle</a>
+    <h2 class="text-2xl font-semibold">Bütçeler ({{ selected_month_label }})</h2>
+    <div class="flex flex-wrap items-center gap-2">
+        <form method="GET" action="{{ url_for('budgets.list_budgets') }}" class="flex items-center gap-1.5">
+            <select name="month" aria-label="Bütçe ayı" onchange="this.form.submit()"
+                    class="bg-gray-800 border border-gray-700 rounded-lg px-2.5 py-2 text-sm text-white">
+                {% for opt in month_options %}
+                <option value="{{ opt.value }}" {% if opt.value == selected_month_value %}selected{% endif %}>{{ opt.label }}</option>
+                {% endfor %}
+            </select>
+        </form>
+        {% if has_prev_budgets %}
+        <form method="POST" action="{{ url_for('budgets.copy_previous_month') }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="month" value="{{ selected_month_value }}">
+            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">↻ Geçen Aydan Kopyala</button>
+        </form>
+        {% endif %}
+        <a href="{{ url_for('budgets.add_budget') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Bütçe</a>
+    </div>
 </div>
 
 {% if budget_rows %}

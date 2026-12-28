@@ -49,7 +49,12 @@
             {% for pay in payments %}
             {% set is_overdue = (pay.status == 'pending' and pay.due_date < today) %}
             <tr class="hover:bg-gray-700/40 transition {{ 'opacity-60' if pay.status == 'paid' else ('bg-red-950/20' if is_overdue else '') }}">
-                <td class="px-4 py-3 font-medium text-white whitespace-nowrap">{{ pay.title }}</td>
+                <td class="px-4 py-3 font-medium text-white whitespace-nowrap">
+                    {{ pay.title }}
+                    {% if pay.is_recurring %}
+                    <span class="ml-1.5 inline-block bg-blue-900/60 border border-blue-500/40 text-blue-300 text-[11px] font-medium px-2 py-0.5 rounded-full">↻ Aylık</span>
+                    {% endif %}
+                </td>
                 <td class="px-4 py-3 text-gray-300 whitespace-nowrap">{{ pay.category }}</td>
                 <td class="px-4 py-3 text-gray-400 whitespace-nowrap">{{ pay.counterparty or '-' }}</td>
                 <td class="px-4 py-3 whitespace-nowrap {{ 'text-red-300 font-medium' if is_overdue else 'text-gray-300' }}">{{ pay.due_date|tr_date }}</td>
@@ -79,6 +84,10 @@
                         </form>
                         {% endif %}
                         <a href="{{ url_for('payments.edit_payment', id=pay.id) }}" class="text-blue-400 hover:text-blue-300 text-sm font-medium">Düzenle</a>
+                        <form method="POST" action="{{ url_for('payments.clone_next_month', id=pay.id) }}" class="inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="text-purple-400 hover:text-purple-300 text-xs font-medium" title="Sonraki aya kopyala">+1 Ay</button>
+                        </form>
                         <form method="POST" action="{{ url_for('payments.delete_payment', id=pay.id) }}" class="inline"
                               onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

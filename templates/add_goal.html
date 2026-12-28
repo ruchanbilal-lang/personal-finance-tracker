@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Yeni Birikim Hedefi - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<h2 class="text-2xl font-semibold mb-4">Yeni Birikim Hedefi</h2>
+<form method="POST" class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow max-w-md space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div>
+        <label for="g-name" class="block text-gray-300 text-sm mb-1">Hedef Adı</label>
+        <input id="g-name" type="text" name="name" required placeholder="Örn: Acil Durum Fonu"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+    </div>
+    <div>
+        <label for="g-cat" class="block text-gray-300 text-sm mb-1">Kategori</label>
+        <input id="g-cat" type="text" name="category" list="goal-cat-list" value="Birikim"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+        <datalist id="goal-cat-list">
+            <option value="Acil Durum"><option value="Tatil"><option value="Teknoloji">
+            <option value="Ev / Araç"><option value="Eğitim"><option value="Yatırım"><option value="Birikim">
+        </datalist>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+        <div>
+            <label for="g-target" class="block text-gray-300 text-sm mb-1">Hedef Tutar (₺)</label>
+            <input id="g-target" type="number" step="0.01" min="0.01" name="target_amount" required placeholder="50000"
+                   class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+        </div>
+        <div>
+            <label for="g-cur" class="block text-gray-300 text-sm mb-1">Mevcut Birikim (₺)</label>
+            <input id="g-cur" type="number" step="0.01" min="0" name="current_amount" value="0"
+                   class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+        </div>
+    </div>
+    <div>
+        <label for="g-date" class="block text-gray-300 text-sm mb-1">Hedef Tarih (İsteğe bağlı)</label>
+        <input id="g-date" type="date" name="target_date"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+    </div>
+    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-medium transition">Hedefi Kaydet</button>
+    <a href="{{ url_for('goals.list_goals') }}" class="block text-center text-sm text-gray-400 hover:text-white">İptal</a>
+</form>
+{% endblock %}

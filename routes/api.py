@@ -24,7 +24,9 @@ import csv
 import io
 from datetime import date, datetime
 from flask import Blueprint, request, session, Response, jsonify
-from models import db, Account, Transaction, UpcomingPayment, Budget
+from sqlalchemy import func
+from sqlalchemy.orm import joinedload
+from models import db, Account, Transaction, UpcomingPayment, Budget, SavingsGoal, to_money
 from routes._helpers import csv_safe_cell, debt_category_filter, parse_money
 
 api_bp = Blueprint('api', __name__)
@@ -412,7 +414,7 @@ def export_csv():
     uid, err, code = _require_login()
     if err:
         return err, code
-    q = Transaction.query.filter_by(user_id=uid)
+    q = Transaction.query.options(joinedload(Transaction.account)).filter_by(user_id=uid)
     start = _parse_date(request.args.get('start_date'))
     end = _parse_date(request.args.get('end_date'))
     cat = request.args.get('category')
@@ -449,4 +451,128 @@ def export_csv():
         out.getvalue(),
         mimetype='text/csv',
         headers={'Content-Disposition': 'attachment; filename=transactions.csv'},
+    )
+
+
+# --- Savings Goals & Summary API ---
+@api_bp.route('/goals', methods=['GET'])
+def list_goals():
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    items = SavingsGoal.query.filter_by(user_id=uid).order_by(SavingsGoal.id.desc()).all()
+    return jsonify([
+        {
+            'id': g.id,
+            'name': g.name,
+            'category': g.category,
+            'target_amount': float(g.target_amount),
+            'current_amount': float(g.current_amount),
+            'target_date': g.target_date.isoformat() if g.target_date else None,
+        }
+        for g in items
+    ])
+
+
+@api_bp.route('/goals', methods=['POST'])
+def create_goal():
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    name = (data.get('name') or '').strip()
+    target = parse_money(data.get('target_amount'))
+    current = parse_money(data.get('current_amount', 0), allow_zero=True)
+    if not name or target is None or current is None:
+        return jsonify(error='name and valid target_amount/current_amount are required'), 400
+    g = SavingsGoal(
+        user_id=uid,
+        name=name[:100],
+        target_amount=target,
+        current_amount=current,
+        category=(data.get('category') or 'Birikim').strip()[:50] or 'Birikim',
+        target_date=_parse_date(data.get('target_date')),
+    )
+    db.session.add(g)
+    db.session.commit()
+    return jsonify(id=g.id), 201
+
+
+@api_bp.route('/goals/<int:goal_id>', methods=['PUT'])
+def update_goal(goal_id):
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    g = SavingsGoal.query.filter_by(id=goal_id, user_id=uid).first()
+    if g is None:
+        return jsonify(error='goal not found'), 404
+    data = request.get_json(silent=True) or {}
+    if 'name' in data:
+        name = (data.get('name') or '').strip()
+        if not name:
+            return jsonify(error='name cannot be empty'), 400
+        g.name = name[:100]
+    if 'target_amount' in data:
+        t = parse_money(data.get('target_amount'))
+        if t is None:
+            return jsonify(error='target_amount must be a positive finite number'), 400
+        g.target_amount = t
+    if 'current_amount' in data:
+        c = parse_money(data.get('current_amount'), allow_zero=True)
+        if c is None:
+            return jsonify(error='current_amount must be a non-negative finite number'), 400
+        g.current_amount = c
+    if 'category' in data:
+        cat = (data.get('category') or '').strip()
+        if cat:
+            g.category = cat[:50]
+    if 'target_date' in data:
+        g.target_date = _parse_date(data.get('target_date'))
+    db.session.commit()
+    return jsonify(
+        id=g.id, name=g.name, category=g.category,
+        target_amount=float(g.target_amount), current_amount=float(g.current_amount),
+        target_date=g.target_date.isoformat() if g.target_date else None,
+    ), 200
+
+
+@api_bp.route('/goals/<int:goal_id>', methods=['DELETE'])
+def delete_goal(goal_id):
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    g = SavingsGoal.query.filter_by(id=goal_id, user_id=uid).first()
+    if g is None:
+        return jsonify(error='goal not found'), 404
+    db.session.delete(g)
+    db.session.commit()
+    return jsonify(deleted=goal_id), 200
+
+
+@api_bp.route('/summary', methods=['GET'])
+def api_summary():
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    today = date.today()
+    month_start = today.replace(day=1)
+    total_balance = to_money(db.session.query(func.sum(Account.current_balance)).filter(
+        Account.user_id == uid
+    ).scalar() or 0)
+    month_income = to_money(db.session.query(func.sum(Transaction.amount)).filter(
+        Transaction.user_id == uid, Transaction.type == 'income',
+        Transaction.date >= month_start, Transaction.date <= today,
+    ).scalar() or 0)
+    month_expense = to_money(db.session.query(func.sum(Transaction.amount)).filter(
+        Transaction.user_id == uid, Transaction.type == 'expense',
+        Transaction.date >= month_start, Transaction.date <= today,
+    ).scalar() or 0)
+    pending_count = UpcomingPayment.query.filter_by(user_id=uid, status='pending').count()
+    return jsonify(
+        month=month_start.strftime('%Y-%m'),
+        total_balance=float(total_balance),
+        month_income=float(month_income),
+        month_expense=float(month_expense),
+        month_net=float(month_income - month_expense),
+        pending_payments=pending_count,
     )

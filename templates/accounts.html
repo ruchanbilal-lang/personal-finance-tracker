@@ -43,7 +43,7 @@
             {% for acc in accounts %}
             <tr class="hover:bg-gray-700/40 transition">
                 <td class="px-4 py-3 font-medium text-white whitespace-nowrap">
-                    {{ acc.name }}
+                    <a href="{{ url_for('accounts.account_detail', id=acc.id) }}" class="hover:text-green-400 underline decoration-gray-600 underline-offset-4 transition">{{ acc.name }}</a>
                     {% if acc.is_default %}
                     <span class="ml-2 inline-block bg-green-900/60 border border-green-500/50 text-green-300 text-xs px-2 py-0.5 rounded-full">Varsayılan</span>
                     {% endif %}

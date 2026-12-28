@@ -20,6 +20,8 @@ from routes.budgets import budgets_bp
 from routes.discounts import discounts_bp
 from routes.receipts import receipt_bp
 from routes.profile import profile_bp
+from routes.goals import goals_bp
+from routes.reports import reports_bp
 
 try:
     from dotenv import load_dotenv
@@ -394,6 +396,8 @@ def create_app(database_uri=None, engine_options=None):
     app.register_blueprint(api_bp, url_prefix='/api')
     app.register_blueprint(receipt_bp)
     app.register_blueprint(profile_bp, url_prefix='/profile')
+    app.register_blueprint(goals_bp, url_prefix='/goals')
+    app.register_blueprint(reports_bp, url_prefix='/reports')
 
     # --- Content-Security-Policy header (production only, dev loosened) ---
     @app.after_request
@@ -412,7 +416,14 @@ def create_app(database_uri=None, engine_options=None):
         resp.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
         return resp
 
-    # --- Global error handlers (404 / 413 / 500) ---
+    # --- Global error handlers (400 / 404 / 413 / 500) ---
+    @app.errorhandler(400)
+    def bad_request(e):
+        app.logger.warning('400 %s %s', request.method, request.path)
+        if request.path.startswith('/api') or request.is_json:
+            return jsonify(error=getattr(e, 'description', 'bad request')), 400
+        return render_template('errors/400.html'), 400
+
     @app.errorhandler(404)
     def not_found(e):
         app.logger.warning('404 %s %s', request.method, request.path)
@@ -455,7 +466,7 @@ def create_app(database_uri=None, engine_options=None):
     # Protect all data routes
     protected_prefixes = (
         '/accounts', '/transactions', '/payments', '/debts', '/budgets',
-        '/discounts', '/receipts', '/profile',
+        '/discounts', '/receipts', '/profile', '/goals', '/reports',
     )
     protected_rules = ['/']
 
@@ -532,8 +543,16 @@ def create_app(database_uri=None, engine_options=None):
             return value.strftime('%d.%m.%Y')
         return str(value)
 
+    def _format_pct(value, decimals=1):
+        try:
+            num = float(value if value is not None else 0)
+        except (TypeError, ValueError):
+            num = 0.0
+        return f"%{num:.{decimals}f}".replace('.', ',')
+
     app.jinja_env.filters['decode_uri'] = urllib.parse.unquote
     app.jinja_env.filters['tl'] = _format_tl
+    app.jinja_env.filters['pct'] = _format_pct
     app.jinja_env.filters['tr_date'] = _format_tr_date
     app.jinja_env.filters['account_type_tr'] = lambda v: _ACCOUNT_TYPE_TR.get(v, v or '-')
     app.jinja_env.filters['txn_type_tr'] = lambda v: _TXN_TYPE_TR.get(v, v or '-')
