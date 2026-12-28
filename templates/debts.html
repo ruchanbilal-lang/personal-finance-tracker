@@ -36,14 +36,13 @@
     <table class="min-w-full text-sm">
         <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
             <tr>
-                <th class="px-4 py-3 text-left whitespace-nowrap">Yön</th>
-                <th class="px-4 py-3 text-left">Başlık</th>
-                <th class="px-4 py-3 text-left whitespace-nowrap">Kişi / Kurum</th>
-                <th class="px-4 py-3 text-left">Kategori</th>
-                <th class="px-4 py-3 text-left whitespace-nowrap">Vade</th>
-                <th class="px-4 py-3 text-right whitespace-nowrap">Tutar</th>
-                <th class="px-4 py-3 text-left whitespace-nowrap">Durum</th>
-                <th class="px-4 py-3 text-right whitespace-nowrap">İşlem</th>
+                <th class="px-3 py-3 text-left whitespace-nowrap">Yön</th>
+                <th class="px-3 py-3 text-left">Başlık</th>
+                <th class="px-3 py-3 text-left whitespace-nowrap">Kişi / Kurum</th>
+                <th class="px-3 py-3 text-left whitespace-nowrap">Vade</th>
+                <th class="px-3 py-3 text-right whitespace-nowrap">Tutar</th>
+                <th class="px-3 py-3 text-left whitespace-nowrap">Durum</th>
+                <th class="px-3 py-3 text-right whitespace-nowrap">İşlem</th>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-700">
@@ -51,21 +50,23 @@
             {% set is_overdue = (debt.status == 'pending' and debt.due_date < today) %}
             {% set is_rec = (debt.direction == 'receivable') %}
             <tr class="hover:bg-gray-700/40 transition {{ 'opacity-60' if debt.status == 'paid' else ('bg-red-950/20' if is_overdue else '') }}">
-                <td class="px-4 py-3 whitespace-nowrap">
+                <td class="px-3 py-3 whitespace-nowrap">
                     {% if is_rec %}
                     <span class="inline-block bg-green-900/60 border border-green-500/40 text-green-300 text-xs font-semibold px-2 py-0.5 rounded-full">Alacak</span>
                     {% else %}
                     <span class="inline-block bg-red-900/60 border border-red-500/40 text-red-300 text-xs font-semibold px-2 py-0.5 rounded-full">Borç</span>
                     {% endif %}
                 </td>
-                <td class="px-4 py-3 font-medium text-white whitespace-nowrap">{{ debt.title }}</td>
-                <td class="px-4 py-3 text-gray-300 whitespace-nowrap">{{ debt.counterparty or '-' }}</td>
-                <td class="px-4 py-3 text-gray-400 whitespace-nowrap">{{ debt.category }}</td>
-                <td class="px-4 py-3 whitespace-nowrap {{ 'text-red-300 font-medium' if is_overdue else 'text-gray-300' }}">{{ debt.due_date|tr_date }}</td>
-                <td class="px-4 py-3 text-right font-semibold whitespace-nowrap {{ 'text-green-400' if is_rec else 'text-red-400' }}">
+                <td class="px-3 py-3 whitespace-nowrap">
+                    <div class="font-medium text-white">{{ debt.title }}</div>
+                    <div class="text-xs text-gray-400">{{ debt.category }}</div>
+                </td>
+                <td class="px-3 py-3 text-gray-300 whitespace-nowrap">{{ debt.counterparty or '-' }}</td>
+                <td class="px-3 py-3 whitespace-nowrap {{ 'text-red-300 font-medium' if is_overdue else 'text-gray-300' }}">{{ debt.due_date|tr_date }}</td>
+                <td class="px-3 py-3 text-right font-semibold whitespace-nowrap {{ 'text-green-400' if is_rec else 'text-red-400' }}">
                     {{ '+' if is_rec else '-' }}{{ debt.amount|tl }}
                 </td>
-                <td class="px-4 py-3 whitespace-nowrap">
+                <td class="px-3 py-3 whitespace-nowrap">
                     {% if debt.status == 'paid' %}
                         <span class="inline-block bg-green-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">{{ 'Tahsil Edildi' if is_rec else 'Ödendi' }}</span>
                     {% elif is_overdue %}
@@ -74,13 +75,13 @@
                         <span class="inline-block bg-yellow-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">Bekliyor</span>
                     {% endif %}
                 </td>
-                <td class="px-4 py-3 text-right whitespace-nowrap">
+                <td class="px-3 py-3 text-right whitespace-nowrap">
                     <div class="inline-flex items-center gap-2">
                         {% if debt.status == 'pending' %}
                         <form method="POST" action="{{ url_for('debts.mark_debt_paid', id=debt.id) }}" class="inline-flex items-center gap-1.5">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             {% if accounts %}
-                            <select name="account_id" aria-label="Hesap seçimi" class="bg-gray-700 border border-gray-600 rounded px-1.5 py-1 text-xs text-gray-200 max-w-[130px]">
+                            <select name="account_id" aria-label="Hesap seçimi" class="bg-gray-700 border border-gray-600 rounded px-1.5 py-1 text-xs text-gray-200 max-w-[120px]">
                                 {% for acc in accounts %}
                                 <option value="{{ acc.id }}" {% if acc.is_default %}selected{% endif %}>{{ acc.name }}</option>
                                 {% endfor %}

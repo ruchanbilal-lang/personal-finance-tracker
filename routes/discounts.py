@@ -44,19 +44,24 @@ def _safe_int(value, default, lo=0, hi=None):
     return v
 
 
+_MARKET_LABELS = {
+    'BIM': 'BİM',
+    'A101': 'A101',
+    'SOK': 'ŞOK',
+    'MIGROS': 'Migros',
+}
+
+
 @discounts_bp.route('/discounts')
 def discounts():
     market = request.args.get('market')
     search = request.args.get('search', '').strip().lower()
+    sort = (request.args.get('sort') or 'recent').lower()
     hours = _safe_int(request.args.get('hours', 168), 168, _MIN_HOURS, _MAX_HOURS)
 
-    # Validate the market filter against the configured catalog keys so an
-    # unknown value (typo / stale link) is treated as "no filter" instead of
-    # silently returning nothing.
     if market and market.upper() not in CATALOG_URLS:
         market = None
 
-    # Real scraped data only — mock offers are intentionally NOT injected.
     deals = get_recent_deals(market=market, hours=hours, limit=500)
     if search:
         deals = [d for d in deals
@@ -64,10 +69,21 @@ def discounts():
                  or search in (getattr(d, 'market', '') or '').lower()
                  or search in (getattr(d, 'ocr_text', '') or '').lower()]
 
+    if sort == 'price_asc':
+        deals.sort(key=lambda d: (d.price is None, float(d.price or 0)))
+    elif sort == 'price_desc':
+        deals.sort(key=lambda d: (d.price is None, -float(d.price or 0)))
+    elif sort == 'discount_desc':
+        deals.sort(key=lambda d: (d.discount_pct is None, -float(d.discount_pct or 0)))
+    else:
+        sort = 'recent'
+
     markets = list(CATALOG_URLS.keys())
     last_scraped = get_last_scraped_per_market()
     return render_template('discounts.html', deals=deals, markets=markets,
+                           market_labels=_MARKET_LABELS,
                            active_market=(market or '').upper(), search=search,
+                           sort=sort,
                            is_scraping=is_running(),
                            last_scraped=last_scraped,
                            hours=hours)

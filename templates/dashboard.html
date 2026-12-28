@@ -2,7 +2,28 @@
 {% block title %}Ana Sayfa - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
-<!-- Smart Bill & Debt Reminders -->
+<!-- Quick Action Bar + Month Selector -->
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="{{ url_for('transactions.add_transaction') }}" class="bg-green-600 hover:bg-green-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">+ Gelir / Gider</a>
+        {% if has_multiple_accounts %}
+        <a href="{{ url_for('accounts.transfer') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">⇄ Transfer</a>
+        {% endif %}
+        <a href="{{ url_for('receipt.receipts_page') }}" class="bg-purple-700 hover:bg-purple-600 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">Fiş / SMS</a>
+        <a href="{{ url_for('payments.add_payment') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">+ Ödeme</a>
+    </div>
+    <form method="GET" action="{{ url_for('dashboard.dashboard') }}" class="flex items-center gap-2">
+        <label for="dash-month" class="text-xs text-gray-400">Dönem:</label>
+        <select id="dash-month" name="month" onchange="this.form.submit()"
+                class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-white">
+            {% for opt in month_options %}
+            <option value="{{ opt.value }}" {% if opt.value == selected_month_value %}selected{% endif %}>{{ opt.label }}</option>
+            {% endfor %}
+        </select>
+    </form>
+</div>
+
+<!-- Smart Bill & Debt Reminders (with 1-click Pay / Collect) -->
 {% if due_soon %}
 <div class="bg-yellow-900/30 border border-yellow-600/70 rounded-xl p-4 mb-6">
     <h2 class="text-base font-semibold text-yellow-300 mb-3 flex items-center gap-1.5">
@@ -12,6 +33,7 @@
     <ul class="space-y-2">
         {% for p in due_soon %}
         {% set is_overdue = p.due_date < today %}
+        {% set is_rec = (p.direction == 'receivable') %}
         <li class="flex flex-wrap justify-between items-center gap-2 text-gray-200 text-sm bg-gray-900/40 rounded-lg px-3 py-2">
             <div class="flex items-center gap-2 flex-wrap">
                 {% if is_overdue %}
@@ -19,8 +41,17 @@
                 {% endif %}
                 <span class="inline-block {{ 'bg-red-900/70 text-red-200 border border-red-600/60' if is_overdue else 'bg-yellow-500 text-gray-900' }} text-xs font-bold px-2 py-0.5 rounded">{{ p.due_date|tr_date }}</span>
                 <span class="font-medium">{{ p.title }}</span>
+                {% if p.counterparty %}<span class="text-xs text-gray-400">({{ p.counterparty }})</span>{% endif %}
             </div>
-            <span class="font-semibold {{ 'text-red-300' if is_overdue else 'text-yellow-300' }} whitespace-nowrap">{{ p.amount|tl }}</span>
+            <div class="flex items-center gap-3">
+                <span class="font-semibold {{ 'text-green-300' if is_rec else ('text-red-300' if is_overdue else 'text-yellow-300') }} whitespace-nowrap">{{ '+' if is_rec else '' }}{{ p.amount|tl }}</span>
+                <form method="POST" action="{{ url_for('debts.mark_debt_paid' if is_rec else 'payments.mark_payment_paid', id=p.id) }}" class="inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="text-xs font-semibold px-2.5 py-1 rounded bg-green-700/80 hover:bg-green-600 text-white transition">
+                        {{ '✓ Tahsil Et' if is_rec else '✓ Öde' }}
+                    </button>
+                </form>
+            </div>
         </li>
         {% endfor %}
     </ul>
@@ -30,7 +61,7 @@
 <!-- Over-budget alerts -->
 {% if over_budget_alerts %}
 <div class="bg-red-900/30 border border-red-600/70 rounded-xl p-4 mb-6">
-    <h2 class="text-base font-semibold text-red-300 mb-2">⚠️ Bütçe Aşımı Uyarısı</h2>
+    <h2 class="text-base font-semibold text-red-300 mb-2">⚠️ Bütçe Aşımı Uyarısı ({{ selected_month_label }})</h2>
     <ul class="space-y-1.5">
         {% for a in over_budget_alerts %}
         <li class="text-gray-200 text-sm">
@@ -48,40 +79,48 @@
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
         <h3 class="text-sm font-medium text-gray-400">Toplam Bakiye</h3>
         <p class="text-2xl xl:text-3xl font-bold mt-1 {{ 'text-red-400' if total_balance < 0 else 'text-green-400' }}">{{ total_balance|tl }}</p>
+        <p class="text-xs text-gray-500 mt-1">Tüm hesaplar toplamı</p>
     </div>
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
-        <h3 class="text-sm font-medium text-gray-400">Bu Ay Gelir</h3>
+        <h3 class="text-sm font-medium text-gray-400">{{ selected_month_label }} Gelir</h3>
         <p class="text-2xl xl:text-3xl font-bold mt-1 text-blue-400">{{ income_sum|tl }}</p>
+        <p class="text-xs text-gray-500 mt-1">
+            {% if savings_rate is not none %}
+                Net: <span class="{{ 'text-green-400' if net_month >= 0 else 'text-red-400' }}">{{ net_month|tl }}</span> (%{{ '%.0f'|format(savings_rate) }})
+            {% else %}
+                Seçili dönem gelirleri
+            {% endif %}
+        </p>
     </div>
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
-        <h3 class="text-sm font-medium text-gray-400">Bu Ay Gider</h3>
+        <h3 class="text-sm font-medium text-gray-400">{{ selected_month_label }} Gider</h3>
         <p class="text-2xl xl:text-3xl font-bold mt-1 text-red-400">{{ expense_sum|tl }}</p>
+        <p class="text-xs text-gray-500 mt-1">{{ categories|length }} aktif kategori</p>
     </div>
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
         <h3 class="text-sm font-medium text-gray-400">Bekleyen Ödemeler</h3>
         <p class="text-2xl xl:text-3xl font-bold mt-1 text-yellow-400">{{ pending_payments|length }}</p>
+        <a href="{{ url_for('payments.list_payments') }}" class="text-xs text-blue-400 hover:text-blue-300 mt-1 inline-block">Ödemelere git →</a>
     </div>
 </div>
 
 <!-- Charts Row 1 -->
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-    <!-- Doughnut: Spending by Category -->
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow flex flex-col">
-        <h2 class="text-lg font-semibold mb-3">Harcama Kategorileri (Bu Ay)</h2>
+        <h2 class="text-lg font-semibold mb-3">Harcama Kategorileri ({{ selected_month_label }})</h2>
         {% if categories %}
-        <div class="flex-grow relative" style="height: 270px;">
+        <div class="flex-grow relative" style="height: 260px;">
             <canvas id="spendingPieChart"></canvas>
         </div>
         {% else %}
-        <div class="flex-grow flex items-center justify-center text-gray-500 text-sm" style="height: 270px;">
-            Bu ay henüz harcama kaydı bulunmuyor.
+        <div class="flex-grow flex items-center justify-center text-gray-500 text-sm" style="height: 260px;">
+            Bu dönem henüz harcama kaydı bulunmuyor.
         </div>
         {% endif %}
     </div>
-    <!-- Line: Balance Trend -->
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow flex flex-col">
         <h2 class="text-lg font-semibold mb-3">Net Nakit Akışı (Son 6 Ay)</h2>
-        <div class="flex-grow relative" style="height: 270px;">
+        <div class="flex-grow relative" style="height: 260px;">
             <canvas id="balanceLineChart"></canvas>
         </div>
     </div>
@@ -90,27 +129,58 @@
 <!-- Bar: Monthly spending -->
 <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow mb-6">
     <h2 class="text-lg font-semibold mb-3">Aylık Harcama (Son 6 Ay)</h2>
-    <div class="relative" style="height: 260px;">
+    <div class="relative" style="height: 250px;">
         <canvas id="monthlyBarChart"></canvas>
     </div>
 </div>
 
-<!-- AI Insights -->
-<div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
-    <h2 class="text-lg font-semibold mb-3">Yapay Zeka İçgörüleri</h2>
-    <ul class="space-y-2">
-        {% for insight in insights %}
-        <li class="flex items-start gap-2 text-gray-300 text-sm">
-            <svg class="w-5 h-5 text-green-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            <span>{{ insight }}</span>
-        </li>
-        {% endfor %}
-    </ul>
+<!-- Recent 5 Transactions + AI Insights -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+    <!-- Recent Transactions -->
+    <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-semibold">Son Hareketler</h2>
+            <a href="{{ url_for('transactions.list_transactions') }}" class="text-xs text-green-400 hover:text-green-300 font-medium">Tümünü Gör →</a>
+        </div>
+        {% if recent_transactions %}
+        <ul class="divide-y divide-gray-700/70">
+            {% for tr in recent_transactions %}
+            <li class="py-2.5 flex items-center justify-between gap-3 text-sm">
+                <div class="min-w-0">
+                    <p class="font-medium text-white truncate">{{ tr.category }}{% if tr.description %} · <span class="text-gray-400 font-normal">{{ tr.description }}</span>{% endif %}</p>
+                    <p class="text-xs text-gray-500">{{ tr.date|tr_date }} · {{ tr.account.name }}</p>
+                </div>
+                <span class="font-semibold whitespace-nowrap {{ 'text-green-400' if tr.type == 'income' else 'text-red-400' }}">
+                    {{ '+' if tr.type == 'income' else '-' }}{{ tr.amount|tl }}
+                </span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-sm text-gray-500 py-6 text-center">Henüz hareket kaydı yok.</p>
+        {% endif %}
+    </div>
+
+    <!-- AI Insights -->
+    <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        <h2 class="text-lg font-semibold mb-3">Yapay Zeka İçgörüleri</h2>
+        <ul class="space-y-2.5">
+            {% for insight in insights %}
+            <li class="flex items-start gap-2 text-gray-300 text-sm">
+                <svg class="w-5 h-5 text-green-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span>{{ insight }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
 </div>
 
 {% if budget_info %}
-<div class="mt-6">
-    <h2 class="text-xl font-semibold mb-4">Kategoriler için Bütçe Durumu</h2>
+<div>
+    <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xl font-semibold">Kategoriler için Bütçe Durumu</h2>
+        <a href="{{ url_for('budgets.list_budgets') }}" class="text-xs text-green-400 hover:text-green-300 font-medium">Bütçeleri Yönet →</a>
+    </div>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {% for b in budget_info %}
         <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl shadow {{ 'ring-2 ring-red-500/60' if b.over }}">

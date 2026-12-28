@@ -13,9 +13,10 @@ def list_payments():
     today = date.today()
     status_filter = (request.args.get('status') or 'all').lower()
 
-    all_payments = UpcomingPayment.query.filter_by(user_id=uid).order_by(
-        UpcomingPayment.due_date.asc()
-    ).all()
+    all_payments = UpcomingPayment.query.filter(
+        UpcomingPayment.user_id == uid,
+        UpcomingPayment.direction != 'receivable',
+    ).order_by(UpcomingPayment.due_date.asc()).all()
     pending_total = sum((p.amount for p in all_payments if p.status == 'pending'), Decimal('0.00'))
     overdue_total = sum(
         (p.amount for p in all_payments if p.status == 'pending' and p.due_date < today),

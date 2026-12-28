@@ -22,10 +22,9 @@
     </style>
 </head>
 <body class="bg-gray-900 text-gray-100 min-h-screen flex flex-col">
-    <!-- Toast notifications container (positioned below navbar so header/menu is never occluded) -->
+    <!-- Toast notifications container (positioned below navbar, symmetric margins on mobile) -->
     <div id="toast-container"
-         class="fixed top-20 right-4 z-50 space-y-2 pointer-events-none"
-         style="max-width:min(360px, calc(100vw - 2rem))"></div>
+         class="fixed top-20 left-4 right-4 sm:left-auto sm:right-4 sm:w-96 z-50 space-y-2 pointer-events-none"></div>
 
     <nav class="bg-gray-800 border-b border-gray-700/70 sticky top-0 z-40">
         <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
@@ -51,7 +50,9 @@
             <!-- User & Auth (desktop) -->
             <div class="hidden md:flex items-center gap-2 ml-auto shrink-0">
                 {% if is_logged_in %}
-                <span class="text-xs text-gray-400 px-2.5 py-1 rounded-full bg-gray-700/60 border border-gray-600/60">{{ current_user.username }}</span>
+                <a href="{{ url_for('profile.index') }}"
+                   class="text-xs px-2.5 py-1.5 rounded-full border transition {{ 'bg-green-600/30 border-green-500 text-green-200 font-medium' if request.path.startswith('/profile') else 'bg-gray-700/60 border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white' }}"
+                   title="Profil ve Şifre Ayarları">{{ current_user.username }}</a>
                 <a href="{{ url_for('auth.logout') }}"
                    class="bg-red-600/90 hover:bg-red-600 text-white text-sm px-3 py-1.5 rounded-full transition">Çıkış</a>
                 {% else %}
@@ -74,7 +75,7 @@
         <div id="mobile-menu" class="hidden md:hidden px-4 pb-3">
             <ul class="flex flex-col gap-1 p-2 bg-gray-800 rounded-xl border border-gray-700 shadow-2xl">
                 {% if is_logged_in %}
-                <li class="px-3 py-1.5 text-xs text-gray-400 border-b border-gray-700 mb-1">Hesap: <strong class="text-gray-200">{{ current_user.username }}</strong></li>
+                <li><a href="{{ url_for('profile.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/profile') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Profil &amp; Şifre ({{ current_user.username }})</a></li>
                 <li><a href="{{ url_for('dashboard.dashboard') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path == '/' else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Ana Sayfa</a></li>
                 <li><a href="{{ url_for('accounts.list_accounts') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/accounts') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hesaplar</a></li>
                 <li><a href="{{ url_for('transactions.list_transactions') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/transactions') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hareketler</a></li>

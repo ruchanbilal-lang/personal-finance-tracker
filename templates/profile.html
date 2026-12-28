@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Profil ve Ayarlar - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <div>
+        <h2 class="text-2xl font-semibold">Profil ve Güvenlik Ayarları</h2>
+        <p class="text-sm text-gray-400 mt-0.5">Hesap bilgilerinizi ve şifrenizi buradan yönetebilirsiniz.</p>
+    </div>
+    <span class="text-xs text-gray-400 bg-gray-800 border border-gray-700 px-3 py-1.5 rounded-full">
+        Üyelik: {{ user.created_at|tr_date if user and user.created_at else '-' }}
+    </span>
+</div>
+
+<!-- Account stats -->
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Hesap Sayısı</p>
+        <p class="text-2xl font-bold text-green-400 mt-1">{{ stats.accounts }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Hareket</p>
+        <p class="text-2xl font-bold text-blue-400 mt-1">{{ stats.transactions }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Bekleyen Ödeme</p>
+        <p class="text-2xl font-bold text-yellow-400 mt-1">{{ stats.payments }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Tanımlı Bütçe</p>
+        <p class="text-2xl font-bold text-purple-400 mt-1">{{ stats.budgets }}</p>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Email & Info -->
+    <div class="bg-gray-800 border border-gray-700/70 p-6 rounded-xl shadow">
+        <h3 class="text-lg font-semibold mb-4">Hesap Bilgileri</h3>
+        <div class="mb-4">
+            <label class="block text-xs text-gray-400 mb-1">Kullanıcı Adı</label>
+            <input type="text" value="{{ user.username }}" disabled
+                   class="w-full bg-gray-900/60 border border-gray-700 rounded-lg px-3 py-2 text-gray-400 text-sm cursor-not-allowed">
+        </div>
+        <form method="POST" action="{{ url_for('profile.update_email') }}" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div>
+                <label for="prof-email" class="block text-sm text-gray-300 mb-1">E-posta Adresi</label>
+                <input id="prof-email" type="email" name="email" required value="{{ user.email }}"
+                       class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+            </div>
+            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg text-sm font-medium transition">E-postayı Güncelle</button>
+        </form>
+    </div>
+
+    <!-- Change Password -->
+    <div class="bg-gray-800 border border-gray-700/70 p-6 rounded-xl shadow">
+        <h3 class="text-lg font-semibold mb-4">Şifre Değiştir</h3>
+        <form method="POST" action="{{ url_for('profile.change_password') }}" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div>
+                <label for="cur-pw" class="block text-sm text-gray-300 mb-1">Mevcut Şifre</label>
+                <input id="cur-pw" type="password" name="current_password" required autocomplete="current-password"
+                       class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+            </div>
+            <div>
+                <label for="new-pw" class="block text-sm text-gray-300 mb-1">Yeni Şifre (en az 6 karakter)</label>
+                <input id="new-pw" type="password" name="new_password" required minlength="6" autocomplete="new-password"
+                       class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+            </div>
+            <div>
+                <label for="conf-pw" class="block text-sm text-gray-300 mb-1">Yeni Şifre (Tekrar)</label>
+                <input id="conf-pw" type="password" name="confirm_password" required minlength="6" autocomplete="new-password"
+                       class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+            </div>
+            <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg text-sm font-medium transition">Şifreyi Güncelle</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
