@@ -522,10 +522,11 @@ def create_app(database_uri=None, engine_options=None):
 
     # Register custom Jinja filters (consistent Turkish formatting & labels)
     _ACCOUNT_TYPE_TR = {
-        'Bank': 'Banka',
-        'Cash': 'Nakit',
-        'CreditCard': 'Kredi Kartı',
-        'Other': 'Diğer',
+        'bank': 'Banka',
+        'cash': 'Nakit',
+        'creditcard': 'Kredi Kartı',
+        'credit_card': 'Kredi Kartı',
+        'other': 'Diğer',
     }
     _TXN_TYPE_TR = {
         'income': 'Gelir',
@@ -558,7 +559,7 @@ def create_app(database_uri=None, engine_options=None):
     app.jinja_env.filters['tl'] = _format_tl
     app.jinja_env.filters['pct'] = _format_pct
     app.jinja_env.filters['tr_date'] = _format_tr_date
-    app.jinja_env.filters['account_type_tr'] = lambda v: _ACCOUNT_TYPE_TR.get(v, v or '-')
+    app.jinja_env.filters['account_type_tr'] = lambda v: _ACCOUNT_TYPE_TR.get(str(v or '').strip().lower(), v or '-')
     app.jinja_env.filters['txn_type_tr'] = lambda v: _TXN_TYPE_TR.get(v, v or '-')
 
     @app.context_processor

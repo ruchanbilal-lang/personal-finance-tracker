@@ -75,6 +75,71 @@
     </div>
 </div>
 
+<!-- 30-Day Cashflow Forecast -->
+{% if forecast %}
+<div class="print-card bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+            <h3 class="text-base font-semibold">Önümüzdeki {{ forecast.days }} Gün Nakit Akışı Tahmini</h3>
+            <p class="text-xs text-gray-400 mt-0.5">Bekleyen ödemeler, alacaklar ve aktif düzenli işlemler üzerinden günlük bakiye projeksiyonu.</p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded-full bg-gray-700/80 text-gray-200">Bugün: <strong>{{ forecast.start_balance|tl }}</strong></span>
+            <span class="px-2.5 py-1 rounded-full bg-gray-700/80 {{ 'text-red-300' if forecast.end_balance < 0 else 'text-green-300' }}">30 Gün Sonu: <strong>{{ forecast.end_balance|tl }}</strong></span>
+            <span class="px-2.5 py-1 rounded-full bg-gray-700/80 {{ 'text-red-300' if forecast.min_balance < 0 else 'text-blue-300' }}">En Düşük: <strong>{{ forecast.min_balance|tl }}</strong> ({{ forecast.min_balance_date|tr_date }})</span>
+        </div>
+    </div>
+
+    {% if forecast.cash_crunch %}
+    <div class="bg-red-900/30 border border-red-500/70 rounded-lg px-4 py-2.5 mb-4 text-sm text-red-200">
+        ⚠️ <strong>Nakit sıkışıklığı riski:</strong> {{ forecast.min_balance_date|tr_date }} tarihinde tahmini bakiyeniz <strong>{{ forecast.min_balance|tl }}</strong> seviyesine düşebilir.
+    </div>
+    {% endif %}
+    {% if forecast.overdue_count > 0 %}
+    <div class="bg-yellow-900/30 border border-yellow-600/70 rounded-lg px-4 py-2.5 mb-4 text-sm text-yellow-200">
+        ⏰ Vadesi geçmiş ödenmemiş <strong>{{ forecast.overdue_count }}</strong> kaydınız bulunuyor (toplam <strong>{{ forecast.overdue_total|tl }}</strong>) — bu tutar 30 günlük projeksiyon dışındadır.
+    </div>
+    {% endif %}
+
+    <div class="relative mb-4 no-print" style="height: 210px;">
+        <canvas id="cashflowForecastChart"></canvas>
+    </div>
+
+    {% if forecast.events %}
+    <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
+                <tr>
+                    <th class="px-3 py-2 text-left whitespace-nowrap">Tarih</th>
+                    <th class="px-3 py-2 text-left">Planlanan İşlem</th>
+                    <th class="px-3 py-2 text-left whitespace-nowrap">Kaynak</th>
+                    <th class="px-3 py-2 text-right whitespace-nowrap">Etki</th>
+                    <th class="px-3 py-2 text-right whitespace-nowrap">Tahmini Bakiye</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-700/70">
+                {% for ev in forecast.events %}
+                <tr class="hover:bg-gray-700/30">
+                    <td class="px-3 py-2 whitespace-nowrap text-gray-300">{{ ev.date|tr_date }}</td>
+                    <td class="px-3 py-2 text-white font-medium">{{ ev.title }}</td>
+                    <td class="px-3 py-2 whitespace-nowrap text-xs text-gray-400">{{ ev.source }}</td>
+                    <td class="px-3 py-2 text-right whitespace-nowrap font-semibold {{ 'text-green-400' if ev.delta >= 0 else 'text-red-400' }}">
+                        {{ '+' if ev.delta >= 0 else '' }}{{ ev.delta|tl }}
+                    </td>
+                    <td class="px-3 py-2 text-right whitespace-nowrap font-semibold {{ 'text-red-400' if ev.balance_after < 0 else 'text-gray-100' }}">
+                        {{ ev.balance_after|tl }}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-sm text-gray-500 text-center py-3">Önümüzdeki 30 gün içinde planlı ödeme, alacak veya düzenli işlem bulunmuyor.</p>
+    {% endif %}
+</div>
+{% endif %}
+
 <!-- Annual Income vs Expense Bar Chart -->
 <div class="print-card bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow mb-6 no-print">
     <h3 class="text-base font-semibold mb-3">{{ year }} Aylık Gelir ve Gider Karşılaştırması</h3>
@@ -173,6 +238,51 @@
 {% block scripts %}
 <script>
 (function(){
+    var isLight = document.documentElement.classList.contains('light');
+    var legendColor = isLight ? '#1f2937' : '#e5e7eb';
+    var tickColor = isLight ? '#4b5563' : '#9ca3af';
+    var gridColor = isLight ? '#e5e7eb' : '#374151';
+
+    function fmtTL(v){
+        return Number(v || 0).toLocaleString('tr-TR', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' ₺';
+    }
+
+    var fcEl = document.getElementById('cashflowForecastChart');
+    {% if forecast %}
+    if (fcEl) {
+        var fcLabels = {{ forecast.chart_labels | tojson }};
+        var fcData = {{ forecast.chart_balances | tojson }};
+        var hasNeg = fcData.some(function(v){ return v < 0; });
+        new Chart(fcEl, {
+            type: 'line',
+            data: {
+                labels: fcLabels,
+                datasets: [{
+                    label: 'Tahmini Net Bakiye (₺)',
+                    data: fcData,
+                    borderColor: hasNeg ? '#f87171' : '#34d399',
+                    backgroundColor: hasNeg ? 'rgba(248,113,113,0.12)' : 'rgba(52,211,153,0.12)',
+                    fill: true,
+                    tension: 0.25,
+                    pointRadius: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { labels: { color: legendColor } },
+                    tooltip: { callbacks: { label: function(ctx){ return fmtTL(ctx.raw); } } }
+                },
+                scales: {
+                    x: { ticks: { color: tickColor, maxTicksLimit: 10 }, grid: { color: gridColor } },
+                    y: { ticks: { color: tickColor }, grid: { color: gridColor } }
+                }
+            }
+        });
+    }
+    {% endif %}
+
     var el = document.getElementById('annualCompareChart');
     if (!el) return;
     var labels = {{ monthly_rows | map(attribute='month_name') | list | tojson }};
@@ -191,18 +301,18 @@
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-                legend: { labels: { color: '#e5e7eb' } },
+                legend: { labels: { color: legendColor } },
                 tooltip: {
                     callbacks: {
                         label: function(ctx) {
-                            return ctx.dataset.label + ': ' + Number(ctx.raw || 0).toLocaleString('tr-TR', {minimumFractionDigits:2}) + ' ₺';
+                            return ctx.dataset.label + ': ' + fmtTL(ctx.raw);
                         }
                     }
                 }
             },
             scales: {
-                x: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } },
-                y: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } }
+                x: { ticks: { color: tickColor }, grid: { color: gridColor } },
+                y: { ticks: { color: tickColor }, grid: { color: gridColor } }
             }
         }
     });

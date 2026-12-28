@@ -22,6 +22,7 @@
         <a href="{{ url_for('receipt.receipts_page') }}" class="bg-purple-700 hover:bg-purple-600 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">Fiş / SMS</a>
         <a href="{{ url_for('recurring.list_recurring') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">↻ Düzenli</a>
         <a href="{{ url_for('payments.add_payment') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">+ Ödeme</a>
+        <a href="{{ url_for('tools.index') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">🧮 Araçlar</a>
     </div>
     <form method="GET" action="{{ url_for('dashboard.dashboard') }}" class="flex items-center gap-2">
         <label for="dash-month" class="text-xs text-gray-400">Dönem:</label>
@@ -263,6 +264,10 @@
 
     const chartColors = ['#4ade80', '#60a5fa', '#f87171', '#fbbf24', '#a78bfa',
                          '#f472b6', '#34d399', '#fb923c'];
+    const isLightMode = document.documentElement.classList.contains('light');
+    const legendColor = isLightMode ? '#1f2937' : '#e5e7eb';
+    const tickColor   = isLightMode ? '#4b5563' : '#9ca3af';
+    const gridColor   = isLightMode ? '#e5e7eb' : '#374151';
 
     function fmtTL(val) {
         return Number(val || 0).toLocaleString('tr-TR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₺';
@@ -276,7 +281,7 @@
                     datasets: [{ data: amounts, backgroundColor: chartColors }] },
             options: { responsive: true, maintainAspectRatio: false,
                 plugins: {
-                    legend: { position: 'right', labels: { color: '#e5e7eb' } },
+                    legend: { position: 'right', labels: { color: legendColor } },
                     tooltip: { callbacks: { label: (ctx) => ctx.label + ': ' + fmtTL(ctx.raw) } }
                 },
                 layout: { padding: 8 } }
@@ -292,11 +297,11 @@
                              fill: true, tension: 0.3 }] },
         options: { responsive: true, maintainAspectRatio: false,
             plugins: {
-                legend: { labels: { color: '#e5e7eb' } },
+                legend: { labels: { color: legendColor } },
                 tooltip: { callbacks: { label: (ctx) => fmtTL(ctx.raw) } }
             },
-            scales: { x: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } },
-                      y: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } } },
+            scales: { x: { ticks: { color: tickColor }, grid: { color: gridColor } },
+                      y: { ticks: { color: tickColor }, grid: { color: gridColor } } },
             layout: { padding: 8 } }
     });
 
@@ -308,11 +313,11 @@
                              borderRadius: 6 }] },
         options: { responsive: true, maintainAspectRatio: false,
             plugins: {
-                legend: { labels: { color: '#e5e7eb' } },
+                legend: { labels: { color: legendColor } },
                 tooltip: { callbacks: { label: (ctx) => fmtTL(ctx.raw) } }
             },
-            scales: { x: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } },
-                      y: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } } },
+            scales: { x: { ticks: { color: tickColor }, grid: { color: gridColor } },
+                      y: { ticks: { color: tickColor }, grid: { color: gridColor } } },
             layout: { padding: 8 } }
     });
 

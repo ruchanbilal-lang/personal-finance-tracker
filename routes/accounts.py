@@ -16,12 +16,26 @@ def list_accounts():
     total_assets = sum((a.current_balance for a in accounts if a.current_balance > 0), Decimal('0.00'))
     total_liabilities = sum((abs(a.current_balance) for a in accounts if a.current_balance < 0), Decimal('0.00'))
     net_worth = total_assets - total_liabilities
+    by_type = {}
+    for a in accounts:
+        key = a.type or 'other'
+        entry = by_type.setdefault(key, {'type': key, 'count': 0, 'balance': Decimal('0.00'), 'positive': Decimal('0.00')})
+        entry['count'] += 1
+        entry['balance'] += to_money(a.current_balance)
+        if a.current_balance > 0:
+            entry['positive'] += to_money(a.current_balance)
+    type_breakdown = []
+    for entry in sorted(by_type.values(), key=lambda x: x['balance'], reverse=True):
+        share = float(entry['positive'] / total_assets * 100) if total_assets > 0 else 0.0
+        entry['share'] = share
+        type_breakdown.append(entry)
     return render_template(
         'accounts.html',
         accounts=accounts,
         total_assets=total_assets,
         total_liabilities=total_liabilities,
         net_worth=net_worth,
+        type_breakdown=type_breakdown,
     )
 
 

@@ -111,7 +111,12 @@ def update_account(account_id):
             return jsonify(error='type cannot be empty'), 400
         acct.type = acc_type
     if 'is_default' in data:
-        acct.is_default = bool(data.get('is_default'))
+        want_default = bool(data.get('is_default'))
+        if want_default:
+            Account.query.filter(
+                Account.user_id == uid, Account.id != acct.id, Account.is_default.is_(True)
+            ).update({'is_default': False})
+        acct.is_default = want_default
     db.session.commit()
     return jsonify(id=acct.id, name=acct.name, type=acct.type, is_default=acct.is_default), 200
 
@@ -140,12 +145,15 @@ def list_transactions():
     end = _parse_date(request.args.get('end_date'))
     cat = request.args.get('category')
     acc = request.args.get('account_id')
+    txn_type = (request.args.get('type') or '').strip()
     if start:
         q = q.filter(Transaction.date >= start)
     if end:
         q = q.filter(Transaction.date <= end)
     if cat:
         q = q.filter(Transaction.category == cat)
+    if txn_type in ('income', 'expense'):
+        q = q.filter(Transaction.type == txn_type)
     if acc:
         try:
             q = q.filter(Transaction.account_id == int(acc))
@@ -178,15 +186,22 @@ def create_transaction():
     amount = parse_money(data.get('amount'))
     if amount is None:
         return jsonify(error='amount must be a positive finite number'), 400
+    raw_date = data.get('date')
+    if raw_date:
+        parsed_date = _parse_date(raw_date)
+        if parsed_date is None:
+            return jsonify(error='invalid date format (expected YYYY-MM-DD)'), 400
+    else:
+        parsed_date = date.today()
     txn = Transaction(
         user_id=uid,
         account_id=account_id,
         type=trans_type,
         amount=amount,
-        category=data.get('category') or 'General',
-        description=data.get('description') or '',
-        person_name=data.get('person_name') or '',
-        date=_parse_date(data.get('date')) or date.today(),
+        category=((data.get('category') or '').strip() or 'General')[:50],
+        description=(data.get('description') or '').strip()[:200],
+        person_name=(data.get('person_name') or '').strip()[:100],
+        date=parsed_date,
     )
     db.session.add(txn)
     if trans_type == 'income':
@@ -577,4 +592,40 @@ def api_summary():
         month_expense=float(month_expense),
         month_net=float(month_income - month_expense),
         pending_payments=pending_count,
+    )
+
+
+@api_bp.route('/forecast', methods=['GET'])
+def api_forecast():
+    """Return N-day cashflow forecast JSON (default 30, clamped 1..90)."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    from routes.reports import compute_cashflow_forecast
+    try:
+        days = max(1, min(90, int(request.args.get('days', 30))))
+    except (TypeError, ValueError):
+        days = 30
+    fc = compute_cashflow_forecast(uid, days=days)
+    return jsonify(
+        days=fc['days'],
+        start_balance=float(fc['start_balance']),
+        end_balance=float(fc['end_balance']),
+        min_balance=float(fc['min_balance']),
+        min_balance_date=fc['min_balance_date'].isoformat(),
+        projected_in=float(fc['projected_in']),
+        projected_out=float(fc['projected_out']),
+        cash_crunch=fc['cash_crunch'],
+        overdue_count=fc['overdue_count'],
+        overdue_total=float(fc['overdue_total']),
+        events=[
+            {
+                'date': ev['date'].isoformat(),
+                'title': ev['title'],
+                'source': ev['source'],
+                'delta': float(ev['delta']),
+                'balance_after': float(ev['balance_after']),
+            }
+            for ev in fc['events']
+        ],
     )

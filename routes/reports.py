@@ -1,14 +1,125 @@
-"""Annual & Category Financial Reports blueprint (/reports, print/PDF ready)."""
-from datetime import date
+"""Annual & Category Financial Reports + 30-Day Cashflow Forecast blueprint (/reports)."""
+import calendar
+from datetime import date, timedelta
 from decimal import Decimal
 from flask import Blueprint, render_template, request, session
 from sqlalchemy import func
-from models import Account, Transaction, UpcomingPayment, db, to_money
+from models import Account, RecurringTransaction, Transaction, UpcomingPayment, db, to_money
 
 reports_bp = Blueprint('reports', __name__)
 
 _TR_MONTHS_FULL = ['', 'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
                    'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
+
+
+def _next_recurring_dates(rule: RecurringTransaction, start_day: date, end_day: date):
+    """Return all occurrence dates for an active recurring rule inside [start_day, end_day]."""
+    dates = []
+    occ = rule.next_run_date
+    if occ is None:
+        return dates
+    # Guard iteration count (covers any horizon up to 12 months safely)
+    for _ in range(24):
+        if occ > end_day:
+            break
+        if occ >= start_day:
+            dates.append(occ)
+        ny = occ.year + (occ.month // 12)
+        nm = (occ.month % 12) + 1
+        last_dom = calendar.monthrange(ny, nm)[1]
+        occ = date(ny, nm, min(max(1, rule.day_of_month), last_dom))
+    return dates
+
+
+def compute_cashflow_forecast(uid: int, days: int = 30, today: date | None = None):
+    """Project day-by-day balance over the next `days` days from pending payments + active recurring rules."""
+    today = today or date.today()
+    horizon = today + timedelta(days=days)
+
+    accounts = Account.query.filter_by(user_id=uid).all()
+    start_balance = sum((to_money(a.current_balance) for a in accounts), Decimal('0.00'))
+
+    overdue_payables = UpcomingPayment.query.filter(
+        UpcomingPayment.user_id == uid,
+        UpcomingPayment.status == 'pending',
+        UpcomingPayment.direction != 'receivable',
+        UpcomingPayment.due_date < today,
+    ).all()
+    overdue_payables_total = sum((to_money(p.amount) for p in overdue_payables), Decimal('0.00'))
+
+    events = []
+    upcoming = UpcomingPayment.query.filter(
+        UpcomingPayment.user_id == uid,
+        UpcomingPayment.status == 'pending',
+        UpcomingPayment.due_date >= today,
+        UpcomingPayment.due_date <= horizon,
+    ).all()
+    for p in upcoming:
+        is_rec = (p.direction == 'receivable')
+        amt = to_money(p.amount)
+        events.append({
+            'date': p.due_date,
+            'title': p.title,
+            'source': 'Alacak' if is_rec else 'Ödeme / Borç',
+            'delta': amt if is_rec else -amt,
+        })
+
+    rules = RecurringTransaction.query.filter_by(user_id=uid, active=True).all()
+    for r in rules:
+        amt = to_money(r.amount)
+        for occ in _next_recurring_dates(r, today, horizon):
+            events.append({
+                'date': occ,
+                'title': f"{r.name} ({r.category})",
+                'source': 'Düzenli Gelir' if r.type == 'income' else 'Düzenli Gider',
+                'delta': amt if r.type == 'income' else -amt,
+            })
+
+    events.sort(key=lambda e: (e['date'], 0 if e['delta'] >= 0 else 1, e['title']))
+
+    running = start_balance
+    min_balance = start_balance
+    min_balance_date = today
+    projected_in = Decimal('0.00')
+    projected_out = Decimal('0.00')
+
+    daily_deltas = {}
+    for ev in events:
+        running += ev['delta']
+        ev['balance_after'] = running
+        if ev['delta'] >= 0:
+            projected_in += ev['delta']
+        else:
+            projected_out += abs(ev['delta'])
+        if running < min_balance:
+            min_balance = running
+            min_balance_date = ev['date']
+        daily_deltas[ev['date']] = daily_deltas.get(ev['date'], Decimal('0.00')) + ev['delta']
+
+    chart_labels = []
+    chart_balances = []
+    cur = start_balance
+    for i in range(days + 1):
+        d = today + timedelta(days=i)
+        cur += daily_deltas.get(d, Decimal('0.00'))
+        chart_labels.append(d.strftime('%d.%m'))
+        chart_balances.append(float(cur))
+
+    return {
+        'days': days,
+        'start_balance': start_balance,
+        'end_balance': running,
+        'min_balance': min_balance,
+        'min_balance_date': min_balance_date,
+        'projected_in': projected_in,
+        'projected_out': projected_out,
+        'cash_crunch': min_balance < 0,
+        'overdue_count': len(overdue_payables),
+        'overdue_total': overdue_payables_total,
+        'events': events,
+        'chart_labels': chart_labels,
+        'chart_balances': chart_balances,
+    }
 
 
 @reports_bp.route('/')
@@ -118,6 +229,8 @@ def index():
         if positive_assets > 0 else (100.0 if total_liabilities > 0 else 0.0)
     )
 
+    forecast = compute_cashflow_forecast(uid, days=30, today=today)
+
     return render_template(
         'reports.html',
         year=year,
@@ -135,4 +248,5 @@ def index():
         debt_ratio=debt_ratio,
         positive_assets=positive_assets,
         total_liabilities=total_liabilities,
+        forecast=forecast,
     )

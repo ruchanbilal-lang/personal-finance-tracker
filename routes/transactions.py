@@ -1,8 +1,9 @@
+import calendar
 import csv
 import io
 import math
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, session
 from sqlalchemy.orm import joinedload
@@ -32,6 +33,7 @@ def _filtered_transactions():
     end_date = _parse_query_date(request.args.get('end_date'))
     filter_category = request.args.get('category')
     filter_account = request.args.get('account_id')
+    filter_type = (request.args.get('type') or '').strip()
 
     query = Transaction.query.options(joinedload(Transaction.account)).filter(Transaction.user_id == uid)
     if start_date:
@@ -40,6 +42,8 @@ def _filtered_transactions():
         query = query.filter(Transaction.date <= end_date)
     if filter_category:
         query = query.filter(Transaction.category == filter_category)
+    if filter_type in ('income', 'expense'):
+        query = query.filter(Transaction.type == filter_type)
     if filter_account:
         try:
             query = query.filter(Transaction.account_id == int(filter_account))
@@ -52,6 +56,13 @@ def _filtered_transactions():
 @transactions_bp.route('/')
 def list_transactions():
     uid = session['user_id']
+    today = date.today()
+    this_month_start = today.replace(day=1)
+    this_month_end = date(today.year, today.month, calendar.monthrange(today.year, today.month)[1])
+    prev_end = this_month_start - timedelta(days=1)
+    prev_start = prev_end.replace(day=1)
+    last_30_start = today - timedelta(days=29)
+
     all_filtered = _filtered_transactions().all()
     total_count = len(all_filtered)
     explicit_transfer_filter = (request.args.get('category') == 'Transfer')
@@ -87,7 +98,15 @@ def list_transactions():
                            total_expense=total_expense,
                            net_total=net_total,
                            page=page,
-                           total_pages=total_pages)
+                           total_pages=total_pages,
+                           quick_dates={
+                               'this_month_start': this_month_start.isoformat(),
+                               'this_month_end': this_month_end.isoformat(),
+                               'prev_month_start': prev_start.isoformat(),
+                               'prev_month_end': prev_end.isoformat(),
+                               'last_30_start': last_30_start.isoformat(),
+                               'today': today.isoformat(),
+                           })
 
 
 @transactions_bp.route('/export')

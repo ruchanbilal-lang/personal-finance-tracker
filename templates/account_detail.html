@@ -2,9 +2,17 @@
 {% block title %}{{ account.name }} - Hesap Detayı{% endblock %}
 
 {% block content %}
+<style>
+@media print {
+    nav, footer, .no-print, #toast-container, #cmd-palette { display: none !important; }
+    body { background: #ffffff !important; color: #111827 !important; }
+    .print-card { background: #ffffff !important; border: 1px solid #d1d5db !important; color: #111827 !important; box-shadow: none !important; }
+    .print-card * { color: #111827 !important; }
+}
+</style>
 <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
     <div>
-        <a href="{{ url_for('accounts.list_accounts') }}" class="text-xs text-gray-400 hover:text-white">← Hesaplara Dön</a>
+        <a href="{{ url_for('accounts.list_accounts') }}" class="text-xs text-gray-400 hover:text-white no-print">← Hesaplara Dön</a>
         <h2 class="text-2xl font-semibold mt-1 flex items-center gap-2">
             <span>{{ account.name }}</span>
             <span class="text-xs font-normal px-2.5 py-0.5 rounded-full bg-gray-700 text-gray-300">{{ account.type|account_type_tr }}</span>
@@ -13,39 +21,40 @@
             {% endif %}
         </h2>
     </div>
-    <div class="flex flex-wrap gap-2">
-        <a href="{{ url_for('transactions.add_transaction') }}" class="bg-green-600 hover:bg-green-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">+ Hareket Ekle</a>
+    <div class="flex flex-wrap gap-2 no-print">
+        <a href="{{ url_for('transactions.add_transaction', account_id=account.id) }}" class="bg-green-600 hover:bg-green-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">+ Hareket Ekle</a>
         <a href="{{ url_for('accounts.transfer') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">⇄ Transfer</a>
         <a href="{{ url_for('accounts.edit_account', id=account.id) }}" class="bg-gray-700 hover:bg-gray-600 text-white px-3.5 py-2 rounded-lg text-sm transition">Düzenle</a>
         <form method="POST" action="{{ url_for('accounts.reconcile_balance', id=account.id) }}" class="inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="bg-gray-700 hover:bg-gray-600 text-gray-200 px-3 py-2 rounded-lg text-sm transition" title="Bakiyeyi hareketlerden yeniden hesapla">⚖ Bakiye Doğrula</button>
         </form>
+        <button type="button" onclick="window.print()" class="bg-gray-700 hover:bg-gray-600 text-gray-200 px-3 py-2 rounded-lg text-sm transition">🖨 Yazdır / PDF</button>
     </div>
 </div>
 
 <!-- Account KPIs -->
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
         <p class="text-xs text-gray-400">Mevcut Bakiye</p>
         <p class="text-2xl font-bold mt-1 {{ 'text-red-400' if account.current_balance < 0 else 'text-green-400' }}">{{ account.current_balance|tl }}</p>
     </div>
-    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
         <p class="text-xs text-gray-400">Başlangıç Bakiyesi</p>
         <p class="text-2xl font-bold text-gray-200 mt-1">{{ account.initial_balance|tl }}</p>
     </div>
-    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
         <p class="text-xs text-gray-400">Toplam Giriş</p>
         <p class="text-2xl font-bold text-blue-400 mt-1">{{ total_in|tl }}</p>
     </div>
-    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+    <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
         <p class="text-xs text-gray-400">Toplam Çıkış</p>
         <p class="text-2xl font-bold text-red-400 mt-1">{{ total_out|tl }}</p>
     </div>
 </div>
 
 <!-- Account Transactions Statement -->
-<div class="bg-gray-800 border border-gray-700/70 rounded-xl shadow overflow-hidden">
+<div class="print-card bg-gray-800 border border-gray-700/70 rounded-xl shadow overflow-hidden">
     <div class="px-5 py-3.5 border-b border-gray-700 flex items-center justify-between">
         <h3 class="text-base font-semibold">Hesap Ekstresi ({{ transactions|length }} hareket)</h3>
         <a href="{{ url_for('transactions.export_csv', account_id=account.id, format='excel') }}" class="text-xs text-emerald-400 hover:text-emerald-300 font-medium">Excel'e Aktar</a>

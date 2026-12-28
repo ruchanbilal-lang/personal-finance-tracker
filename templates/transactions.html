@@ -33,10 +33,40 @@
     </div>
 </div>
 
-{% set has_filters = request.args.get('start_date') or request.args.get('end_date') or request.args.get('category') or request.args.get('account_id') %}
-<form method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+{% set has_filters = request.args.get('start_date') or request.args.get('end_date') or request.args.get('category') or request.args.get('account_id') or request.args.get('type') %}
+
+<!-- Quick 1-click Filter Chips -->
+{% if quick_dates %}
+<div class="flex flex-wrap items-center gap-1.5 mb-3 text-xs">
+    <span class="text-gray-400 mr-1">Hızlı Filtre:</span>
+    {% set is_this_month = (request.args.get('start_date') == quick_dates.this_month_start and request.args.get('end_date') == quick_dates.this_month_end) %}
+    {% set is_prev_month = (request.args.get('start_date') == quick_dates.prev_month_start and request.args.get('end_date') == quick_dates.prev_month_end) %}
+    {% set is_last_30 = (request.args.get('start_date') == quick_dates.last_30_start and request.args.get('end_date') == quick_dates.today) %}
+    <a href="{{ url_for('transactions.list_transactions', start_date=quick_dates.this_month_start, end_date=quick_dates.this_month_end, type=request.args.get('type') or None) }}"
+       class="px-2.5 py-1 rounded-full border transition {{ 'bg-green-600 border-green-500 text-white font-medium' if is_this_month else 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700' }}">Bu Ay</a>
+    <a href="{{ url_for('transactions.list_transactions', start_date=quick_dates.prev_month_start, end_date=quick_dates.prev_month_end, type=request.args.get('type') or None) }}"
+       class="px-2.5 py-1 rounded-full border transition {{ 'bg-green-600 border-green-500 text-white font-medium' if is_prev_month else 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700' }}">Geçen Ay</a>
+    <a href="{{ url_for('transactions.list_transactions', start_date=quick_dates.last_30_start, end_date=quick_dates.today, type=request.args.get('type') or None) }}"
+       class="px-2.5 py-1 rounded-full border transition {{ 'bg-green-600 border-green-500 text-white font-medium' if is_last_30 else 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700' }}">Son 30 Gün</a>
+    <a href="{{ url_for('transactions.list_transactions', start_date=request.args.get('start_date') or None, end_date=request.args.get('end_date') or None, category=request.args.get('category') or None, account_id=request.args.get('account_id') or None, type='income') }}"
+       class="px-2.5 py-1 rounded-full border transition {{ 'bg-blue-600 border-blue-500 text-white font-medium' if request.args.get('type') == 'income' else 'bg-gray-800 border-gray-700 text-green-300 hover:bg-gray-700' }}">Sadece Gelirler</a>
+    <a href="{{ url_for('transactions.list_transactions', start_date=request.args.get('start_date') or None, end_date=request.args.get('end_date') or None, category=request.args.get('category') or None, account_id=request.args.get('account_id') or None, type='expense') }}"
+       class="px-2.5 py-1 rounded-full border transition {{ 'bg-red-600 border-red-500 text-white font-medium' if request.args.get('type') == 'expense' else 'bg-gray-800 border-gray-700 text-red-300 hover:bg-gray-700' }}">Sadece Giderler</a>
+    {% if has_filters %}
+    <a href="{{ url_for('transactions.list_transactions') }}"
+       class="px-2.5 py-1 rounded-full bg-gray-700 hover:bg-gray-600 text-gray-200 transition">× Sıfırla</a>
+    {% endif %}
+</div>
+{% endif %}
+
+<form method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mb-4">
     <input type="date" name="start_date" value="{{ request.args.get('start_date', '') }}" aria-label="Başlangıç tarihi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
     <input type="date" name="end_date" value="{{ request.args.get('end_date', '') }}" aria-label="Bitiş tarihi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
+    <select name="type" aria-label="Tür filtresi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
+        <option value="">Tüm Türler</option>
+        <option value="income" {% if request.args.get('type') == 'income' %}selected{% endif %}>Gelir</option>
+        <option value="expense" {% if request.args.get('type') == 'expense' %}selected{% endif %}>Gider</option>
+    </select>
     <select name="category" aria-label="Kategori filtresi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
         <option value="">Tüm Kategoriler</option>
         {% for cat in categories %}
@@ -140,11 +170,11 @@
     <span class="text-gray-400">Sayfa {{ page }} / {{ total_pages }} ({{ total_count }} kayıt)</span>
     <div class="flex gap-2">
         {% if page > 1 %}
-        <a href="{{ url_for('transactions.list_transactions', page=page-1, start_date=request.args.get('start_date'), end_date=request.args.get('end_date'), category=request.args.get('category'), account_id=request.args.get('account_id')) }}"
+        <a href="{{ url_for('transactions.list_transactions', page=page-1, start_date=request.args.get('start_date'), end_date=request.args.get('end_date'), category=request.args.get('category'), account_id=request.args.get('account_id'), type=request.args.get('type')) }}"
            class="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 hover:bg-gray-700 text-white">← Önceki</a>
         {% endif %}
         {% if page < total_pages %}
-        <a href="{{ url_for('transactions.list_transactions', page=page+1, start_date=request.args.get('start_date'), end_date=request.args.get('end_date'), category=request.args.get('category'), account_id=request.args.get('account_id')) }}"
+        <a href="{{ url_for('transactions.list_transactions', page=page+1, start_date=request.args.get('start_date'), end_date=request.args.get('end_date'), category=request.args.get('category'), account_id=request.args.get('account_id'), type=request.args.get('type')) }}"
            class="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 hover:bg-gray-700 text-white">Sonraki →</a>
         {% endif %}
     </div>

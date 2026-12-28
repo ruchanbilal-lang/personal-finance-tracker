@@ -28,6 +28,35 @@
     </div>
 </div>
 
+{% if type_breakdown and type_breakdown|length > 0 %}
+<div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl mb-5">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400">Hesap Türüne Göre Dağılım</h3>
+        <div class="flex flex-wrap gap-3 text-xs">
+            {% for tb in type_breakdown %}
+            <span class="text-gray-300">
+                <strong class="text-white">{{ tb.type|account_type_tr }}</strong> ({{ tb.count }}):
+                <span class="{{ 'text-red-400' if tb.balance < 0 else 'text-green-400' }} font-semibold">{{ tb.balance|tl }}</span>
+                {% if tb.share > 0 %}<span class="text-gray-400">({{ tb.share|pct(0) }})</span>{% endif %}
+            </span>
+            {% endfor %}
+        </div>
+    </div>
+    {% if total_assets > 0 %}
+    <div class="w-full h-2.5 bg-gray-700 rounded-full overflow-hidden flex">
+        {% set bar_colors = ['bg-green-400', 'bg-blue-400', 'bg-purple-400', 'bg-yellow-400', 'bg-pink-400'] %}
+        {% for tb in type_breakdown %}
+        {% if tb.share > 0 %}
+        <div class="{{ bar_colors[loop.index0 % bar_colors|length] }} h-2.5"
+             style="width: {{ tb.share }}%;"
+             title="{{ tb.type|account_type_tr }}: {{ tb.share|pct(1) }}"></div>
+        {% endif %}
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
 <div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-800 shadow">
     <table class="min-w-full text-sm">
         <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
