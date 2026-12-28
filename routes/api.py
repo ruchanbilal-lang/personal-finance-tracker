@@ -26,7 +26,7 @@ from datetime import date, datetime
 from flask import Blueprint, request, session, Response, jsonify
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
-from models import db, Account, Transaction, UpcomingPayment, Budget, SavingsGoal, to_money
+from models import db, Account, Transaction, UpcomingPayment, Budget, SavingsGoal, RecurringTransaction, to_money
 from routes._helpers import csv_safe_cell, debt_category_filter, parse_money
 
 api_bp = Blueprint('api', __name__)
@@ -656,3 +656,76 @@ def api_forecast():
             for ev in fc['events']
         ],
     )
+
+
+# --- Recurring Rules & Categories API (100% REST parity) ---
+@api_bp.route('/recurring', methods=['GET'])
+def api_list_recurring():
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    items = RecurringTransaction.query.filter_by(user_id=uid).order_by(RecurringTransaction.next_run_date.asc()).all()
+    return jsonify([
+        {
+            'id': r.id, 'account_id': r.account_id, 'name': r.name, 'type': r.type,
+            'amount': float(r.amount), 'category': r.category, 'description': r.description,
+            'day_of_month': r.day_of_month, 'next_run_date': r.next_run_date.isoformat(),
+            'active': r.active,
+        }
+        for r in items
+    ])
+
+
+@api_bp.route('/recurring', methods=['POST'])
+def api_create_recurring():
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    name = (data.get('name') or '').strip()
+    rtype = data.get('type')
+    amt = parse_money(data.get('amount'))
+    nrd = _parse_date(data.get('next_run_date')) or date.today()
+    acct = Account.query.filter_by(id=data.get('account_id'), user_id=uid).first()
+    if acct is None:
+        return jsonify(error='account not found or not yours'), 403
+    if not name or rtype not in ('income', 'expense') or amt is None:
+        return jsonify(error='name, valid type and positive amount are required'), 400
+    rule = RecurringTransaction(
+        user_id=uid, account_id=acct.id, name=name[:100], type=rtype, amount=amt,
+        category=((data.get('category') or '').strip() or 'Genel')[:50],
+        description=((data.get('description') or '').strip()[:200] or None),
+        day_of_month=nrd.day, next_run_date=nrd, active=bool(data.get('active', True)),
+    )
+    db.session.add(rule)
+    db.session.commit()
+    return jsonify(id=rule.id), 201
+
+
+@api_bp.route('/recurring/<int:rule_id>', methods=['DELETE'])
+def api_delete_recurring(rule_id):
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    rule = RecurringTransaction.query.filter_by(id=rule_id, user_id=uid).first()
+    if rule is None:
+        return jsonify(error='recurring rule not found'), 404
+    db.session.delete(rule)
+    db.session.commit()
+    return jsonify(deleted=rule_id), 200
+
+
+@api_bp.route('/categories', methods=['GET'])
+def api_list_categories():
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    rows = db.session.query(
+        Transaction.category,
+        func.count(Transaction.id),
+        func.sum(Transaction.amount),
+    ).filter_by(user_id=uid).group_by(Transaction.category).order_by(Transaction.category.asc()).all()
+    return jsonify([
+        {'category': c, 'count': int(cnt), 'total_amount': float(to_money(tot or 0))}
+        for c, cnt, tot in rows
+    ])

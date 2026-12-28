@@ -77,11 +77,21 @@ def account_detail(id):
     )
     total_in = sum((t.amount for t in transactions if t.type == 'income'), Decimal('0.00'))
     total_out = sum((t.amount for t in transactions if t.type == 'expense'), Decimal('0.00'))
+    # Compute bank-grade running balance after each transaction (anchored to live current_balance)
+    running_bal = to_money(account.current_balance)
+    statement_rows = []
+    for t in transactions:
+        statement_rows.append({'txn': t, 'balance_after': running_bal})
+        if t.type == 'income':
+            running_bal -= to_money(t.amount)
+        else:
+            running_bal += to_money(t.amount)
     return render_template(
         'account_detail.html',
         account=account,
         credit_info=_credit_metrics(account),
         transactions=transactions,
+        statement_rows=statement_rows,
         total_in=total_in,
         total_out=total_out,
     )

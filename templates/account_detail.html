@@ -91,11 +91,13 @@
                     <th class="px-4 py-3 text-left whitespace-nowrap">Kategori</th>
                     <th class="px-4 py-3 text-left">Açıklama</th>
                     <th class="px-4 py-3 text-right whitespace-nowrap">Tutar</th>
-                    <th class="px-4 py-3 text-right whitespace-nowrap">İşlem</th>
+                    <th class="px-4 py-3 text-right whitespace-nowrap">Bakiye</th>
+                    <th class="px-4 py-3 text-right whitespace-nowrap no-print">İşlem</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-700">
-                {% for tr in transactions %}
+                {% for row in statement_rows %}
+                {% set tr = row.txn %}
                 <tr class="hover:bg-gray-700/40 transition">
                     <td class="px-4 py-3 whitespace-nowrap text-gray-300">{{ tr.date|tr_date }}</td>
                     <td class="px-4 py-3 whitespace-nowrap">
@@ -110,7 +112,10 @@
                     <td class="px-4 py-3 text-right whitespace-nowrap font-semibold {{ 'text-green-400' if tr.type == 'income' else 'text-red-400' }}">
                         {{ '+' if tr.type == 'income' else '-' }}{{ tr.amount|tl }}
                     </td>
-                    <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                    <td class="px-4 py-3 text-right whitespace-nowrap font-medium {{ 'text-red-300' if row.balance_after < 0 else 'text-gray-200' }}">
+                        {{ row.balance_after|tl }}
+                    </td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap space-x-2 no-print">
                         <a href="{{ url_for('transactions.edit_transaction', id=tr.id) }}" class="text-blue-400 hover:text-blue-300 text-xs font-medium">Düzenle</a>
                         <form method="POST" action="{{ url_for('transactions.delete_transaction', id=tr.id) }}" class="inline"
                               onsubmit="return confirm('Bu hareketi silmek istediğinize emin misiniz?');">
