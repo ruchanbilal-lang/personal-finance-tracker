@@ -125,6 +125,7 @@
                 <li><a href="{{ url_for('budgets.list_budgets') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/budgets') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Bütçeler</a></li>
                 <li><a href="{{ url_for('goals.list_goals') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/goals') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Birikim Hedefleri</a></li>
                 <li><a href="{{ url_for('reports.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/reports') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Raporlar</a></li>
+                <li><a href="{{ url_for('tools.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/tools') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hesaplayıcılar</a></li>
                 <li><a href="{{ url_for('discounts.discounts') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/discounts') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">İndirimler</a></li>
                 <li><a href="{{ url_for('receipt.receipts_page') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-purple-600 text-white' if request.path.startswith('/receipts') else 'bg-purple-700/80 hover:bg-purple-600 text-white' }}">Akıllı Giriş</a></li>
                 <li class="border-t border-gray-700 my-1"></li>
@@ -218,6 +219,7 @@
           {label: 'Birikim Hedefleri', url: '{{ url_for("goals.list_goals") }}', keys: 'hedefler birikim kumbara tasarruf'},
           {label: '+ Yeni Birikim Hedefi', url: '{{ url_for("goals.add_goal") }}', keys: 'yeni hedef birikim ekle'},
           {label: 'Yıllık Finansal Rapor (PDF)', url: '{{ url_for("reports.index") }}', keys: 'rapor yıllık pdf yazdır'},
+          {label: 'Finansal Hesaplayıcılar (Kredi / Birikim / 50-30-20)', url: '{{ url_for("tools.index") }}', keys: 'hesaplayıcı kredi faiz taksit birikim 50 30 20 araçlar'},
           {label: 'İndirimler & Market Fırsatları', url: '{{ url_for("discounts.discounts") }}', keys: 'indirimler bim a101 şok migros'},
           {label: 'Akıllı Giriş (Fiş OCR / SMS)', url: '{{ url_for("receipt.receipts_page") }}', keys: 'fiş ocr sms akıllı giriş'},
           {label: 'Profil, Şifre & JSON Yedek', url: '{{ url_for("profile.index") }}', keys: 'profil şifre yedek json ayarlar'}
@@ -311,15 +313,17 @@
           window.showToast(el.getAttribute('data-msg'), el.getAttribute('data-flash'), 4000);
           el.remove();
         });
-        // Prevent accidental double-submits on POST forms (except AJAX-handled receipt-form)
+        // Prevent accidental double-submits on POST forms without stripping submitter name/value
         document.addEventListener('submit', function(e){
           var form = e.target;
           if (!form || form.id === 'receipt-form') return;
           if ((form.method || '').toUpperCase() !== 'POST') return;
           if (form.dataset.submitting === '1') { e.preventDefault(); return; }
           form.dataset.submitting = '1';
-          var btn = form.querySelector('button[type="submit"]');
-          if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
+          var btn = e.submitter || form.querySelector('button[type="submit"]');
+          if (btn) {
+            setTimeout(function(){ btn.disabled = true; btn.classList.add('opacity-60'); }, 0);
+          }
         });
         if ('serviceWorker' in navigator) {
           window.addEventListener('load', function(){

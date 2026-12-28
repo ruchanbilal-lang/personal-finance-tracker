@@ -309,3 +309,19 @@ def import_json():
         'success',
     )
     return redirect(url_for('profile.index'))
+
+
+@profile_bp.route('/delete-account', methods=['POST'])
+def delete_account():
+    """Permanently delete the authenticated user and all cascaded data after password confirmation."""
+    uid = session['user_id']
+    user = db.session.get(User, uid)
+    password = request.form.get('confirm_password', '')
+    if user is None or not user.check_password(password):
+        flash('Hesap silinemedi: mevcut şifreniz hatalı.', 'error')
+        return redirect(url_for('profile.index'))
+    db.session.delete(user)
+    db.session.commit()
+    session.clear()
+    flash('Hesabınız ve tüm verileriniz kalıcı olarak silindi.', 'success')
+    return redirect(url_for('auth.login'))

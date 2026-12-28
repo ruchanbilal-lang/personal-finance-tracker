@@ -98,4 +98,19 @@
         <button type="submit" class="bg-gray-700 hover:bg-gray-600 text-white px-3.5 py-1.5 rounded-lg text-xs font-medium transition">Yedeği Yükle</button>
     </form>
 </div>
+
+<!-- Danger Zone: Account Deletion -->
+<div class="mt-6 bg-red-950/20 border border-red-700/60 p-6 rounded-xl shadow">
+    <h3 class="text-base font-semibold text-red-300 mb-1">Tehlikeli Bölge — Hesabı Kalıcı Olarak Sil</h3>
+    <p class="text-xs text-gray-400 mb-4">Bu işlem hesabınızı ve tüm finansal kayıtlarınızı geri döndürülemez biçimde siler. Önce yukarıdan JSON yedeği almanız önerilir.</p>
+    <form method="POST" action="{{ url_for('profile.delete_account') }}"
+          onsubmit="return confirm('Hesabınızı ve tüm verilerinizi KALICI olarak silmek istediğinize emin misiniz?');"
+          class="flex flex-wrap items-center gap-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="password" name="confirm_password" required placeholder="Onay için mevcut şifreniz"
+               aria-label="Hesap silme şifre onayı"
+               class="bg-gray-800 border border-red-700/60 rounded-lg px-3 py-2 text-sm text-white w-64">
+        <button type="submit" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">Hesabı Sil</button>
+    </form>
+</div>
 {% endblock %}
