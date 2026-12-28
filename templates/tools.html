@@ -4,10 +4,10 @@
 {% block content %}
 <div class="mb-6">
     <h2 class="text-2xl font-semibold">Finansal Hesaplayıcılar</h2>
-    <p class="text-sm text-gray-400 mt-0.5">Kredi/taksit maliyeti, bileşik birikim tahmini ve 50/30/20 gelir planlama araçları.</p>
+    <p class="text-sm text-gray-400 mt-0.5">Kredi/taksit maliyeti, bileşik birikim, enflasyon karşısında reel getiri ve 50/30/20 bütçe planlayıcı.</p>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
     <!-- 1. Loan / Installment Calculator -->
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow flex flex-col">
         <h3 class="text-lg font-semibold text-white mb-1">Kredi &amp; Taksit Hesaplayıcı</h3>
@@ -75,14 +75,54 @@
         </div>
     </div>
 
-    <!-- 3. 50 / 30 / 20 Budget Rule Planner -->
+    <!-- 3. Inflation & Real Return Calculator -->
+    <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow flex flex-col">
+        <h3 class="text-lg font-semibold text-white mb-1">Enflasyon &amp; Reel Getiri Hesaplayıcı</h3>
+        <p class="text-xs text-gray-400 mb-4">Yatırımınızın enflasyon sonrası bugünkü alım gücünü ölçün.</p>
+        <div class="space-y-3 text-sm">
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label for="inf-amt" class="block text-xs text-gray-300 mb-1">Tutar (₺)</label>
+                    <input id="inf-amt" type="number" min="1" step="1000" value="100000" oninput="calcInflation()"
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                </div>
+                <div>
+                    <label for="inf-months" class="block text-xs text-gray-300 mb-1">Süre (Ay)</label>
+                    <input id="inf-months" type="number" min="1" max="240" value="12" oninput="calcInflation()"
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label for="inf-yield" class="block text-xs text-gray-300 mb-1">Yıllık Getiri (%)</label>
+                    <input id="inf-yield" type="number" min="0" step="0.5" value="40" oninput="calcInflation()"
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                </div>
+                <div>
+                    <label for="inf-rate" class="block text-xs text-gray-300 mb-1">Yıllık Enflasyon (%)</label>
+                    <input id="inf-rate" type="number" min="0" step="0.5" value="32" oninput="calcInflation()"
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                </div>
+            </div>
+        </div>
+        <div class="mt-4 pt-4 border-t border-gray-700 space-y-1.5 text-sm">
+            <div class="flex justify-between"><span class="text-gray-400">Nominal Bakiye:</span><strong id="inf-nominal" class="text-white">-</strong></div>
+            <div class="flex justify-between"><span class="text-gray-400">Bugünkü Alım Gücü:</span><strong id="inf-real" class="text-blue-400">-</strong></div>
+            <div class="flex justify-between"><span class="text-gray-400">Reel Kâr / Zarar:</span><strong id="inf-net" class="text-green-400">-</strong></div>
+        </div>
+    </div>
+
+    <!-- 4. 50 / 30 / 20 Budget Rule Planner -->
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow flex flex-col">
         <h3 class="text-lg font-semibold text-white mb-1">50 / 30 / 20 Bütçe Planlayıcı</h3>
-        <p class="text-xs text-gray-400 mb-4">Aylık net gelirinize göre ideal harcama ve tasarruf dağılımı.</p>
+        <p class="text-xs text-gray-400 mb-4">
+            Aylık net gelirinize göre ideal harcama ve tasarruf dağılımı.
+            {% if income_from_data %}<span class="text-green-400 font-medium">(Bu ayki gelirinizden dolduruldu)</span>{% endif %}
+        </p>
         <div class="space-y-3 text-sm">
             <div>
                 <label for="b-income" class="block text-xs text-gray-300 mb-1">Aylık Net Gelir (₺)</label>
-                <input id="b-income" type="number" min="0" step="500" value="45000" oninput="calcRule()"
+                <input id="b-income" type="number" min="0" step="500" value="{{ '%.0f'|format(prefilled_income|default(45000)) }}" oninput="calcRule()"
                        class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
             </div>
         </div>
@@ -131,12 +171,28 @@ function calcSavings(){
   document.getElementById('sv-principal').textContent = tl(principal);
   document.getElementById('sv-gain').textContent = tl(Math.max(0, bal - principal));
 }
+function calcInflation(){
+  var P = Math.max(0, parseFloat(document.getElementById('inf-amt').value) || 0);
+  var n = Math.max(1, parseInt(document.getElementById('inf-months').value, 10) || 1);
+  var y = Math.max(0, parseFloat(document.getElementById('inf-yield').value) || 0) / 100.0;
+  var inf = Math.max(0, parseFloat(document.getElementById('inf-rate').value) || 0) / 100.0;
+  var years = n / 12.0;
+  var nominal = P * Math.pow(1 + y, years);
+  var realVal = nominal / Math.pow(1 + inf, years);
+  var netDiff = realVal - P;
+  var pct = P > 0 ? (netDiff / P * 100.0) : 0;
+  document.getElementById('inf-nominal').textContent = tl(nominal);
+  document.getElementById('inf-real').textContent = tl(realVal);
+  var netEl = document.getElementById('inf-net');
+  netEl.textContent = (netDiff >= 0 ? '+' : '') + tl(netDiff) + ' (' + (pct >= 0 ? '+' : '') + '%' + pct.toFixed(1).replace('.', ',') + ')';
+  netEl.className = netDiff >= 0 ? 'text-green-400' : 'text-red-400';
+}
 function calcRule(){
   var inc = Math.max(0, parseFloat(document.getElementById('b-income').value) || 0);
   document.getElementById('b-needs').textContent = tl(inc * 0.5);
   document.getElementById('b-wants').textContent = tl(inc * 0.3);
   document.getElementById('b-save').textContent = tl(inc * 0.2);
 }
-calcLoan(); calcSavings(); calcRule();
+calcLoan(); calcSavings(); calcInflation(); calcRule();
 </script>
 {% endblock %}

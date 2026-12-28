@@ -6,14 +6,14 @@ Flask, SQLAlchemy (`Numeric(12, 2)` / `Decimal`), Alembic ve PWA destekli çok k
 - **Ana Sayfa (Dashboard):** 12 aylık dönem seçici, hızlı aksiyon çubuğu, KPI kartları, harcama kategorileri, 6 aylık net nakit akışı ve aylık harcama grafikleri, son hareketler, yaklaşan/gecikmiş ödemelerde tek tık ödeme/tahsilat, birikim hedefleri özeti ve Türkçe finansal içgörüler.
 - **Hesaplar & Transfer:** Banka / Nakit / Kredi Kartı hesap yönetimi, hesap türüne göre varlık dağılımı, varsayılan hesap seçimi, yazdırılabilir hesap ekstresi detay sayfası (`/accounts/<id>`), bakiye doğrulama ve atomik hesaplar arası transfer (`/accounts/transfer`).
 - **Hareketler:** Gelir/Gider ekleme, düzenleme, silme, 1-tık hızlı filtre çipleri (Bu Ay / Geçen Ay / Son 30 Gün / Sadece Gelir-Gider), tür/tarih/kategori/hesap filtreleme, toplu kategori değiştirme/silme, özet bandı, sayfalama, UTF-8 BOM Türkçe Excel & CSV dışa aktarma, toplu CSV içe aktarma (`/transactions/import`).
-- **Ödemeler & Tekrarlayan Faturalar:** Gecikmiş/Bekleyen/Ödenen durum filtreleri, öderken hesap seçimi, aylık otomatik tekrarlayan faturalar (`is_recurring`) ve tek tık `+1 Ay` kopyalama.
-- **Borçlar & Alacaklar:** `Borç` (gider) / `Alacak` (gelir) yön ayrımı, kişi/kurum takibi ve 1–36 aylık otomatik taksit planı oluşturucu.
-- **Bütçeler:** Aylık kategori limitleri, gerçek harcama / kalan / aşım ilerleme çubukları, geçmiş ay inceleme ve tek tık "Geçen Aydan Kopyala".
+- **Ödemeler & Tekrarlayan Faturalar:** Gecikmiş/Bekleyen/Ödenen durum filtreleri, öderken hesap seçimi, hatalı ödeme işaretlemelerini tek tıkla geri alma (`↺ Geri Al`), aylık otomatik tekrarlayan faturalar (`is_recurring`) ve tek tık `+1 Ay` kopyalama.
+- **Borçlar & Alacaklar:** `Borç` (gider) / `Alacak` (gelir) yön ayrımı, kişi/kurum bazlı bekleyen özet ve tıkla-filtrele çipleri, 1–36 aylık otomatik taksit planı oluşturucu ve geri alma (`↺ Geri Al`).
+- **Bütçeler:** Aylık kategori limitleri, gerçek harcama / kalan / aşım ilerleme çubukları, kategoriden hareketlere tek tıkla geçiş, geçmiş/gelecek ay seçimi, tekrar kayıt engeli ve "Geçen Aydan Kopyala".
 - **Birikim Hedefleri (`/goals`):** Hedef tutar, ilerleme çubuğu, hedef tarihe göre aylık gereken birikim ve hesaptan katkı ekleme.
 - **Düzenli Gelir & Giderler (`/recurring`):** Aylık sabit maaş, kira ve abonelik kuralları; vadesi gelenleri tek tıkla hesaplara işleme ve Dashboard bildirimi.
-- **Yıllık Raporlar & 30 Günlük Nakit Akışı Tahmini (`/reports`):** Önümüzdeki 30 günlük bakiye projeksiyonu ve nakit sıkışıklığı uyarısı (`/api/forecast` API'si ile), 12 aylık Gelir/Gider karşılaştırma grafiği, kategori dağılımı (hareketlere drill-down), hesap akışları, Finansal Sağlık göstergeleri (acil durum güvencesi / borç-varlık oranı) ve yazdırılabilir PDF baskı stili.
-- **Finansal Hesaplayıcılar (`/tools`):** Kredi & taksit maliyeti, bileşik birikim tahmini ve 50/30/20 bütçe planlayıcı.
-- **Akıllı Veri Girişi (`/receipts`):** Fiş OCR + banka SMS ayrıştırma (düzenlenebilir önizleme kartı ile).
+- **Yıllık Raporlar & 30 Günlük Nakit Akışı Tahmini (`/reports`):** Önümüzdeki 30 günlük bakiye projeksiyonu ve Dashboard/Rapor nakit sıkışıklığı uyarısı (`/api/forecast` API'si ile), 12 aylık Gelir/Gider karşılaştırma grafiği, kategori dağılımı (hareketlere drill-down), hesap akışları, Finansal Sağlık göstergeleri (acil durum güvencesi / borç-varlık oranı) ve yazdırılabilir PDF baskı stili.
+- **Finansal Hesaplayıcılar (`/tools`):** Kredi & taksit maliyeti, bileşik birikim tahmini, enflasyon & reel getiri hesaplayıcı ve gerçek aylık gelirle otomatik dolan 50/30/20 bütçe planlayıcı.
+- **Akıllı Veri Girişi (`/receipts`):** Fiş OCR + 14 Türk bankasını tanıyan SMS ayrıştırma (düzenlenebilir önizleme kartı ile).
 - **Market İndirimleri (`/discounts`):** BİM, A101, ŞOK, Migros gerçek katalog tarama, fiyat/indirim sıralama ve arka plan yenileme.
 - **Profil & Güvenlik (`/profile`):** Şifre ve e-posta güncelleme, tam JSON yedek indirme & geri yükleme, şifre onaylı kalıcı hesap silme, `Ctrl+K` hızlı komut paleti ve Koyu/Açık tema desteği.
 

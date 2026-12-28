@@ -28,11 +28,19 @@ import datetime
 # "merchant" group; it will NOT capture the amount -- that's done separately.
 _BANK_PATTERNS = [
     (re.compile(r"ziraat\s*banka", re.I), "Ziraat Bankası"),
-    (re.compile(r"garanti\s*(?:banka|g\s*?b)", re.I), "Garanti Bankası"),
+    (re.compile(r"garanti\s*(?:banka|bbva|g\s*?b)", re.I), "Garanti Bankası"),
     (re.compile(r"iş\s*banka|is\s*banka", re.I), "İş Bankası"),
     (re.compile(r"yapı\s*kredi|yapi\s*kredi", re.I), "Yapı Kredi"),
     (re.compile(r"akbank", re.I), "Akbank"),
-    (re.compile(r"halk\s*banka", re.I), "Halkbank"),
+    (re.compile(r"halk\s*banka|halkbank", re.I), "Halkbank"),
+    (re.compile(r"vakıf\s*bank|vakif\s*bank", re.I), "VakıfBank"),
+    (re.compile(r"qnb\s*finans|finansbank", re.I), "QNB Finansbank"),
+    (re.compile(r"deniz\s*bank", re.I), "DenizBank"),
+    (re.compile(r"enpara", re.I), "Enpara"),
+    (re.compile(r"\bteb\b|türk\s*ekonomi\s*bank", re.I), "TEB"),
+    (re.compile(r"\bing\s*bank|\bing\b", re.I), "ING"),
+    (re.compile(r"kuveyt\s*türk|kuveyt\s*turk", re.I), "Kuveyt Türk"),
+    (re.compile(r"papara", re.I), "Papara"),
 ]
 
 # Amount regex -- captures Turkish-format numbers: 1.234,56 or 234,56 or 500
@@ -67,24 +75,29 @@ def _to_float(num: str) -> float:
     return float(s)
 
 
-# Common Turkish merchant/category keywords.
+# Common Turkish merchant/category keywords (supports both ASCII & Turkish diacritics).
 _MERCHANT_CATEGORY_MAP = {
-    "market": ["bim", "a101", "sok", "migros", "seyir", "market"],
-    "bills": ["fatura", "elektrik", "su", "gaz", "internet", "abon"],
-    "fuel": ["akaryakit", "benzin", "motorin", "petrol", "istasyon", "otomotiv"],
-    "debt": ["kredi", "taksit", "borc", "odunc"],
-    "transport": ["metro", "otobus", "taksi", "taxi", "ulasim", "kart"],
-    "health": ["eczane", "pharmacy", "hastane", "doktor"],
-    "entertainment": ["sinema", "konser", "oyun", "mutfak"],
+    "market": ["bim", "bİm", "a101", "sok", "şok", "migros", "carrefour", "seyir", "market", "getir", "yemeksepeti"],
+    "entertainment": ["sinema", "konser", "oyun", "spotify", "netflix", "youtube"],
+    "fuel": ["akaryakit", "akaryakıt", "benzin", "motorin", "petrol", "opet", "shell", "istasyon", "otomotiv"],
+    "health": ["eczane", "pharmacy", "hastane", "doktor", "sağlık", "saglik"],
+    "transport": ["metro", "otobus", "otobüs", "taksi", "taxi", "ulasim", "ulaşım", "bilet", "thy", "pegasus"],
+    "personal": ["trendyol", "hepsiburada", "lcw", "zara", "giyim", "kozmetik"],
+    "bills": ["fatura", "elektrik", "doğalgaz", "dogalgaz", "su ", "internet", "turkcell", "vodafone", "türk telekom", "abon"],
+    "debt": ["taksit", "borc", "borç", "odunc", "ödünç"],
 }
 
 
-def _guess_category(merchant: Optional[str], bank: Optional[str]) -> str:
-    text = f"{merchant or ''} {bank or ''}".lower()
-    for category, keywords in _MERCHANT_CATEGORY_MAP.items():
-        for kw in keywords:
-            if kw in text:
-                return category.title()
+def _guess_category(merchant: Optional[str], bank: Optional[str], raw_message: str = "") -> str:
+    # Prefer merchant text first; fall back to full message (excluding bank name so "kredi kartı" doesn't misclassify).
+    for source in (merchant or "", re.sub(r"kredi\s*kart\w*", "", raw_message or "", flags=re.I)):
+        text = source.lower()
+        if not text:
+            continue
+        for category, keywords in _MERCHANT_CATEGORY_MAP.items():
+            for kw in keywords:
+                if kw.lower() in text:
+                    return category.title()
     return "Market"
 
 
@@ -214,7 +227,7 @@ def parse_bank_sms(message: str) -> Dict:
         "date": _find_date(message),
         "card_last4": card_last4,
         "merchant": merchant,
-        "category": _guess_category(merchant, bank_name),
+        "category": _guess_category(merchant, bank_name, message),
         "account": "",
         "raw": message.strip()[:500],
     }
