@@ -94,6 +94,8 @@ class UpcomingPayment(db.Model):
     due_date = db.Column(db.Date, nullable=False)
     status = db.Column(db.String(10), default='pending')  # 'pending' or 'paid'
     category = db.Column(db.String(50), nullable=False)
+    direction = db.Column(db.String(12), default='payable', nullable=False)  # 'payable' (borç/ödeme) | 'receivable' (alacak)
+    counterparty = db.Column(db.String(100), nullable=True)
 
 
 class Budget(db.Model):

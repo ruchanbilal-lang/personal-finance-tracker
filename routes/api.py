@@ -363,7 +363,9 @@ def list_payments():
         .order_by(UpcomingPayment.due_date.asc()).all()
     return jsonify([
         {'id': p.id, 'title': p.title, 'amount': float(p.amount),
-         'due_date': p.due_date.isoformat(), 'status': p.status, 'category': p.category}
+         'due_date': p.due_date.isoformat(), 'status': p.status,
+         'category': p.category, 'direction': p.direction,
+         'counterparty': p.counterparty}
         for p in items
     ])
 
@@ -373,13 +375,19 @@ def list_debts():
     uid, err, code = _require_login()
     if err:
         return err, code
+    from sqlalchemy import or_
     items = UpcomingPayment.query.filter(
         UpcomingPayment.user_id == uid,
-        debt_category_filter(UpcomingPayment.category),
+        or_(
+            debt_category_filter(UpcomingPayment.category),
+            UpcomingPayment.direction == 'receivable',
+        ),
     ).order_by(UpcomingPayment.due_date.asc()).all()
     return jsonify([
         {'id': p.id, 'title': p.title, 'amount': float(p.amount),
-         'due_date': p.due_date.isoformat(), 'status': p.status, 'category': p.category}
+         'due_date': p.due_date.isoformat(), 'status': p.status,
+         'category': p.category, 'direction': p.direction,
+         'counterparty': p.counterparty}
         for p in items
     ])
 

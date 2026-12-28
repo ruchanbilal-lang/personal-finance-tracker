@@ -1,27 +1,46 @@
 {% extends "base.html" %}
-{% block title %}Yeni Borç/Alacak{% endblock %}
+{% block title %}Yeni Borç / Alacak - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
-<h2 class="text-2xl font-semibold mb-4">Yeni Borç/Alacak Ekle</h2>
-<form method="POST" class="bg-gray-800 p-6 rounded shadow max-w-md">
+<h2 class="text-2xl font-semibold mb-4">Yeni Borç / Alacak Ekle</h2>
+<form method="POST" class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow max-w-md space-y-4">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Başlık</label>
-        <input type="text" name="title" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    <div>
+        <label for="ad-dir" class="block text-gray-300 text-sm mb-1">Tür (Yön)</label>
+        <select id="ad-dir" name="direction" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+            <option value="payable">Borç (Ödeyeceğim)</option>
+            <option value="receivable">Alacak (Tahsil Edeceğim)</option>
+        </select>
     </div>
-    <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Miktar</label>
-        <input type="number" step="0.01" name="amount" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    <div>
+        <label for="ad-title" class="block text-gray-300 text-sm mb-1">Başlık</label>
+        <input id="ad-title" type="text" name="title" required placeholder="Örn: Kredi Kartı Taksiti / Ödünç"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
-    <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Son Tarih</label>
-        <input type="date" name="due_date" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    <div>
+        <label for="ad-cp" class="block text-gray-300 text-sm mb-1">Kişi / Kurum</label>
+        <input id="ad-cp" type="text" name="counterparty" placeholder="Örn: Ahmet Yılmaz / Garanti BBVA"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
-    <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Kategori</label>
-        <input type="text" name="category" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    <div>
+        <label for="ad-amt" class="block text-gray-300 text-sm mb-1">Tutar (₺)</label>
+        <input id="ad-amt" type="number" step="0.01" min="0.01" name="amount" required
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
-    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2 rounded">Kaydet</button>
-    <a href="{{ url_for('debts.list_debts') }}" class="block text-center mt-2 text-gray-400 hover:text-white">İptal</a>
+    <div>
+        <label for="ad-due" class="block text-gray-300 text-sm mb-1">Vade Tarihi</label>
+        <input id="ad-due" type="date" name="due_date" required value="{{ today.isoformat() }}"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+    </div>
+    <div>
+        <label for="ad-cat" class="block text-gray-300 text-sm mb-1">Kategori</label>
+        <input id="ad-cat" type="text" name="category" list="debt-cat-list" required value="Borç"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+        <datalist id="debt-cat-list">
+            <option value="Borç"><option value="Kredi"><option value="Alacak"><option value="Kredi Kartı">
+        </datalist>
+    </div>
+    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-medium transition">Kaydet</button>
+    <a href="{{ url_for('debts.list_debts') }}" class="block text-center text-sm text-gray-400 hover:text-white">İptal</a>
 </form>
 {% endblock %}

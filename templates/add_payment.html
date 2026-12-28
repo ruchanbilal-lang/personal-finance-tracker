@@ -1,27 +1,40 @@
 {% extends "base.html" %}
-{% block title %}Yeni Ödeme{% endblock %}
+{% block title %}Yeni Ödeme - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
 <h2 class="text-2xl font-semibold mb-4">Yeni Ödeme Ekle</h2>
-<form method="POST" class="bg-gray-800 p-6 rounded shadow max-w-md">
+<form method="POST" class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow max-w-md space-y-4">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Başlık</label>
-        <input type="text" name="title" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    <div>
+        <label for="ap-title" class="block text-gray-300 text-sm mb-1">Başlık</label>
+        <input id="ap-title" type="text" name="title" required placeholder="Örn: Elektrik Faturası"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
-    <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Miktar</label>
-        <input type="number" step="0.01" name="amount" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    <div>
+        <label for="ap-cp" class="block text-gray-300 text-sm mb-1">Kişi / Kurum (İsteğe bağlı)</label>
+        <input id="ap-cp" type="text" name="counterparty" placeholder="Örn: Enerjisa"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
-    <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Son Tarih</label>
-        <input type="date" name="due_date" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    <div>
+        <label for="ap-amount" class="block text-gray-300 text-sm mb-1">Tutar (₺)</label>
+        <input id="ap-amount" type="number" step="0.01" min="0.01" name="amount" required
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
-    <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Kategori</label>
-        <input type="text" name="category" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    <div>
+        <label for="ap-due" class="block text-gray-300 text-sm mb-1">Son Tarih</label>
+        <input id="ap-due" type="date" name="due_date" required value="{{ today.isoformat() }}"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
-    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2 rounded">Kaydet</button>
-    <a href="{{ url_for('payments.list_payments') }}" class="block text-center mt-2 text-gray-400 hover:text-white">İptal</a>
+    <div>
+        <label for="ap-cat" class="block text-gray-300 text-sm mb-1">Kategori</label>
+        <input id="ap-cat" type="text" name="category" list="pay-cat-list" required placeholder="Faturalar"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+        <datalist id="pay-cat-list">
+            <option value="Faturalar"><option value="Kira"><option value="Abonelik">
+            <option value="Kredi"><option value="Sigorta"><option value="Diğer">
+        </datalist>
+    </div>
+    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-medium transition">Kaydet</button>
+    <a href="{{ url_for('payments.list_payments') }}" class="block text-center text-sm text-gray-400 hover:text-white">İptal</a>
 </form>
 {% endblock %}

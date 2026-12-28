@@ -2,9 +2,33 @@
 {% block title %}Ödemeler - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
-<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-5">
     <h2 class="text-2xl font-semibold">Ödemeler</h2>
     <a href="{{ url_for('payments.add_payment') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Ödeme Ekle</a>
+</div>
+
+<!-- Summary Cards -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Bekleyen Toplam</p>
+        <p class="text-xl font-bold text-yellow-400 mt-1">{{ pending_total|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Gecikmiş Toplam</p>
+        <p class="text-xl font-bold text-red-400 mt-1">{{ overdue_total|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Ödenen Toplam</p>
+        <p class="text-xl font-bold text-green-400 mt-1">{{ paid_total|tl }}</p>
+    </div>
+</div>
+
+<!-- Status Filter Pills -->
+<div class="flex flex-wrap gap-2 mb-4 text-sm">
+    <a href="{{ url_for('payments.list_payments', status='all') }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-green-600 text-white font-medium' if status_filter == 'all' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Tümü</a>
+    <a href="{{ url_for('payments.list_payments', status='pending') }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-yellow-600 text-white font-medium' if status_filter == 'pending' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Bekleyen</a>
+    <a href="{{ url_for('payments.list_payments', status='overdue') }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-red-600 text-white font-medium' if status_filter == 'overdue' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Gecikmiş</a>
+    <a href="{{ url_for('payments.list_payments', status='paid') }}" class="px-3 py-1.5 rounded-full transition {{ 'bg-emerald-600 text-white font-medium' if status_filter == 'paid' else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700' }}">Ödenen</a>
 </div>
 
 {% if payments %}
@@ -14,6 +38,7 @@
             <tr>
                 <th class="px-4 py-3 text-left">Başlık</th>
                 <th class="px-4 py-3 text-left">Kategori</th>
+                <th class="px-4 py-3 text-left whitespace-nowrap">Kişi / Kurum</th>
                 <th class="px-4 py-3 text-left whitespace-nowrap">Son Tarih</th>
                 <th class="px-4 py-3 text-right whitespace-nowrap">Tutar</th>
                 <th class="px-4 py-3 text-left whitespace-nowrap">Durum</th>
@@ -26,6 +51,7 @@
             <tr class="hover:bg-gray-700/40 transition {{ 'opacity-60' if pay.status == 'paid' else ('bg-red-950/20' if is_overdue else '') }}">
                 <td class="px-4 py-3 font-medium text-white whitespace-nowrap">{{ pay.title }}</td>
                 <td class="px-4 py-3 text-gray-300 whitespace-nowrap">{{ pay.category }}</td>
+                <td class="px-4 py-3 text-gray-400 whitespace-nowrap">{{ pay.counterparty or '-' }}</td>
                 <td class="px-4 py-3 whitespace-nowrap {{ 'text-red-300 font-medium' if is_overdue else 'text-gray-300' }}">{{ pay.due_date|tr_date }}</td>
                 <td class="px-4 py-3 text-right font-semibold text-white whitespace-nowrap">{{ pay.amount|tl }}</td>
                 <td class="px-4 py-3 whitespace-nowrap">
@@ -37,18 +63,28 @@
                         <span class="inline-block bg-yellow-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">Bekliyor</span>
                     {% endif %}
                 </td>
-                <td class="px-4 py-3 text-right whitespace-nowrap space-x-3">
-                    {% if pay.status == 'pending' %}
-                    <form method="POST" action="{{ url_for('payments.mark_payment_paid', id=pay.id) }}" class="inline">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="text-green-400 hover:text-green-300 text-sm font-medium">✓ Ödendi İşaretle</button>
-                    </form>
-                    {% endif %}
-                    <form method="POST" action="{{ url_for('payments.delete_payment', id=pay.id) }}" class="inline"
-                          onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">Sil</button>
-                    </form>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                    <div class="inline-flex items-center gap-2">
+                        {% if pay.status == 'pending' %}
+                        <form method="POST" action="{{ url_for('payments.mark_payment_paid', id=pay.id) }}" class="inline-flex items-center gap-1.5">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            {% if accounts %}
+                            <select name="account_id" aria-label="Ödeme hesabı" class="bg-gray-700 border border-gray-600 rounded px-1.5 py-1 text-xs text-gray-200 max-w-[130px]">
+                                {% for acc in accounts %}
+                                <option value="{{ acc.id }}" {% if acc.is_default %}selected{% endif %}>{{ acc.name }}</option>
+                                {% endfor %}
+                            </select>
+                            {% endif %}
+                            <button type="submit" class="text-green-400 hover:text-green-300 text-xs font-semibold px-2 py-1 rounded bg-green-900/40 border border-green-600/40">✓ Öde</button>
+                        </form>
+                        {% endif %}
+                        <a href="{{ url_for('payments.edit_payment', id=pay.id) }}" class="text-blue-400 hover:text-blue-300 text-sm font-medium">Düzenle</a>
+                        <form method="POST" action="{{ url_for('payments.delete_payment', id=pay.id) }}" class="inline"
+                              onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">Sil</button>
+                        </form>
+                    </div>
                 </td>
             </tr>
             {% endfor %}
@@ -57,9 +93,9 @@
 </div>
 {% else %}
 <div class="bg-gray-800 border border-gray-700 p-8 rounded-xl text-center">
-    <p class="text-gray-300 font-medium mb-1">Yaklaşan ödeme kaydı yok.</p>
+    <p class="text-gray-300 font-medium mb-1">Bu filtreye uyan ödeme kaydı yok.</p>
     <p class="text-gray-500 text-sm mb-4">Fatura ve düzenli ödemelerinizi ekleyerek vadesi yaklaşanları takip edin.</p>
-    <a href="{{ url_for('payments.add_payment') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium">İlk Ödemeyi Ekle</a>
+    <a href="{{ url_for('payments.add_payment') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Yeni Ödeme Ekle</a>
 </div>
 {% endif %}
 {% endblock %}

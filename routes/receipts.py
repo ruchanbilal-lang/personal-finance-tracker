@@ -8,7 +8,7 @@ All endpoints require a logged-in session.
     POST /api/parse-sms/commit     → commit the parsed SMS as a Transaction
 """
 import logging
-from datetime import date
+from datetime import date, datetime
 from typing import Optional
 
 from flask import Blueprint, jsonify, render_template, request, session
@@ -130,19 +130,23 @@ def api_parse_sms():
     if request.method == 'GET':
         message = request.args.get('message', '')
         parsed = parse_bank_sms(message) if parse_bank_sms else {}
+        if parsed.get('date') and hasattr(parsed['date'], 'isoformat'):
+            parsed = dict(parsed)
+            parsed['date'] = parsed['date'].isoformat()
         return jsonify(parsed)
 
-    # POST — optional commit
+    # POST — optional commit (supports editable preview overrides from UI)
     json_body = request.get_json(silent=True) or {}
     message = request.form.get('message') or json_body.get('message', '')
-    if not message:
+    should_commit = request.form.get('commit') or json_body.get('commit')
+    if not message and not should_commit:
         return jsonify(error='message is required'), 400
 
-    parsed = parse_bank_sms(message) if parse_bank_sms else {}
+    parsed = parse_bank_sms(message) if (parse_bank_sms and message) else {}
 
-    should_commit = request.form.get('commit') or json_body.get('commit')
     if should_commit:
-        sms_amount = parse_money(parsed.get('amount'))
+        override_amount = request.form.get('amount') or json_body.get('amount')
+        sms_amount = parse_money(override_amount) if override_amount not in (None, '') else parse_money(parsed.get('amount'))
         if sms_amount is None:
             return jsonify(error='could not parse amount from SMS'), 422
         raw_acc_id = request.form.get('account_id') or json_body.get('account_id')
@@ -156,22 +160,36 @@ def api_parse_sms():
             account = _default_account(uid)
         if account is None:
             return jsonify(error='account required'), 403
+
+        override_cat = (request.form.get('category') or json_body.get('category') or '').strip()
+        override_desc = (request.form.get('description') or json_body.get('description') or '').strip()
+        override_date_str = (request.form.get('date') or json_body.get('date') or '').strip()
+        txn_date = parsed.get('date') or date.today()
+        if override_date_str:
+            try:
+                txn_date = datetime.strptime(override_date_str, '%Y-%m-%d').date()
+            except ValueError:
+                pass
+
         try:
             txn = Transaction(
                 user_id=uid,
                 account_id=account.id,
                 type='expense',
                 amount=sms_amount,
-                category=(parsed.get('category') or 'Market')[:50],
-                description=(f"SMS: {parsed.get('bank') or 'banka'} — "
-                             f"{parsed.get('merchant') or 'harcama'}")[:200],
-                date=parsed.get('date') or date.today(),
+                category=(override_cat or parsed.get('category') or 'Market')[:50],
+                description=(override_desc or (
+                    f"SMS: {parsed.get('bank') or 'banka'} — "
+                    f"{parsed.get('merchant') or 'harcama'}"
+                ))[:200],
+                date=txn_date,
             )
             db.session.add(txn)
             account.current_balance -= sms_amount
             db.session.add(account)
             db.session.commit()
-            return jsonify(ok=True, transaction_id=txn.id, parsed=parsed), 201
+            return jsonify(ok=True, transaction_id=txn.id, account=account.name,
+                           amount=float(sms_amount), category=txn.category, parsed=parsed), 201
         except Exception:
             db.session.rollback()
             return jsonify(error='commit failed'), 500

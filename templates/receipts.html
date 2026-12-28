@@ -1,54 +1,50 @@
 {% extends "base.html" %}
-{% block title %}Akıllı Veri Girişi{% endblock %}
+{% block title %}Akıllı Veri Girişi - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
 <h2 class="text-2xl font-semibold mb-4">Akıllı Veri Girişi</h2>
 {% if not ocr_available %}
-<div class="bg-yellow-900/40 border border-yellow-600 text-yellow-200 rounded p-3 mb-4 text-sm">
+<div class="bg-yellow-900/40 border border-yellow-600 text-yellow-200 rounded-xl p-3 mb-4 text-sm">
     OCR servisi aktif değil. <code>pip install pytesseract pillow</code> kurarak fiş fotoğrafı taramasını etkinleştirebilirsiniz.
 </div>
 {% endif %}
 
-<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
     <!-- Receipt OCR -->
-    <div class="bg-gray-800 p-6 rounded shadow">
+    <div class="bg-gray-800 border border-gray-700/70 p-6 rounded-xl shadow">
         <h3 class="text-lg font-semibold mb-3 text-white">Fiş Yükle (OCR)</h3>
         <form id="receipt-form" method="POST" action="{{ url_for('receipt.upload_receipt') }}"
               enctype="multipart/form-data" class="space-y-3">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div>
-                <label class="block text-gray-300 mb-1">Fiş dosyası (jpg/png/pdf)</label>
-                <input type="file" name="receipt_file" accept="image/*,application/pdf" required
-                       class="w-full text-white bg-gray-700 rounded p-2">
+                <label for="rc-file" class="block text-gray-300 text-sm mb-1">Fiş dosyası (jpg, png, pdf)</label>
+                <input id="rc-file" type="file" name="receipt_file" accept="image/*,application/pdf" required
+                       class="w-full text-sm text-gray-200 bg-gray-700 border border-gray-600 rounded-lg p-2 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-purple-600 file:text-white file:text-xs hover:file:bg-purple-500">
             </div>
             <div>
-                <label class="block text-gray-300 mb-1">Hesap</label>
-                <select name="account_id" required class="w-full bg-gray-700 rounded p-2 text-white">
-                    <option value="" disabled selected>Seçin…</option>
+                <label for="rc-acc" class="block text-gray-300 text-sm mb-1">Hesap</label>
+                <select id="rc-acc" name="account_id" required class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 text-white text-sm">
                     {% for acc in accounts %}
-                    <option value="{{ acc.id }}">{{ acc.name }} ({{ acc.type|account_type_tr }})</option>
+                    <option value="{{ acc.id }}" {% if acc.is_default %}selected{% endif %}>{{ acc.name }} ({{ acc.type|account_type_tr }})</option>
                     {% endfor %}
                 </select>
             </div>
 
-            <!-- Manual entry fields: always visible; used when OCR cannot find a price.
-                 On a successful OCR save the backend ignores these (the scanned
-                 price takes priority) but the user can still pre-fill them. -->
-            <div class="border-t border-gray-600 pt-3 mt-1">
+            <div class="border-t border-gray-700 pt-3 mt-1">
                 <p class="text-xs text-gray-400 mb-2">
-                    <span class="text-yellow-400">⚠️ Manuel giriş (fişten fiyat çıkarılamazsa otomatik görünür):</span><br>
-                    OCR fiyatı bulamazsa aşağıdaki alanları doldurup tekrar <em>Tara &amp; Kaydet</em> butonuna basın.
+                    <span class="text-yellow-400 font-medium">Manuel giriş (isteğe bağlı / OCR fiyatı bulamazsa):</span>
+                    Gerekirse alanları doldurup <em>Tara &amp; Kaydet</em> butonuna basın.
                 </p>
                 <div class="grid grid-cols-2 gap-2 mb-2">
                     <div>
-                        <label class="block text-gray-300 mb-1 text-xs">Tutar (₺)</label>
-                        <input type="number" name="manual_amount" min="0.01" step="0.01"
-                               class="w-full bg-gray-700 rounded p-2 text-white" placeholder="150.00">
+                        <label for="rc-amt" class="block text-gray-300 mb-1 text-xs">Tutar (₺)</label>
+                        <input id="rc-amt" type="number" name="manual_amount" min="0.01" step="0.01"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 text-white text-sm" placeholder="150,00">
                     </div>
                     <div>
-                        <label class="block text-gray-300 mb-1 text-xs">Kategori</label>
-                        <input type="text" name="manual_category" list="category-list"
-                               class="w-full bg-gray-700 rounded p-2 text-white" placeholder="Market">
+                        <label for="rc-cat" class="block text-gray-300 mb-1 text-xs">Kategori</label>
+                        <input id="rc-cat" type="text" name="manual_category" list="category-list"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 text-white text-sm" placeholder="Market">
                         <datalist id="category-list">
                             <option value="Market"><option value="Faturalar">
                             <option value="Yakıt"><option value="Sağlık">
@@ -58,27 +54,63 @@
                     </div>
                 </div>
                 <div class="mb-2">
-                    <label class="block text-gray-300 mb-1 text-xs">Açıklama</label>
-                    <input type="text" name="description"
-                           class="w-full bg-gray-700 rounded p-2 text-white"
+                    <label for="rc-desc" class="block text-gray-300 mb-1 text-xs">Açıklama</label>
+                    <input id="rc-desc" type="text" name="description"
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 text-white text-sm"
                            placeholder="Örn: Migros alışverişi">
                 </div>
             </div>
 
-            <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2 rounded">Tara &amp; Kaydet</button>
+            <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-medium transition">Tara &amp; Kaydet</button>
         </form>
 
         <div id="receipt-result" class="mt-3 text-sm text-gray-400 hidden"></div>
     </div>
 
-    <!-- Bank SMS -->
-    <div class="bg-gray-800 p-6 rounded shadow">
+    <!-- Bank SMS (Editable Preview Card instead of raw JSON) -->
+    <div class="bg-gray-800 border border-gray-700/70 p-6 rounded-xl shadow flex flex-col">
         <h3 class="text-lg font-semibold mb-3 text-white">Banka SMS Analizi</h3>
-        <textarea id="sms-text" rows="4" placeholder="Banka SMS'i yapıştırın…"
-                  class="w-full bg-gray-700 rounded p-2 text-white"></textarea>
-        <div class="flex gap-2 mt-2">
-            <button onclick="previewSms()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 rounded">Analiz Et</button>
-            <button onclick="commitSms()" class="flex-1 bg-green-600 hover:bg-green-700 text-white py-2 rounded">Hareket Olarak Kaydet</button>
+        <label for="sms-text" class="block text-gray-300 text-sm mb-1">Banka SMS metni</label>
+        <textarea id="sms-text" rows="3" placeholder="Örn: Ziraat Bankası 1234 nolu kartınızdan 245,50 TL harcama yapılmıştır. Mağaza: BİM"
+                  class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2.5 text-white text-sm"></textarea>
+        <button type="button" onclick="previewSms()" class="mt-3 w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg text-sm font-medium transition">SMS'i Analiz Et</button>
+
+        <!-- Editable preview card populated after analysis -->
+        <div id="sms-preview-card" class="mt-4 pt-4 border-t border-gray-700 space-y-3">
+            <p id="sms-badge-row" class="text-xs text-gray-400">Analiz sonrası alanlar otomatik doldurulur; kaydetmeden önce düzenleyebilirsiniz.</p>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label for="sms-amount" class="block text-gray-300 mb-1 text-xs">Tutar (₺)</label>
+                    <input id="sms-amount" type="number" step="0.01" min="0.01" placeholder="0,00"
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 text-white text-sm">
+                </div>
+                <div>
+                    <label for="sms-category" class="block text-gray-300 mb-1 text-xs">Kategori</label>
+                    <input id="sms-category" type="text" list="category-list" placeholder="Market"
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 text-white text-sm">
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label for="sms-account" class="block text-gray-300 mb-1 text-xs">Hesap</label>
+                    <select id="sms-account" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 text-white text-sm">
+                        {% for acc in accounts %}
+                        <option value="{{ acc.id }}" {% if acc.is_default %}selected{% endif %}>{{ acc.name }} ({{ acc.type|account_type_tr }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="sms-date" class="block text-gray-300 mb-1 text-xs">Tarih</label>
+                    <input id="sms-date" type="date" value="{{ today.isoformat() }}"
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 text-white text-sm">
+                </div>
+            </div>
+            <div>
+                <label for="sms-desc" class="block text-gray-300 mb-1 text-xs">Açıklama</label>
+                <input id="sms-desc" type="text" placeholder="Banka / Mağaza açıklaması"
+                       class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 text-white text-sm">
+            </div>
+            <button type="button" onclick="commitSms()" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg text-sm font-medium transition">Hareket Olarak Kaydet</button>
         </div>
         <div id="sms-result" class="mt-3 text-sm text-gray-400"></div>
     </div>
@@ -92,23 +124,71 @@ function _csrfHeaders(extra){
   return h;
 }
 function previewSms(){
-  const msg = document.getElementById('sms-text').value;
+  const msg = document.getElementById('sms-text').value.trim();
+  const resEl = document.getElementById('sms-result');
+  if (!msg) {
+    resEl.className = 'mt-3 text-sm text-yellow-400';
+    resEl.textContent = 'Lütfen önce bir banka SMS metni yapıştırın.';
+    return;
+  }
   fetch('{{ url_for("receipt.api_parse_sms") }}?message=' + encodeURIComponent(msg), {headers:{'Accept':'application/json'}})
     .then(r=>r.json())
-    .then(d=>{ document.getElementById('sms-result').textContent = JSON.stringify(d, null, 2); });
+    .then(d=>{
+      if (d.amount != null) { document.getElementById('sms-amount').value = Number(d.amount).toFixed(2); }
+      if (d.category) { document.getElementById('sms-category').value = d.category; }
+      if (d.date) { document.getElementById('sms-date').value = d.date; }
+      const parts = [];
+      if (d.bank) parts.push(d.bank);
+      if (d.merchant) parts.push(d.merchant);
+      if (d.card_last4) parts.push('Kart ••••' + d.card_last4);
+      document.getElementById('sms-desc').value = parts.length ? ('SMS: ' + parts.join(' — ')) : 'SMS Harcama';
+
+      const badgeRow = document.getElementById('sms-badge-row');
+      badgeRow.className = 'text-xs text-green-300 bg-green-900/30 border border-green-600/40 rounded-lg px-3 py-2';
+      badgeRow.textContent = '✓ SMS ayrıştırıldı' + (d.bank ? ' (' + d.bank + ')' : '') + '. Değerleri kontrol edip kaydedebilirsiniz.';
+      resEl.textContent = '';
+    })
+    .catch(e=>{
+      resEl.className = 'mt-3 text-sm text-red-400';
+      resEl.textContent = 'Analiz hatası: ' + e;
+    });
 }
 function commitSms(){
-  const msg = document.getElementById('sms-text').value;
+  const msg = document.getElementById('sms-text').value.trim();
+  const amount = document.getElementById('sms-amount').value;
+  const category = document.getElementById('sms-category').value.trim();
+  const account_id = document.getElementById('sms-account').value;
+  const txn_date = document.getElementById('sms-date').value;
+  const description = document.getElementById('sms-desc').value.trim();
+  const resEl = document.getElementById('sms-result');
+
   fetch('{{ url_for("receipt.api_parse_sms") }}', {
     method: 'POST',
     headers: _csrfHeaders({'Content-Type': 'application/json'}),
-    body: JSON.stringify({message: msg, commit: true})
-  }).then(r=>r.json()).then(d=>{
-    document.getElementById('sms-result').textContent =
-      (d.ok ? 'Hareket kaydedildi (id '+d.transaction_id+')' : (d.error||JSON.stringify(d)));
-  }).catch(e=>{ document.getElementById('sms-result').textContent = 'Hata: '+e; });
+    body: JSON.stringify({
+      message: msg,
+      commit: true,
+      amount: amount || undefined,
+      category: category || undefined,
+      account_id: account_id || undefined,
+      date: txn_date || undefined,
+      description: description || undefined
+    })
+  }).then(r=>r.json().then(d=>({ok:r.ok, d}))).then(({ok, d})=>{
+    if (d.ok) {
+      resEl.className = 'mt-3 text-sm text-green-400';
+      resEl.textContent = '✅ Hareket kaydedildi: ' + (d.category || '') + ' — ' + Number(d.amount || 0).toLocaleString('tr-TR', {minimumFractionDigits:2}) + ' ₺ (' + (d.account || '') + ')';
+      if (window.showToast) { window.showToast('SMS hareketi kaydedildi.', 'success', 3500); }
+    } else {
+      resEl.className = 'mt-3 text-sm text-yellow-400';
+      resEl.textContent = '⚠️ ' + (d.error || 'Kaydedilemedi.');
+    }
+  }).catch(e=>{
+    resEl.className = 'mt-3 text-sm text-red-400';
+    resEl.textContent = 'Hata: ' + e;
+  });
 }
-// Intercept the receipt form to show JSON result inline (using safe DOM APIs, no innerHTML).
+// Safe DOM rendering for receipt upload result (no innerHTML).
 const receiptForm = document.getElementById('receipt-form');
 receiptForm.addEventListener('submit', function(e){
   e.preventDefault();
@@ -121,25 +201,21 @@ receiptForm.addEventListener('submit', function(e){
       el.textContent = '';
       if (status === 422 && !d.ok) {
         const box = document.createElement('div');
-        box.className = 'bg-yellow-900/40 border border-yellow-600 rounded p-3';
-
+        box.className = 'bg-yellow-900/40 border border-yellow-600 rounded-lg p-3';
         const title = document.createElement('p');
         title.className = 'text-yellow-300 font-semibold';
         title.textContent = '⚠️ ' + (d.message || 'Fişten fiyat çıkarılamadı');
         box.appendChild(title);
-
         if (d.ocr_text) {
           const pre = document.createElement('pre');
-          pre.className = 'text-xs text-gray-500 mt-2 whitespace-pre-wrap';
+          pre.className = 'text-xs text-gray-400 mt-2 whitespace-pre-wrap';
           pre.textContent = String(d.ocr_text).slice(0, 300);
           box.appendChild(pre);
         }
-
         const hint = document.createElement('p');
-        hint.className = 'text-gray-400 text-xs mt-2';
-        hint.textContent = 'Tutar, kategori ve açıklamayı doldurup yine bu butonla kaydedin:';
+        hint.className = 'text-gray-300 text-xs mt-2';
+        hint.textContent = 'Tutar, kategori ve açıklamayı doldurup tekrar Tara & Kaydet butonuna basın.';
         box.appendChild(hint);
-
         el.appendChild(box);
         const amt = this.querySelector('[name="manual_amount"]');
         if (amt) { amt.focus(); }
@@ -148,7 +224,7 @@ receiptForm.addEventListener('submit', function(e){
       const span = document.createElement('span');
       if (d.ok) {
         span.className = 'text-green-400';
-        span.textContent = '✅ Hareket kaydedildi: ' + d.category + ' — ' + d.amount + '₺ (' + d.account + ')';
+        span.textContent = '✅ Hareket kaydedildi: ' + d.category + ' — ' + Number(d.amount || 0).toLocaleString('tr-TR', {minimumFractionDigits:2}) + ' ₺ (' + d.account + ')';
       } else {
         span.className = 'text-yellow-400';
         span.textContent = '⚠️ ' + (d.message || d.error || 'OCR tamamlanamadı');
