@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Finans Takvimi ({{ month_label }}) - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div>
+        <h2 class="text-2xl font-semibold">📅 Finans Takvimi — {{ month_label }}</h2>
+        <p class="text-sm text-gray-400 mt-0.5">Gerçekleşen hareketler, bekleyen ödemeler/alacaklar ve düzenli işlemler tek takvimde.</p>
+    </div>
+    <div class="flex items-center gap-2 text-sm">
+        <a href="{{ url_for('calendar.index', month=prev_month) }}" class="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 hover:bg-gray-700 text-white transition">← Önceki</a>
+        <a href="{{ url_for('calendar.index', month=current_month) }}" class="px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 text-white font-medium transition">Bu Ay</a>
+        <a href="{{ url_for('calendar.index', month=next_month) }}" class="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 hover:bg-gray-700 text-white transition">Sonraki →</a>
+    </div>
+</div>
+
+<!-- Monthly Summary Strip -->
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Gerçekleşen Gelir</p>
+        <p class="text-xl font-bold text-green-400 mt-1">{{ actual_income|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Gerçekleşen Gider</p>
+        <p class="text-xl font-bold text-red-400 mt-1">{{ actual_expense|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Planlanan Giriş</p>
+        <p class="text-xl font-bold text-blue-400 mt-1">{{ planned_income|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Planlanan Çıkış</p>
+        <p class="text-xl font-bold text-yellow-400 mt-1">{{ planned_expense|tl }}</p>
+    </div>
+</div>
+
+<!-- Desktop 7-Column Calendar Grid -->
+<div class="hidden md:block bg-gray-800 border border-gray-700 rounded-xl shadow overflow-hidden mb-6">
+    <div class="grid grid-cols-7 bg-gray-900/60 border-b border-gray-700 text-center text-xs font-semibold uppercase tracking-wider text-gray-300">
+        {% for wd in weekdays %}
+        <div class="py-2.5">{{ wd }}</div>
+        {% endfor %}
+    </div>
+    <div class="divide-y divide-gray-700">
+        {% for week in weeks %}
+        <div class="grid grid-cols-7 divide-x divide-gray-700">
+            {% for cell in week %}
+            <div class="min-h-[108px] p-2 flex flex-col {{ '' if cell.in_month else 'opacity-35 bg-gray-900/40' }} {{ 'ring-2 ring-inset ring-green-500/80 bg-green-900/10' if cell.is_today else '' }}">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-xs font-bold {{ 'text-green-400' if cell.is_today else 'text-gray-300' }}">{{ cell.day }}</span>
+                    {% if cell.is_today %}
+                    <span class="text-[10px] px-1.5 py-0.2 rounded bg-green-600 text-white font-semibold">Bugün</span>
+                    {% endif %}
+                </div>
+                <div class="space-y-1 flex-1">
+                    {% for item in cell.entries[:3] %}
+                    <div class="text-[11px] leading-tight px-1.5 py-0.5 rounded truncate {{ 'bg-green-900/40 text-green-300 border border-green-600/30' if item.direction == 'in' else ('bg-yellow-900/40 text-yellow-200 border border-yellow-600/30' if item.kind != 'txn' else 'bg-red-900/40 text-red-300 border border-red-600/30') }}"
+                         title="{{ item.badge }}: {{ item.label }} ({{ '+' if item.direction == 'in' else '-' }}{{ item.amount|tl }})">
+                        {{ '+' if item.direction == 'in' else '-' }}{{ item.amount|tl }} · {{ item.label }}
+                    </div>
+                    {% endfor %}
+                    {% if cell.entries|length > 3 %}
+                    <div class="text-[10px] text-gray-400 pl-1">+{{ cell.entries|length - 3 }} kayıt daha</div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Detailed Monthly Agenda (always shown on mobile, also useful summary below desktop grid) -->
+<div class="bg-gray-800 border border-gray-700/70 rounded-xl shadow overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-gray-700 flex items-center justify-between">
+        <h3 class="text-base font-semibold">Aylık Günlük Ajanda ({{ agenda_days|length }} aktif gün)</h3>
+        <div class="flex gap-2 text-xs">
+            <a href="{{ url_for('transactions.add_transaction') }}" class="text-green-400 hover:text-green-300 font-medium">+ Hareket</a>
+            <a href="{{ url_for('payments.add_payment') }}" class="text-yellow-400 hover:text-yellow-300 font-medium">+ Ödeme</a>
+        </div>
+    </div>
+    {% if agenda_days %}
+    <div class="divide-y divide-gray-700">
+        {% for cell in agenda_days %}
+        <div class="p-4">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-sm font-semibold {{ 'text-green-400' if cell.is_today else 'text-white' }}">
+                    {{ cell.date|tr_date }}{% if cell.is_today %} · Bugün{% endif %}
+                </span>
+                <div class="flex gap-3 text-xs">
+                    {% if cell.day_in > 0 %}<span class="text-green-400 font-semibold">+{{ cell.day_in|tl }}</span>{% endif %}
+                    {% if cell.day_out > 0 %}<span class="text-red-400 font-semibold">-{{ cell.day_out|tl }}</span>{% endif %}
+                </div>
+            </div>
+            <ul class="space-y-1.5">
+                {% for item in cell.entries %}
+                <li class="flex items-center justify-between gap-2 text-xs bg-gray-900/40 rounded-lg px-3 py-1.5">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 {{ 'bg-blue-900/60 text-blue-300' if item.kind == 'recurring' else ('bg-yellow-900/60 text-yellow-200' if item.kind == 'payment' else 'bg-gray-700 text-gray-300') }}">{{ item.badge }}</span>
+                        <span class="text-gray-100 font-medium truncate">{{ item.label }}</span>
+                        <span class="text-gray-500 shrink-0">({{ item.category }})</span>
+                    </div>
+                    <span class="font-semibold whitespace-nowrap {{ 'text-green-400' if item.direction == 'in' else 'text-red-400' }}">
+                        {{ '+' if item.direction == 'in' else '-' }}{{ item.amount|tl }}
+                    </span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="p-8 text-center text-gray-500 text-sm">{{ month_label }} ayı için henüz hareket, bekleyen ödeme veya düzenli işlem bulunmuyor.</p>
+    {% endif %}
+</div>
+{% endblock %}

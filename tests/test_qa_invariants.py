@@ -49,6 +49,7 @@ def test_qa_invariant_all_authenticated_static_get_routes_return_200(app, client
         '/debts/', '/debts/add',
         '/budgets/', '/budgets/add',
         '/categories/',
+        '/calendar/',
         '/goals/', '/goals/add',
         '/recurring/', '/recurring/add',
         '/reports/', '/tools/', '/discounts', '/receipts', '/profile/',

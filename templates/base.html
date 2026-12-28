@@ -133,6 +133,7 @@
                 <li><a href="{{ url_for('categories.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/categories') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Kategoriler</a></li>
                 <li><a href="{{ url_for('goals.list_goals') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/goals') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Birikim Hedefleri</a></li>
                 <li><a href="{{ url_for('reports.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/reports') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Raporlar</a></li>
+                <li><a href="{{ url_for('calendar.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/calendar') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Finans Takvimi</a></li>
                 <li><a href="{{ url_for('tools.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/tools') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hesaplayıcılar</a></li>
                 <li><a href="{{ url_for('discounts.discounts') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/discounts') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">İndirimler</a></li>
                 <li><a href="{{ url_for('receipt.receipts_page') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-purple-600 text-white' if request.path.startswith('/receipts') else 'bg-purple-700/80 hover:bg-purple-600 text-white' }}">Akıllı Giriş</a></li>
@@ -235,6 +236,7 @@
           {label: 'Birikim Hedefleri', url: '{{ url_for("goals.list_goals") }}', keys: 'hedefler birikim kumbara tasarruf'},
           {label: '+ Yeni Birikim Hedefi', url: '{{ url_for("goals.add_goal") }}', keys: 'yeni hedef birikim ekle'},
           {label: 'Yıllık Finansal Rapor (PDF)', url: '{{ url_for("reports.index") }}', keys: 'rapor yıllık pdf yazdır'},
+          {label: '📅 Aylık Finans Takvimi', url: '{{ url_for("calendar.index") }}', keys: 'takvim ajanda aylık ödeme takvimi calendar'},
           {label: 'Finansal Hesaplayıcılar (Kredi / Birikim / 50-30-20)', url: '{{ url_for("tools.index") }}', keys: 'hesaplayıcı kredi faiz taksit birikim 50 30 20 araçlar'},
           {label: 'İndirimler & Market Fırsatları', url: '{{ url_for("discounts.discounts") }}', keys: 'indirimler bim a101 şok migros'},
           {label: 'Akıllı Giriş (Fiş OCR / SMS)', url: '{{ url_for("receipt.receipts_page") }}', keys: 'fiş ocr sms akıllı giriş'},

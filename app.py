@@ -25,6 +25,7 @@ from routes.reports import reports_bp
 from routes.recurring import recurring_bp
 from routes.tools import tools_bp
 from routes.categories import categories_bp
+from routes.calendar_view import calendar_bp
 
 try:
     from dotenv import load_dotenv
@@ -404,6 +405,7 @@ def create_app(database_uri=None, engine_options=None):
     app.register_blueprint(recurring_bp, url_prefix='/recurring')
     app.register_blueprint(tools_bp, url_prefix='/tools')
     app.register_blueprint(categories_bp, url_prefix='/categories')
+    app.register_blueprint(calendar_bp, url_prefix='/calendar')
 
     # --- Content-Security-Policy header (production only, dev loosened) ---
     @app.after_request
@@ -472,7 +474,7 @@ def create_app(database_uri=None, engine_options=None):
     # Protect all data routes
     protected_prefixes = (
         '/accounts', '/transactions', '/payments', '/debts', '/budgets',
-        '/discounts', '/receipts', '/profile', '/goals', '/reports', '/recurring', '/tools', '/categories',
+        '/discounts', '/receipts', '/profile', '/goals', '/reports', '/recurring', '/tools', '/categories', '/calendar',
     )
     protected_rules = ['/']
 
