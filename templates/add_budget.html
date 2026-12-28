@@ -1,21 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Yeni Bütçe{% endblock %}
+{% block title %}Yeni Bütçe - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
 <h2 class="text-2xl font-semibold mb-4">Yeni Bütçe Ekle</h2>
-<form method="POST" class="bg-gray-800 p-6 rounded shadow max-w-md">
+<form method="POST" class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow max-w-md space-y-4">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Kategori</label>
-        <input type="text" name="category" required
-               class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    <div>
+        <label for="ab-cat" class="block text-gray-300 text-sm mb-1">Kategori</label>
+        <input id="ab-cat" type="text" name="category" list="budget-cat-list" required placeholder="Örn: Market"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+        <datalist id="budget-cat-list">
+            <option value="Market"><option value="Faturalar"><option value="Kira">
+            <option value="Ulaşım"><option value="Yakıt"><option value="Sağlık">
+            <option value="Eğlence"><option value="Kişisel">
+        </datalist>
     </div>
-    <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Limit (₺)</label>
-        <input type="number" step="0.01" name="limit_amount" required
-               class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    <div>
+        <label for="ab-limit" class="block text-gray-300 text-sm mb-1">Aylık Limit (₺)</label>
+        <input id="ab-limit" type="number" step="0.01" min="0" name="limit_amount" required placeholder="5000"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
     </div>
-    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2 rounded">Kaydet</button>
-    <a href="{{ url_for('budgets.list_budgets') }}" class="block text-center mt-2 text-gray-400 hover:text-white">İptal</a>
+    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-medium transition">Kaydet</button>
+    <a href="{{ url_for('budgets.list_budgets') }}" class="block text-center text-sm text-gray-400 hover:text-white">İptal</a>
 </form>
 {% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Hareket Düzenle - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<h2 class="text-2xl font-semibold mb-4">Hareket Düzenle</h2>
+<form method="POST" class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow max-w-xl space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div>
+        <label for="et-acc" class="block text-gray-300 text-sm mb-1">Hesap</label>
+        <select id="et-acc" name="account_id" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+            {% for acc in accounts %}
+            <option value="{{ acc.id }}" {% if acc.id == txn.account_id %}selected{% endif %}>{{ acc.name }} ({{ acc.type|account_type_tr }})</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label for="et-type" class="block text-gray-300 text-sm mb-1">Tür</label>
+        <select id="et-type" name="type" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+            <option value="income" {% if txn.type == 'income' %}selected{% endif %}>Gelir</option>
+            <option value="expense" {% if txn.type == 'expense' %}selected{% endif %}>Gider</option>
+        </select>
+    </div>
+    <div>
+        <label for="et-amt" class="block text-gray-300 text-sm mb-1">Tutar (₺)</label>
+        <input id="et-amt" type="number" step="0.01" min="0.01" name="amount" required value="{{ '%.2f'|format(txn.amount) }}"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+    </div>
+    <div>
+        <label for="et-cat" class="block text-gray-300 text-sm mb-1">Kategori</label>
+        <input id="et-cat" type="text" name="category" list="txn-cat-list" required value="{{ txn.category }}"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+        <datalist id="txn-cat-list">
+            <option value="Maaş"><option value="Market"><option value="Faturalar">
+            <option value="Kira"><option value="Ulaşım"><option value="Yakıt">
+            <option value="Sağlık"><option value="Eğlence"><option value="Kişisel">
+            <option value="Kredi"><option value="Borç"><option value="Diğer">
+        </datalist>
+    </div>
+    <div>
+        <label for="et-desc" class="block text-gray-300 text-sm mb-1">Açıklama</label>
+        <textarea id="et-desc" name="description" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">{{ txn.description or '' }}</textarea>
+    </div>
+    <div>
+        <label for="et-person" class="block text-gray-300 text-sm mb-1">Kişi (İsteğe bağlı)</label>
+        <input id="et-person" type="text" name="person_name" value="{{ txn.person_name or '' }}"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+    </div>
+    <div>
+        <label for="et-date" class="block text-gray-300 text-sm mb-1">Tarih</label>
+        <input id="et-date" type="date" name="date" required value="{{ txn.date.isoformat() }}"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+    </div>
+    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-medium transition">Güncelle</button>
+    <a href="{{ url_for('transactions.list_transactions') }}" class="block text-center text-sm text-gray-400 hover:text-white">İptal</a>
+</form>
+{% endblock %}

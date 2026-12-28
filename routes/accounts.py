@@ -1,14 +1,29 @@
+from datetime import date, datetime
+from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
-from models import db, Account
+from models import db, Account, Transaction, to_money
 from routes._helpers import parse_money
 
 accounts_bp = Blueprint('accounts', __name__)
 
+
 @accounts_bp.route('/')
 def list_accounts():
     uid = session['user_id']
-    accounts = Account.query.filter_by(user_id=uid).all()
-    return render_template('accounts.html', accounts=accounts)
+    accounts = Account.query.filter_by(user_id=uid).order_by(
+        Account.is_default.desc(), Account.id.asc()
+    ).all()
+    total_assets = sum((a.current_balance for a in accounts if a.current_balance > 0), Decimal('0.00'))
+    total_liabilities = sum((abs(a.current_balance) for a in accounts if a.current_balance < 0), Decimal('0.00'))
+    net_worth = total_assets - total_liabilities
+    return render_template(
+        'accounts.html',
+        accounts=accounts,
+        total_assets=total_assets,
+        total_liabilities=total_liabilities,
+        net_worth=net_worth,
+    )
+
 
 @accounts_bp.route('/add', methods=['GET', 'POST'])
 def add_account():
@@ -17,6 +32,7 @@ def add_account():
         name = (request.form.get('name') or '').strip()
         acc_type = (request.form.get('type') or '').strip()
         raw_bal = request.form.get('initial_balance', '0')
+        is_default = bool(request.form.get('is_default'))
         initial_balance = parse_money(raw_bal, allow_zero=True, allow_negative=True)
         if not name or not acc_type:
             flash('Hesap adı ve türü zorunludur.', 'error')
@@ -24,13 +40,129 @@ def add_account():
         if initial_balance is None:
             flash('Geçersiz başlangıç bakiyesi.', 'error')
             return render_template('add_account.html'), 400
-        account = Account(user_id=uid, name=name[:100], type=acc_type[:50],
-                          initial_balance=initial_balance, current_balance=initial_balance)
+        if is_default:
+            Account.query.filter_by(user_id=uid, is_default=True).update({'is_default': False})
+        account = Account(
+            user_id=uid,
+            name=name[:100],
+            type=acc_type[:50],
+            is_default=is_default,
+            initial_balance=initial_balance,
+            current_balance=initial_balance,
+        )
         db.session.add(account)
         db.session.commit()
         flash('Hesap başarıyla eklendi.', 'success')
         return redirect(url_for('accounts.list_accounts'))
     return render_template('add_account.html')
+
+
+@accounts_bp.route('/edit/<int:id>', methods=['GET', 'POST'])
+def edit_account(id):
+    uid = session['user_id']
+    account = Account.query.filter_by(id=id, user_id=uid).first()
+    if account is None:
+        flash('Hesap bulunamadı.', 'error')
+        return redirect(url_for('accounts.list_accounts'))
+    if request.method == 'POST':
+        name = (request.form.get('name') or '').strip()
+        acc_type = (request.form.get('type') or '').strip()
+        is_default = bool(request.form.get('is_default'))
+        if not name or not acc_type:
+            flash('Hesap adı ve türü zorunludur.', 'error')
+            return render_template('edit_account.html', account=account), 400
+        if is_default:
+            Account.query.filter(
+                Account.user_id == uid, Account.id != account.id, Account.is_default.is_(True)
+            ).update({'is_default': False})
+        account.name = name[:100]
+        account.type = acc_type[:50]
+        account.is_default = is_default
+        db.session.commit()
+        flash('Hesap güncellendi.', 'success')
+        return redirect(url_for('accounts.list_accounts'))
+    return render_template('edit_account.html', account=account)
+
+
+@accounts_bp.route('/set-default/<int:id>', methods=['POST'])
+def set_default_account(id):
+    uid = session['user_id']
+    account = Account.query.filter_by(id=id, user_id=uid).first()
+    if account is None:
+        flash('Hesap bulunamadı.', 'error')
+        return redirect(url_for('accounts.list_accounts'))
+    Account.query.filter_by(user_id=uid, is_default=True).update({'is_default': False})
+    account.is_default = True
+    db.session.commit()
+    flash(f'"{account.name}" varsayılan hesap olarak ayarlandı.', 'success')
+    return redirect(url_for('accounts.list_accounts'))
+
+
+@accounts_bp.route('/transfer', methods=['GET', 'POST'])
+def transfer():
+    uid = session['user_id']
+    accounts = Account.query.filter_by(user_id=uid).order_by(Account.id.asc()).all()
+    if request.method == 'POST':
+        try:
+            from_id = int(request.form.get('from_account_id') or '')
+            to_id = int(request.form.get('to_account_id') or '')
+        except (TypeError, ValueError):
+            flash('Geçerli kaynak ve hedef hesap seçin.', 'error')
+            return render_template('transfer.html', accounts=accounts), 400
+
+        if from_id == to_id:
+            flash('Kaynak ve hedef hesap aynı olamaz.', 'error')
+            return render_template('transfer.html', accounts=accounts), 400
+
+        from_acc = Account.query.filter_by(id=from_id, user_id=uid).first()
+        to_acc = Account.query.filter_by(id=to_id, user_id=uid).first()
+        if from_acc is None or to_acc is None:
+            flash('Seçilen hesaplar bulunamadı veya size ait değil.', 'error')
+            return render_template('transfer.html', accounts=accounts), 403
+
+        amount = parse_money(request.form.get('amount'))
+        if amount is None:
+            flash('Transfer tutarı sıfırdan büyük olmalıdır.', 'error')
+            return render_template('transfer.html', accounts=accounts), 400
+
+        date_str = (request.form.get('date') or '').strip()
+        try:
+            txn_date = datetime.strptime(date_str, '%Y-%m-%d').date() if date_str else date.today()
+        except ValueError:
+            flash('Geçersiz tarih formatı.', 'error')
+            return render_template('transfer.html', accounts=accounts), 400
+
+        note = (request.form.get('description') or '').strip()[:120]
+        out_desc = f"Transfer -> {to_acc.name}" + (f" ({note})" if note else "")
+        in_desc = f"Transfer <- {from_acc.name}" + (f" ({note})" if note else "")
+
+        txn_out = Transaction(
+            user_id=uid,
+            account_id=from_acc.id,
+            type='expense',
+            amount=amount,
+            category='Transfer',
+            description=out_desc[:200],
+            date=txn_date,
+        )
+        txn_in = Transaction(
+            user_id=uid,
+            account_id=to_acc.id,
+            type='income',
+            amount=amount,
+            category='Transfer',
+            description=in_desc[:200],
+            date=txn_date,
+        )
+        from_acc.current_balance -= to_money(amount)
+        to_acc.current_balance += to_money(amount)
+        db.session.add_all([txn_out, txn_in, from_acc, to_acc])
+        db.session.commit()
+        flash(f'{from_acc.name} hesabından {to_acc.name} hesabına transfer tamamlandı.', 'success')
+        return redirect(url_for('accounts.list_accounts'))
+
+    return render_template('transfer.html', accounts=accounts)
+
 
 @accounts_bp.route('/delete/<int:id>', methods=['POST'])
 def delete_account(id):

@@ -2,12 +2,32 @@
 {% block title %}Hesaplar - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
-<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-5">
     <h2 class="text-2xl font-semibold">Hesaplar</h2>
-    <a href="{{ url_for('accounts.add_account') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Hesap Ekle</a>
+    <div class="flex flex-wrap gap-2">
+        {% if accounts|length >= 2 %}
+        <a href="{{ url_for('accounts.transfer') }}" class="inline-block bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">⇄ Transfer Yap</a>
+        {% endif %}
+        <a href="{{ url_for('accounts.add_account') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Hesap Ekle</a>
+    </div>
 </div>
 
 {% if accounts %}
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Varlık</p>
+        <p class="text-xl font-bold text-green-400 mt-1">{{ total_assets|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Negatif Bakiye / Kart Borcu</p>
+        <p class="text-xl font-bold text-red-400 mt-1">{{ total_liabilities|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Net Bakiye</p>
+        <p class="text-xl font-bold mt-1 {{ 'text-red-400' if net_worth < 0 else 'text-blue-400' }}">{{ net_worth|tl }}</p>
+    </div>
+</div>
+
 <div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-800 shadow">
     <table class="min-w-full text-sm">
         <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
@@ -33,7 +53,14 @@
                 <td class="px-4 py-3 text-right font-semibold whitespace-nowrap {{ 'text-red-400' if acc.current_balance < 0 else 'text-green-400' }}">
                     {{ acc.current_balance|tl }}
                 </td>
-                <td class="px-4 py-3 text-right whitespace-nowrap">
+                <td class="px-4 py-3 text-right whitespace-nowrap space-x-3">
+                    {% if not acc.is_default %}
+                    <form method="POST" action="{{ url_for('accounts.set_default_account', id=acc.id) }}" class="inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="text-green-400 hover:text-green-300 text-sm font-medium">Varsayılan Yap</button>
+                    </form>
+                    {% endif %}
+                    <a href="{{ url_for('accounts.edit_account', id=acc.id) }}" class="text-blue-400 hover:text-blue-300 text-sm font-medium">Düzenle</a>
                     <form method="POST" action="{{ url_for('accounts.delete_account', id=acc.id) }}" class="inline"
                           onsubmit="return confirm('Bu hesabı ve bağlı tüm hareketleri silmek istediğinize emin misiniz?');">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

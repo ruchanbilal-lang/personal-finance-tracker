@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Hesaplar Arası Transfer - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<h2 class="text-2xl font-semibold mb-4">Hesaplar Arası Transfer</h2>
+<form method="POST" class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow max-w-md space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div>
+        <label for="from-acc" class="block text-gray-300 text-sm mb-1">Kaynak Hesap (Çıkış)</label>
+        <select id="from-acc" name="from_account_id" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            {% for acc in accounts %}
+            <option value="{{ acc.id }}">{{ acc.name }} ({{ acc.current_balance|tl }})</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label for="to-acc" class="block text-gray-300 text-sm mb-1">Hedef Hesap (Giriş)</label>
+        <select id="to-acc" name="to_account_id" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            {% for acc in accounts %}
+            <option value="{{ acc.id }}" {% if loop.index == 2 %}selected{% endif %}>{{ acc.name }} ({{ acc.current_balance|tl }})</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label for="tr-amount" class="block text-gray-300 text-sm mb-1">Tutar (₺)</label>
+        <input id="tr-amount" type="number" step="0.01" min="0.01" name="amount" required placeholder="0,00"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+    <div>
+        <label for="tr-date" class="block text-gray-300 text-sm mb-1">Tarih</label>
+        <input id="tr-date" type="date" name="date" required value="{{ today.isoformat() }}"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+    <div>
+        <label for="tr-desc" class="block text-gray-300 text-sm mb-1">Açıklama (İsteğe bağlı)</label>
+        <input id="tr-desc" type="text" name="description" placeholder="Örn: Kredi kartı borç ödemesi / ATM çekim"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-lg font-medium transition">Transferi Tamamla</button>
+    <a href="{{ url_for('accounts.list_accounts') }}" class="block text-center text-sm text-gray-400 hover:text-white">İptal</a>
+</form>
+{% endblock %}

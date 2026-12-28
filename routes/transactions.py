@@ -1,12 +1,16 @@
 import csv
 import io
+import math
 import re
 from datetime import date, datetime
+from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, session
 from werkzeug.utils import secure_filename
 from models import db, Account, Transaction
 from routes._helpers import csv_safe_cell, parse_money, safe_referrer
 from services.ocr import image_to_text, pdf_to_text, parse_receipt_text
+
+_PAGE_SIZE = 25
 
 
 transactions_bp = Blueprint('transactions', __name__)
@@ -47,7 +51,21 @@ def _filtered_transactions():
 @transactions_bp.route('/')
 def list_transactions():
     uid = session['user_id']
-    transactions = _filtered_transactions().all()
+    all_filtered = _filtered_transactions().all()
+    total_count = len(all_filtered)
+    total_income = sum((t.amount for t in all_filtered if t.type == 'income'), Decimal('0.00'))
+    total_expense = sum((t.amount for t in all_filtered if t.type == 'expense'), Decimal('0.00'))
+    net_total = total_income - total_expense
+
+    try:
+        page = max(1, int(request.args.get('page', 1)))
+    except (TypeError, ValueError):
+        page = 1
+    total_pages = max(1, math.ceil(total_count / _PAGE_SIZE))
+    page = min(page, total_pages)
+    start_idx = (page - 1) * _PAGE_SIZE
+    transactions = all_filtered[start_idx:start_idx + _PAGE_SIZE]
+
     accounts = Account.query.filter_by(user_id=uid).all()
     categories = db.session.query(Transaction.category).filter(
         Transaction.user_id == uid
@@ -55,7 +73,13 @@ def list_transactions():
     return render_template('transactions.html',
                            transactions=transactions,
                            accounts=accounts,
-                           categories=categories)
+                           categories=categories,
+                           total_count=total_count,
+                           total_income=total_income,
+                           total_expense=total_expense,
+                           net_total=net_total,
+                           page=page,
+                           total_pages=total_pages)
 
 
 @transactions_bp.route('/export')
@@ -99,6 +123,72 @@ def export_csv():
             'Content-Disposition': f'attachment; filename={filename}'
         }
     )
+
+
+@transactions_bp.route('/edit/<int:id>', methods=['GET', 'POST'])
+def edit_transaction(id):
+    uid = session['user_id']
+    txn = Transaction.query.filter_by(id=id, user_id=uid).first()
+    if txn is None:
+        flash('Hareket bulunamadı.', 'error')
+        return redirect(url_for('transactions.list_transactions'))
+    accounts = Account.query.filter_by(user_id=uid).all()
+
+    if request.method == 'POST':
+        try:
+            new_acc_id = int(request.form.get('account_id') or '')
+        except (TypeError, ValueError):
+            flash('Geçerli bir hesap seçin.', 'error')
+            return render_template('edit_transaction.html', txn=txn, accounts=accounts), 400
+
+        new_acc = Account.query.filter_by(id=new_acc_id, user_id=uid).first()
+        if new_acc is None:
+            flash('Seçilen hesap bulunamadı veya size ait değil.', 'error')
+            return render_template('edit_transaction.html', txn=txn, accounts=accounts), 403
+
+        new_type = request.form.get('type')
+        if new_type not in ('income', 'expense'):
+            flash('Geçersiz işlem türü.', 'error')
+            return render_template('edit_transaction.html', txn=txn, accounts=accounts), 400
+
+        new_amount = parse_money(request.form.get('amount'))
+        if new_amount is None:
+            flash('Miktar sıfırdan büyük geçerli bir sayı olmalıdır.', 'error')
+            return render_template('edit_transaction.html', txn=txn, accounts=accounts), 400
+
+        date_str = (request.form.get('date') or '').strip()
+        new_date = _parse_query_date(date_str)
+        if new_date is None:
+            flash('Geçersiz tarih formatı.', 'error')
+            return render_template('edit_transaction.html', txn=txn, accounts=accounts), 400
+
+        # Reverse old balance impact
+        old_acc = Account.query.filter_by(id=txn.account_id, user_id=uid).first()
+        if old_acc is not None:
+            if txn.type == 'income':
+                old_acc.current_balance -= txn.amount
+            else:
+                old_acc.current_balance += txn.amount
+
+        txn.account_id = new_acc.id
+        txn.type = new_type
+        txn.amount = new_amount
+        txn.category = ((request.form.get('category') or '').strip() or 'Genel')[:50]
+        txn.description = (request.form.get('description') or '').strip()[:200]
+        txn.person_name = (request.form.get('person_name') or '').strip()[:100]
+        txn.date = new_date
+
+        # Apply new balance impact
+        if new_type == 'income':
+            new_acc.current_balance += new_amount
+        else:
+            new_acc.current_balance -= new_amount
+
+        db.session.commit()
+        flash('Hareket güncellendi.', 'success')
+        return redirect(url_for('transactions.list_transactions'))
+
+    return render_template('edit_transaction.html', txn=txn, accounts=accounts)
 
 
 @transactions_bp.route('/delete/<int:id>', methods=['POST'])

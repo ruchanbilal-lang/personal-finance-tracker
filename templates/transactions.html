@@ -12,6 +12,26 @@
     </div>
 </div>
 
+<!-- Filtered Summary Strip -->
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+    <div class="bg-gray-800 border border-gray-700/70 p-3.5 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Gelir</p>
+        <p class="text-lg font-bold text-green-400 mt-0.5">{{ total_income|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-3.5 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Gider</p>
+        <p class="text-lg font-bold text-red-400 mt-0.5">{{ total_expense|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-3.5 rounded-xl">
+        <p class="text-xs text-gray-400">Net Fark</p>
+        <p class="text-lg font-bold mt-0.5 {{ 'text-red-400' if net_total < 0 else 'text-blue-400' }}">{{ net_total|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-3.5 rounded-xl">
+        <p class="text-xs text-gray-400">Kayıt Sayısı</p>
+        <p class="text-lg font-bold text-gray-100 mt-0.5">{{ total_count }}</p>
+    </div>
+</div>
+
 <form method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
     <input type="date" name="start_date" value="{{ request.args.get('start_date', '') }}" aria-label="Başlangıç tarihi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
     <input type="date" name="end_date" value="{{ request.args.get('end_date', '') }}" aria-label="Bitiş tarihi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
@@ -31,7 +51,7 @@
 </form>
 
 <!-- Live client-side search -->
-<input id="live-search" type="search" placeholder="Tabloda ara (hesap, kategori, açıklama, kişi...)"
+<input id="live-search" type="search" placeholder="Bu sayfada ara (hesap, kategori, açıklama, kişi...)"
        class="w-full mb-4 p-2.5 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm placeholder-gray-400">
 
 <div id="txn-table-wrap">
@@ -69,7 +89,8 @@
                 <td class="px-4 py-3 text-right whitespace-nowrap font-semibold {{ 'text-green-400' if tr.type == 'income' else 'text-red-400' }}" data-v="{{ tr.amount }}">
                     {{ '+' if tr.type == 'income' else '-' }}{{ tr.amount|tl }}
                 </td>
-                <td class="px-4 py-3 text-right whitespace-nowrap">
+                <td class="px-4 py-3 text-right whitespace-nowrap space-x-3">
+                    <a href="{{ url_for('transactions.edit_transaction', id=tr.id) }}" class="text-blue-400 hover:text-blue-300 text-sm font-medium">Düzenle</a>
                     <form method="POST" action="{{ url_for('transactions.delete_transaction', id=tr.id) }}" class="inline"
                           onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -81,6 +102,22 @@
         </tbody>
     </table>
 </div>
+
+{% if total_pages > 1 %}
+<div class="flex items-center justify-between mt-4 text-sm">
+    <span class="text-gray-400">Sayfa {{ page }} / {{ total_pages }} ({{ total_count }} kayıt)</span>
+    <div class="flex gap-2">
+        {% if page > 1 %}
+        <a href="{{ url_for('transactions.list_transactions', page=page-1, start_date=request.args.get('start_date'), end_date=request.args.get('end_date'), category=request.args.get('category'), account_id=request.args.get('account_id')) }}"
+           class="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 hover:bg-gray-700 text-white">← Önceki</a>
+        {% endif %}
+        {% if page < total_pages %}
+        <a href="{{ url_for('transactions.list_transactions', page=page+1, start_date=request.args.get('start_date'), end_date=request.args.get('end_date'), category=request.args.get('category'), account_id=request.args.get('account_id')) }}"
+           class="px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700 hover:bg-gray-700 text-white">Sonraki →</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 {% else %}
 <div class="bg-gray-800 border border-gray-700 p-8 rounded-xl text-center">
     <p class="text-gray-300 font-medium mb-1">Henüz hareket yok.</p>

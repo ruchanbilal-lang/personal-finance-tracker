@@ -2,29 +2,67 @@
 {% block title %}Bütçeler - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
-<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-    <h2 class="text-2xl font-semibold">Bütçeler</h2>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <h2 class="text-2xl font-semibold">Bütçeler (Bu Ay)</h2>
     <a href="{{ url_for('budgets.add_budget') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Bütçe Ekle</a>
 </div>
 
-{% if budgets %}
+{% if budget_rows %}
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Aylık Limit</p>
+        <p class="text-xl font-bold text-blue-400 mt-1">{{ total_limit|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Harcanan</p>
+        <p class="text-xl font-bold text-yellow-400 mt-1">{{ total_spent|tl }}</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Kalan Bütçe</p>
+        <p class="text-xl font-bold mt-1 {{ 'text-red-400' if total_remaining < 0 else 'text-green-400' }}">{{ total_remaining|tl }}</p>
+    </div>
+</div>
+
 <div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-800 shadow">
     <table class="min-w-full text-sm">
         <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
             <tr>
                 <th class="px-4 py-3 text-left">Kategori</th>
-                <th class="px-4 py-3 text-left whitespace-nowrap">Ay</th>
                 <th class="px-4 py-3 text-right whitespace-nowrap">Limit</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Harcanan</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Kalan / Aşım</th>
+                <th class="px-4 py-3 text-left" style="min-width:170px">İlerleme</th>
                 <th class="px-4 py-3 text-right whitespace-nowrap">İşlem</th>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-700">
-            {% for b in budgets %}
-            <tr class="hover:bg-gray-700/40 transition">
-                <td class="px-4 py-3 font-medium text-white whitespace-nowrap">{{ b.category }}</td>
-                <td class="px-4 py-3 text-gray-300 whitespace-nowrap">{{ b.month.strftime('%m.%Y') }}</td>
-                <td class="px-4 py-3 text-right font-semibold text-white whitespace-nowrap">{{ b.limit_amount|tl }}</td>
-                <td class="px-4 py-3 text-right whitespace-nowrap">
+            {% for row in budget_rows %}
+            {% set b = row.budget %}
+            <tr class="hover:bg-gray-700/40 transition {{ 'bg-red-950/20' if row.over else '' }}">
+                <td class="px-4 py-3 font-medium text-white whitespace-nowrap">
+                    {{ b.category }}
+                    {% if row.over %}
+                    <span class="ml-1.5 inline-block bg-red-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">AŞILDI</span>
+                    {% elif row.warning %}
+                    <span class="ml-1.5 inline-block bg-yellow-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">Sınırda</span>
+                    {% endif %}
+                </td>
+                <td class="px-4 py-3 text-right text-gray-200 whitespace-nowrap">{{ row.limit|tl }}</td>
+                <td class="px-4 py-3 text-right font-medium text-white whitespace-nowrap">{{ row.spent|tl }}</td>
+                <td class="px-4 py-3 text-right font-semibold whitespace-nowrap {{ 'text-red-400' if row.over else 'text-green-400' }}">
+                    {{ row.remaining|tl }}
+                </td>
+                <td class="px-4 py-3">
+                    <div class="flex items-center gap-2">
+                        <div class="flex-1 bg-gray-700 rounded-full h-2.5 overflow-hidden">
+                            <div class="h-2.5 rounded-full"
+                                 style="width: {{ [row.percent, 100]|min }}%; background-color: {{ '#ef4444' if row.over else ('#f59e0b' if row.warning else '#34d399') }};"></div>
+                        </div>
+                        <span class="text-xs text-gray-300 whitespace-nowrap w-10 text-right">%{{ '%.0f'|format(row.percent) }}</span>
+                    </div>
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap space-x-3">
+                    <a href="{{ url_for('budgets.edit_budget', id=b.id) }}" class="text-blue-400 hover:text-blue-300 text-sm font-medium">Düzenle</a>
                     <form method="POST" action="{{ url_for('budgets.delete_budget', id=b.id) }}" class="inline"
                           onsubmit="return confirm('Bu bütçeyi silmek istediğinize emin misiniz?');">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

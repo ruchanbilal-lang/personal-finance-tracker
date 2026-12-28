@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Hesap Düzenle - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<h2 class="text-2xl font-semibold mb-4">Hesap Düzenle</h2>
+<form method="POST" class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow max-w-md space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div>
+        <label for="acc-name" class="block text-gray-300 text-sm mb-1">Hesap Adı</label>
+        <input id="acc-name" type="text" name="name" required value="{{ account.name }}"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    </div>
+    <div>
+        <label for="acc-type" class="block text-gray-300 text-sm mb-1">Tür</label>
+        <select id="acc-type" name="type" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+            <option value="Bank" {% if account.type == 'Bank' %}selected{% endif %}>Banka</option>
+            <option value="Cash" {% if account.type == 'Cash' %}selected{% endif %}>Nakit</option>
+            <option value="CreditCard" {% if account.type == 'CreditCard' %}selected{% endif %}>Kredi Kartı</option>
+            <option value="Other" {% if account.type == 'Other' %}selected{% endif %}>Diğer</option>
+        </select>
+    </div>
+    <div class="text-xs text-gray-400 bg-gray-900/50 border border-gray-700 rounded-lg p-3">
+        Mevcut Bakiye: <strong class="text-gray-200">{{ account.current_balance|tl }}</strong>
+    </div>
+    <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+        <input type="checkbox" name="is_default" value="1" {% if account.is_default %}checked{% endif %} class="rounded bg-gray-700 border-gray-600 text-green-500">
+        <span>Varsayılan hesap olarak ayarla</span>
+    </label>
+    <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-medium transition">Güncelle</button>
+    <a href="{{ url_for('accounts.list_accounts') }}" class="block text-center text-sm text-gray-400 hover:text-white">İptal</a>
+</form>
+{% endblock %}

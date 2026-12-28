@@ -36,9 +36,15 @@
     </div>
     <div class="mb-4">
         <label class="block text-gray-300 mb-1">Kategori</label>
-        <input type="text" name="category" required
+        <input type="text" name="category" list="txn-cat-list" required
                value="{{ receipt_data.category|default('', true) if receipt_data else '' }}"
                class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+        <datalist id="txn-cat-list">
+            <option value="Maaş"><option value="Market"><option value="Faturalar">
+            <option value="Kira"><option value="Ulaşım"><option value="Yakıt">
+            <option value="Sağlık"><option value="Eğlence"><option value="Kişisel">
+            <option value="Kredi"><option value="Borç"><option value="Diğer">
+        </datalist>
     </div>
     <div class="mb-4">
         <label class="block text-gray-300 mb-1">Açıklama</label>
