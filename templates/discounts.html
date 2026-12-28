@@ -22,8 +22,8 @@
         <option value="{{ m }}" {% if active_market == m %}selected{% endif %}>{{ m }}</option>
         {% endfor %}
     </select>
-    <input type="text" name="search" value="{{ search }}" placeholder="Ürün veya market ara…"
-           class="p-2 bg-gray-700 rounded text-white placeholder-gray-400">
+    <input type="text" name="search" value="{{ search }}" placeholder="Ürün veya market ara…" class="col-span-2 md:col-span-2 p-2 bg-gray-700 rounded-lg text-white placeholder-gray-400">
+
     <button type="submit" class="col-span-2 md:col-span-1 p-2 bg-green-600 hover:bg-green-700 rounded text-white transition">Filtrele</button>
     {% if active_market or search %}<a href="{{ url_for('discounts.discounts') }}" class="p-2 bg-gray-700 hover:bg-gray-600 rounded text-white text-center transition">Temizle</a>{% endif %}
 </form>
@@ -39,7 +39,7 @@
         {% if d.image_url and (d.image_url.startswith('https://') or d.image_url.startswith('http://') or d.image_url.startswith('/')) %}<img src="{{ d.image_url }}" alt="{{ d.product }}" loading="lazy"
              class="w-full h-32 object-cover rounded mb-3">{% endif %}
         <h3 class="text-base font-semibold text-white mb-1">{{ d.product }}</h3>
-        <p class="text-blue-300 text-sm">Fiyat: <span class="font-semibold">{{ "{:,.2f}".format(d.price or 0) }}₺</span></p>
+        <p class="text-blue-300 text-sm" data-price="{{ '{:.2f}'.format(d.price or 0) }}">Fiyat: <span class="font-semibold">{{ d.price|tl }}</span></p>
         {% if d.scraped_at %}<p class="text-gray-500 text-xs mt-2">📅 {{ d.scraped_at.strftime('%d.%m.%Y %H:%M') }}</p>{% endif %}
     </div>
     {% endfor %}

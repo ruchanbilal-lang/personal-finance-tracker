@@ -277,3 +277,43 @@ def test_decimal_money_precision_no_float_drift(client, app, user):
         assert isinstance(fresh.current_balance, Decimal)
         assert fresh.current_balance == Decimal('0.30')
 
+
+def test_excel_export_has_utf8_bom_and_semicolon_delimiter(client, app, user):
+    acc = make_account(app, user, name='Ziraat Bankası', balance=1000.0)
+    make_transaction(app, user, acc, type='expense', amount=125.50,
+                     category='Faturalar', description='Elektrik faturası')
+    r = client.get('/transactions/export?format=excel')
+    assert r.status_code == 200
+    assert r.data.startswith(b'\xef\xbb\xbf')
+    text = r.data.decode('utf-8-sig')
+    assert 'Hesap;Tür;Tutar (₺)' in text
+    assert 'Ziraat Bankası;Gider;125,50;Faturalar' in text
+
+
+def test_turkish_labels_overdue_badge_and_valid_svg_icon(client, app, user):
+    acc = make_account(app, user, name='Cüzdan', type='Cash', balance=-250.0)
+    make_transaction(app, user, acc, type='expense', amount=50.0, category='Market')
+    with app.app_context():
+        overdue = UpcomingPayment(
+            user_id=user.id, title='Geciken Kira', amount=5000.0,
+            due_date=date.today() - timedelta(days=3), status='pending', category='Kira',
+        )
+        db.session.add(overdue)
+        db.session.commit()
+
+    acc_html = client.get('/accounts/').get_data(as_text=True)
+    assert 'Nakit' in acc_html
+    assert 'text-red-400' in acc_html
+
+    txn_html = client.get('/transactions/').get_data(as_text=True)
+    assert 'Gider' in txn_html
+    assert '>None<' not in txn_html
+
+    pay_html = client.get('/payments/').get_data(as_text=True)
+    assert 'Gecikmiş' in pay_html
+
+    icon_r = client.get('/static/icon.svg')
+    assert icon_r.status_code == 200
+    assert b'<svg' in icon_r.data and b'<!DOCTYPE html>' not in icon_r.data
+
+

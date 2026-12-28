@@ -1,37 +1,55 @@
 {% extends "base.html" %}
-{% block title %}Hesaplar{% endblock %}
+{% block title %}Hesaplar - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
-<h2 class="text-2xl font-semibold mb-4">Hesaplar</h2>
-<a href="{{ url_for('accounts.add_account') }}" class="inline-block mb-4 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded">Yeni Hesap Ekle</a>
-<table class="min-w-full bg-gray-800">
-    <thead>
-        <tr>
-            <th class="px-4 py-2">ID</th>
-            <th class="px-4 py-2">İsim</th>
-            <th class="px-4 py-2">Tür</th>
-            <th class="px-4 py-2">Başlangıç Bakiye</th>
-            <th class="px-4 py-2">Mevcut Bakiye</th>
-            <th class="px-4 py-2">İşlem</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for acc in accounts %}
-        <tr class="border-t border-gray-700">
-            <td class="px-4 py-2">{{ acc.id }}</td>
-            <td class="px-4 py-2">{{ acc.name }}</td>
-            <td class="px-4 py-2">{{ acc.type }}</td>
-            <td class="px-4 py-2">{{ "{:,.2f}".format(acc.initial_balance) }}₺</td>
-            <td class="px-4 py-2">{{ "{:,.2f}".format(acc.current_balance) }}₺</td>
-            <td class="px-4 py-2">
-                <form method="POST" action="{{ url_for('accounts.delete_account', id=acc.id) }}" class="inline"
-                      onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">Sil</button>
-                </form>
-            </td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <h2 class="text-2xl font-semibold">Hesaplar</h2>
+    <a href="{{ url_for('accounts.add_account') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Hesap Ekle</a>
+</div>
+
+{% if accounts %}
+<div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-800 shadow">
+    <table class="min-w-full text-sm">
+        <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
+            <tr>
+                <th class="px-4 py-3 text-left">Hesap Adı</th>
+                <th class="px-4 py-3 text-left">Tür</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Başlangıç Bakiyesi</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Mevcut Bakiye</th>
+                <th class="px-4 py-3 text-right">İşlem</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-700">
+            {% for acc in accounts %}
+            <tr class="hover:bg-gray-700/40 transition">
+                <td class="px-4 py-3 font-medium text-white whitespace-nowrap">
+                    {{ acc.name }}
+                    {% if acc.is_default %}
+                    <span class="ml-2 inline-block bg-green-900/60 border border-green-500/50 text-green-300 text-xs px-2 py-0.5 rounded-full">Varsayılan</span>
+                    {% endif %}
+                </td>
+                <td class="px-4 py-3 text-gray-300 whitespace-nowrap">{{ acc.type|account_type_tr }}</td>
+                <td class="px-4 py-3 text-right text-gray-300 whitespace-nowrap">{{ acc.initial_balance|tl }}</td>
+                <td class="px-4 py-3 text-right font-semibold whitespace-nowrap {{ 'text-red-400' if acc.current_balance < 0 else 'text-green-400' }}">
+                    {{ acc.current_balance|tl }}
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                    <form method="POST" action="{{ url_for('accounts.delete_account', id=acc.id) }}" class="inline"
+                          onsubmit="return confirm('Bu hesabı ve bağlı tüm hareketleri silmek istediğinize emin misiniz?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">Sil</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="bg-gray-800 border border-gray-700 p-8 rounded-xl text-center">
+    <p class="text-gray-300 font-medium mb-1">Henüz hesap eklenmedi.</p>
+    <p class="text-gray-500 text-sm mb-4">Banka, nakit veya kredi kartı hesabı ekleyerek başlayın.</p>
+    <a href="{{ url_for('accounts.add_account') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium">İlk Hesabını Ekle</a>
+</div>
+{% endif %}
 {% endblock %}

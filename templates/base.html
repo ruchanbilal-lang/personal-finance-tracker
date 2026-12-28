@@ -2,10 +2,11 @@
 <html lang="tr" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Kişisel Finans Takip{% endblock %}</title>
     <!-- PWA manifest + theme -->
     <link rel="manifest" href="{{ url_for('manifest_json') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icon.svg') }}">
     <meta name="theme-color" content="#1f2937">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -14,75 +15,79 @@
     <!-- Chart.js CDN -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
-        .toast { transition: opacity .3s, transform .3s; }
-        .toast.hide { opacity: 0; transform: translateY(12px); }
-        /* Prevent vertical overflow on dashboard charts */
+        .toast { transition: opacity .25s, transform .25s; }
+        .toast.hide { opacity: 0; transform: translateY(-8px); }
         canvas { max-height: 100% !important; }
-        /* Ensure safe area for mobile notch/home indicator */
         .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 0); }
     </style>
 </head>
 <body class="bg-gray-900 text-gray-100 min-h-screen flex flex-col">
-    <!-- Toast notifications container -->
-    <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2" style="max-width:340px"></div>
+    <!-- Toast notifications container (positioned below navbar so header/menu is never occluded) -->
+    <div id="toast-container"
+         class="fixed top-20 right-4 z-50 space-y-2 pointer-events-none"
+         style="max-width:min(360px, calc(100vw - 2rem))"></div>
 
-    <nav class="bg-gray-800 p-4">
-        <div class="flex items-center gap-3 flex-wrap">
-            <!-- Brand (mobile + desktop) -->
-            <a href="{{ url_for('dashboard.dashboard') }}" class="font-bold text-green-400 text-lg shrink-0">₺ Finans</a>
+    <nav class="bg-gray-800 border-b border-gray-700/70 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
+            <!-- Brand -->
+            <a href="{{ url_for('dashboard.dashboard') }}" class="font-bold text-green-400 text-lg shrink-0 flex items-center gap-1.5">
+                <span>₺</span><span>Finans</span>
+            </a>
 
             <!-- Desktop pill nav -->
-            <ul class="hidden md:flex flex-wrap gap-2 ml-auto">
+            <ul class="hidden md:flex flex-wrap items-center gap-1.5 ml-4">
                 {% if is_logged_in %}
-                <li><a href="{{ url_for('dashboard.dashboard') }}" class="px-3 py-1.5 rounded-full text-sm bg-gray-700 hover:bg-green-600 hover:text-white transition">Dashboard</a></li>
-                <li><a href="{{ url_for('accounts.list_accounts') }}" class="px-3 py-1.5 rounded-full text-sm bg-gray-700 hover:bg-green-600 hover:text-white transition">Hesaplar</a></li>
-                <li><a href="{{ url_for('transactions.list_transactions') }}" class="px-3 py-1.5 rounded-full text-sm bg-gray-700 hover:bg-green-600 hover:text-white transition">Hareketler</a></li>
-                <li><a href="{{ url_for('payments.list_payments') }}" class="px-3 py-1.5 rounded-full text-sm bg-gray-700 hover:bg-green-600 hover:text-white transition">Ödemeler</a></li>
-                <li><a href="{{ url_for('debts.list_debts') }}" class="px-3 py-1.5 rounded-full text-sm bg-gray-700 hover:bg-green-600 hover:text-white transition">Borçlar</a></li>
-                <li><a href="{{ url_for('budgets.list_budgets') }}" class="px-3 py-1.5 rounded-full text-sm bg-gray-700 hover:bg-green-600 hover:text-white transition">Bütçeler</a></li>
-                <li><a href="{{ url_for('discounts.discounts') }}" class="px-3 py-1.5 rounded-full text-sm bg-gray-700 hover:bg-green-600 hover:text-white transition">İndirimler</a></li>
-                <li><a href="{{ url_for('receipt.receipts_page') }}" class="px-3 py-1.5 rounded-full text-sm bg-purple-700 hover:bg-purple-600 hover:text-white transition">Akıllı Giriş</a></li>
+                <li><a href="{{ url_for('dashboard.dashboard') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path == '/' else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Ana Sayfa</a></li>
+                <li><a href="{{ url_for('accounts.list_accounts') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/accounts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Hesaplar</a></li>
+                <li><a href="{{ url_for('transactions.list_transactions') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/transactions') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Hareketler</a></li>
+                <li><a href="{{ url_for('payments.list_payments') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/payments') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Ödemeler</a></li>
+                <li><a href="{{ url_for('debts.list_debts') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/debts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Borçlar</a></li>
+                <li><a href="{{ url_for('budgets.list_budgets') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/budgets') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Bütçeler</a></li>
+                <li><a href="{{ url_for('discounts.discounts') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/discounts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">İndirimler</a></li>
+                <li><a href="{{ url_for('receipt.receipts_page') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-purple-600 text-white font-medium ring-2 ring-purple-400/50' if request.path.startswith('/receipts') else 'bg-purple-700/90 text-white hover:bg-purple-600' }}">Akıllı Giriş</a></li>
                 {% endif %}
             </ul>
 
-            <!-- Auth button (desktop) -->
-            <div class="ml-auto md:ml-0">
+            <!-- User & Auth (desktop) -->
+            <div class="hidden md:flex items-center gap-2 ml-auto shrink-0">
                 {% if is_logged_in %}
+                <span class="text-xs text-gray-400 px-2.5 py-1 rounded-full bg-gray-700/60 border border-gray-600/60">{{ current_user.username }}</span>
                 <a href="{{ url_for('auth.logout') }}"
-                   class="hidden md:inline-block bg-red-600 hover:bg-red-700 text-white text-sm px-3 py-1.5 rounded-full">Çıkış</a>
+                   class="bg-red-600/90 hover:bg-red-600 text-white text-sm px-3 py-1.5 rounded-full transition">Çıkış</a>
                 {% else %}
                 <a href="{{ url_for('auth.login') }}"
-                   class="hidden md:inline-block bg-green-600 hover:bg-green-700 text-white text-sm px-3 py-1.5 rounded-full">Giriş</a>
+                   class="bg-green-600 hover:bg-green-700 text-white text-sm px-3 py-1.5 rounded-full transition">Giriş</a>
                 {% endif %}
             </div>
 
-            <!-- Mobile hamburger toggle (more prominent) -->
-            <button id="mobile-menu-btn" aria-label="Menüyü aç/kapat"
-                    class="md:hidden inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gray-700 hover:bg-gray-600 text-white shadow-lg border border-gray-600 active:scale-95 transition-transform"
+            <!-- Mobile hamburger toggle -->
+            <button id="mobile-menu-btn" type="button" aria-label="Menüyü aç/kapat"
+                    class="md:hidden ml-auto inline-flex items-center justify-center w-10 h-10 rounded-lg bg-gray-700 hover:bg-gray-600 text-white border border-gray-600 active:scale-95 transition"
                     onclick="document.getElementById('mobile-menu').classList.toggle('hidden')">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 6h16M4 12h16M4 18h16"/>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 6h16M4 12h16M4 18h16"/>
                 </svg>
             </button>
         </div>
 
         <!-- Mobile dropdown menu -->
-        <div id="mobile-menu" class="hidden md:hidden mt-3 bg-gray-800 mx-2 rounded-xl border border-gray-700 overflow-hidden shadow-2xl">
-            <ul class="flex flex-col gap-1 p-2">
+        <div id="mobile-menu" class="hidden md:hidden px-4 pb-3">
+            <ul class="flex flex-col gap-1 p-2 bg-gray-800 rounded-xl border border-gray-700 shadow-2xl">
                 {% if is_logged_in %}
-                <li><a href="{{ url_for('dashboard.dashboard') }}" class="block px-4 py-3 rounded-lg text-sm font-medium bg-gray-700 hover:bg-green-600 text-white transition">{% if request.path == '/' %}✓ {% endif %}Dashboard</a></li>
-                <li><a href="{{ url_for('accounts.list_accounts') }}" class="block px-4 py-3 rounded-lg text-sm font-medium bg-gray-700 hover:bg-green-600 text-white transition">{% if '/accounts' in request.path %}✓ {% endif %}Hesaplar</a></li>
-                <li><a href="{{ url_for('transactions.list_transactions') }}" class="block px-4 py-3 rounded-lg text-sm font-medium bg-gray-700 hover:bg-green-600 text-white transition">{% if '/transactions' in request.path %}✓ {% endif %}Hareketler</a></li>
-                <li><a href="{{ url_for('payments.list_payments') }}" class="block px-4 py-3 rounded-lg text-sm font-medium bg-gray-700 hover:bg-green-600 text-white transition">{% if '/payments' in request.path %}✓ {% endif %}Ödemeler</a></li>
-                <li><a href="{{ url_for('debts.list_debts') }}" class="block px-4 py-3 rounded-lg text-sm font-medium bg-gray-700 hover:bg-green-600 text-white transition">{% if '/debts' in request.path %}✓ {% endif %}Borçlar</a></li>
-                <li><a href="{{ url_for('budgets.list_budgets') }}" class="block px-4 py-3 rounded-lg text-sm font-medium bg-gray-700 hover:bg-green-600 text-white transition">{% if '/budgets' in request.path %}✓ {% endif %}Bütçeler</a></li>
-                <li><a href="{{ url_for('discounts.discounts') }}" class="block px-4 py-3 rounded-lg text-sm font-medium bg-gray-700 hover:bg-green-600 text-white transition">{% if '/discounts' in request.path %}✓ {% endif %}İndirimler</a></li>
-                <li><a href="{{ url_for('receipt.receipts_page') }}" class="block px-4 py-3 rounded-lg text-sm font-medium bg-purple-700 hover:bg-purple-600 text-white transition">{% if '/receipts' in request.path %}✓ {% endif %}Akıllı Giriş</a></li>
-                <li class="border-t border-gray-600 my-1"></li>
-                <li><a href="{{ url_for('auth.logout') }}" class="block px-4 py-3 rounded-lg text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition">Çıkış Yap</a></li>
+                <li class="px-3 py-1.5 text-xs text-gray-400 border-b border-gray-700 mb-1">Hesap: <strong class="text-gray-200">{{ current_user.username }}</strong></li>
+                <li><a href="{{ url_for('dashboard.dashboard') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path == '/' else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Ana Sayfa</a></li>
+                <li><a href="{{ url_for('accounts.list_accounts') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/accounts') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hesaplar</a></li>
+                <li><a href="{{ url_for('transactions.list_transactions') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/transactions') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hareketler</a></li>
+                <li><a href="{{ url_for('payments.list_payments') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/payments') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Ödemeler</a></li>
+                <li><a href="{{ url_for('debts.list_debts') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/debts') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Borçlar</a></li>
+                <li><a href="{{ url_for('budgets.list_budgets') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/budgets') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Bütçeler</a></li>
+                <li><a href="{{ url_for('discounts.discounts') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/discounts') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">İndirimler</a></li>
+                <li><a href="{{ url_for('receipt.receipts_page') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-purple-600 text-white' if request.path.startswith('/receipts') else 'bg-purple-700/80 hover:bg-purple-600 text-white' }}">Akıllı Giriş</a></li>
+                <li class="border-t border-gray-700 my-1"></li>
+                <li><a href="{{ url_for('auth.logout') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium bg-red-600/90 hover:bg-red-600 text-white transition">Çıkış</a></li>
                 {% else %}
-                <li><a href="{{ url_for('auth.login') }}" class="block px-4 py-3 rounded-lg text-sm font-medium bg-green-600 hover:bg-green-700 text-white transition">Giriş Yap</a></li>
-                <li><a href="{{ url_for('auth.register') }}" class="block px-4 py-3 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition">Kayıt Ol</a></li>
+                <li><a href="{{ url_for('auth.login') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium bg-green-600 hover:bg-green-700 text-white transition">Giriş Yap</a></li>
+                <li><a href="{{ url_for('auth.register') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium bg-gray-700 hover:bg-gray-600 text-white transition">Kayıt Ol</a></li>
                 {% endif %}
             </ul>
         </div>
@@ -90,34 +95,34 @@
 
     <!-- Fixed Bottom Navigation for Mobile -->
     {% if is_logged_in %}
-    <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-gray-800 border-t border-gray-700 px-2 py-2 z-40">
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-gray-800/95 backdrop-blur border-t border-gray-700 px-2 py-1.5 z-40 safe-area-bottom">
         <div class="flex justify-around items-center">
-            <a href="{{ url_for('dashboard.dashboard') }}" class="flex flex-col items-center p-2 {{ 'text-green-400' if request.path == '/' else 'text-gray-400' }} hover:text-green-300 transition">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-                <span class="text-xs mt-1">Ana Sayfa</span>
+            <a href="{{ url_for('dashboard.dashboard') }}" class="flex flex-col items-center p-1.5 {{ 'text-green-400' if request.path == '/' else 'text-gray-400' }} hover:text-green-300 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                <span class="text-[11px] mt-0.5">Ana Sayfa</span>
             </a>
-            <a href="{{ url_for('transactions.list_transactions') }}" class="flex flex-col items-center p-2 {{ 'text-green-400' if '/transactions' in request.path else 'text-gray-400' }} hover:text-green-300 transition">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
-                <span class="text-xs mt-1">Hareketler</span>
+            <a href="{{ url_for('transactions.list_transactions') }}" class="flex flex-col items-center p-1.5 {{ 'text-green-400' if request.path.startswith('/transactions') else 'text-gray-400' }} hover:text-green-300 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
+                <span class="text-[11px] mt-0.5">Hareketler</span>
             </a>
-            <a href="{{ url_for('accounts.list_accounts') }}" class="flex flex-col items-center p-2 {{ 'text-green-400' if '/accounts' in request.path else 'text-gray-400' }} hover:text-green-300 transition">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                <span class="text-xs mt-1">Hesaplar</span>
+            <a href="{{ url_for('accounts.list_accounts') }}" class="flex flex-col items-center p-1.5 {{ 'text-green-400' if request.path.startswith('/accounts') else 'text-gray-400' }} hover:text-green-300 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                <span class="text-[11px] mt-0.5">Hesaplar</span>
             </a>
-            <a href="{{ url_for('receipt.receipts_page') }}" class="flex flex-col items-center p-2 {{ 'text-green-400' if '/receipts' in request.path else 'text-gray-400' }} hover:text-green-300 transition">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                <span class="text-xs mt-1">Fiş</span>
+            <a href="{{ url_for('receipt.receipts_page') }}" class="flex flex-col items-center p-1.5 {{ 'text-green-400' if request.path.startswith('/receipts') else 'text-gray-400' }} hover:text-green-300 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                <span class="text-[11px] mt-0.5">Akıllı Giriş</span>
             </a>
-            <a href="{{ url_for('budgets.list_budgets') }}" class="flex flex-col items-center p-2 {{ 'text-green-400' if '/budgets' in request.path else 'text-gray-400' }} hover:text-green-300 transition">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-                <span class="text-xs mt-1">Bütçe</span>
+            <a href="{{ url_for('budgets.list_budgets') }}" class="flex flex-col items-center p-1.5 {{ 'text-green-400' if request.path.startswith('/budgets') else 'text-gray-400' }} hover:text-green-300 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                <span class="text-[11px] mt-0.5">Bütçeler</span>
             </a>
         </div>
     </nav>
     {% endif %}
 
-    <!-- Main content with padding for bottom nav on mobile -->
-    <main class="flex-1 container mx-auto p-4 pb-24 md:pb-4">
+    <!-- Main content -->
+    <main class="flex-1 w-full max-w-7xl mx-auto px-4 py-6">
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
@@ -130,31 +135,41 @@
         {% endwith %}
         {% block content %}{% endblock %}
     </main>
-    <footer class="bg-gray-800 text-center p-2">
-        <small>© 2026 Personal Finance Tracker</small>
+
+    <!-- Footer clears mobile bottom nav cleanly -->
+    <footer class="bg-gray-800 border-t border-gray-700/60 text-center text-gray-400 py-3 {{ 'mb-16 md:mb-0' if is_logged_in else '' }}">
+        <small>© 2026 Kişisel Finans Takip</small>
     </footer>
 
-    <!-- Toast JS -->
+    <!-- Toast helper & PWA registration -->
     <script>
+      window.showToast = function(msg, cat, durationMs){
+        var target = document.getElementById('toast-container');
+        if (!target) return;
+        var t = document.createElement('div');
+        var color = cat==='success' ? 'bg-green-600' : (cat==='warning' ? 'bg-yellow-600' : 'bg-red-600');
+        t.className = 'toast pointer-events-auto flex items-start justify-between gap-3 px-4 py-2.5 rounded-lg shadow-lg text-white text-sm ' + color;
+        var span = document.createElement('span');
+        span.textContent = msg;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('aria-label', 'Kapat');
+        btn.className = 'text-white/80 hover:text-white font-bold leading-none';
+        btn.textContent = '×';
+        btn.onclick = function(){ t.remove(); };
+        t.appendChild(span);
+        t.appendChild(btn);
+        target.appendChild(t);
+        setTimeout(function(){
+          t.classList.add('hide');
+          setTimeout(function(){ t.remove(); }, 280);
+        }, durationMs || 4000);
+      };
       (function(){
         document.querySelectorAll('[data-flash]').forEach(function(el){
-          var msg = el.getAttribute('data-msg');
-          var cat = el.getAttribute('data-flash');
-          var target = document.getElementById('toast-container');
-          if (target) {
-            var t = document.createElement('div');
-            var color = cat==='success' ? 'bg-green-600' : (cat==='warning' ? 'bg-yellow-600' : 'bg-red-600');
-            t.className = 'toast px-4 py-2 rounded shadow text-white text-sm '+color;
-            t.textContent = msg;
-            target.appendChild(t);
-            setTimeout(function(){
-              t.classList.add('hide');
-              setTimeout(function(){ t.remove(); }, 350);
-            }, 3500);
-          }
+          window.showToast(el.getAttribute('data-msg'), el.getAttribute('data-flash'), 4000);
           el.remove();
         });
-        // Register service worker (PWA)
         if ('serviceWorker' in navigator) {
           window.addEventListener('load', function(){
             navigator.serviceWorker.register('/sw.js').catch(function(){});

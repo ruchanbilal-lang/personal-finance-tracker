@@ -61,32 +61,42 @@ def list_transactions():
 @transactions_bp.route('/export')
 def export_csv():
     transactions = _filtered_transactions().all()
+    fmt = (request.args.get('format') or 'csv').lower()
+    is_excel = fmt == 'excel'
 
     output = io.StringIO()
-    writer = csv.writer(output)
+    if is_excel:
+        # UTF-8 BOM + semicolon delimiter so Windows Turkish Excel opens columns and Turkish chars cleanly.
+        output.write('\ufeff')
+    writer = csv.writer(output, delimiter=';' if is_excel else ',')
     writer.writerow([
+        'ID', 'Hesap', 'Tür', 'Tutar (₺)', 'Kategori',
+        'Açıklama', 'Kişi', 'Tarih'
+    ] if is_excel else [
         'ID', 'Account', 'Type', 'Amount', 'Category',
         'Description', 'Person', 'Date'
     ])
 
     for t in transactions:
+        txn_type = ('Gelir' if t.type == 'income' else 'Gider') if is_excel else t.type
+        amount_val = f"{float(t.amount):.2f}".replace('.', ',') if is_excel else t.amount
         writer.writerow([
             t.id,
             csv_safe_cell(t.account.name),
-            csv_safe_cell(t.type),
-            t.amount,
+            csv_safe_cell(txn_type),
+            amount_val,
             csv_safe_cell(t.category),
             csv_safe_cell(t.description or ''),
             csv_safe_cell(t.person_name or ''),
-            t.date.isoformat(),
+            t.date.strftime('%d.%m.%Y') if is_excel else t.date.isoformat(),
         ])
 
+    filename = 'hareketler_excel.csv' if is_excel else 'transactions.csv'
     return Response(
         output.getvalue(),
-        mimetype='text/csv',
+        mimetype='text/csv; charset=utf-8',
         headers={
-            'Content-Disposition':
-                'attachment; filename=transactions.csv'
+            'Content-Disposition': f'attachment; filename={filename}'
         }
     )
 
@@ -96,7 +106,7 @@ def delete_transaction(id):
     uid = session['user_id']
     transaction = Transaction.query.filter_by(id=id, user_id=uid).first()
     if transaction is None:
-        flash('Transaction not found', 'error')
+        flash('Hareket bulunamadı.', 'error')
         return redirect(url_for('transactions.list_transactions'))
     account = Account.query.filter_by(id=transaction.account_id, user_id=uid).first()
     if account is not None:
@@ -107,7 +117,7 @@ def delete_transaction(id):
         db.session.add(account)
     db.session.delete(transaction)
     db.session.commit()
-    flash('Transaction deleted successfully', 'success')
+    flash('Hareket silindi.', 'success')
     return redirect(safe_referrer(url_for('transactions.list_transactions')))
 
 
@@ -174,7 +184,7 @@ def add_transaction():
         db.session.add(account)
 
         db.session.commit()
-        flash('Transaction added successfully', 'success')
+        flash('Hareket başarıyla eklendi.', 'success')
         return redirect(url_for('transactions.list_transactions'))
 
     receipt_data = None

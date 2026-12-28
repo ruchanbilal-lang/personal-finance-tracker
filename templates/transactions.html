@@ -1,85 +1,98 @@
 {% extends "base.html" %}
-{% block title %}Hareketler{% endblock %}
+{% block title %}Hareketler - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
-<h2 class="text-2xl font-semibold mb-4">Hareketler</h2>
-<div class="flex flex-wrap gap-3 mb-4">
-    <a href="{{ url_for('transactions.add_transaction') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded">Yeni Hareket Ekle</a>
-    <a href="{{ url_for('transactions.export_csv') }}?{{ request.query_string|decode_uri }}" class="inline-block bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded">CSV İndir</a>
-    <a href="{{ url_for('transactions.export_csv') }}?{{ request.query_string|decode_uri }}" class="inline-block bg-green-700 hover:bg-green-800 text-white px-4 py-2 rounded font-semibold">Excel'e Aktar</a>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <h2 class="text-2xl font-semibold">Hareketler</h2>
+    <div class="flex flex-wrap gap-2">
+        <a href="{{ url_for('transactions.add_transaction') }}" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Hareket</a>
+        {% set qs = request.query_string|decode_uri %}
+        <a href="{{ url_for('transactions.export_csv') }}{% if qs %}?{{ qs }}{% endif %}" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm transition">CSV İndir</a>
+        <a href="{{ url_for('transactions.export_csv') }}?format=excel{% if qs %}&{{ qs }}{% endif %}" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">Excel'e Aktar</a>
+    </div>
 </div>
-<form method="GET" class="grid grid-cols-1 md:grid-cols-5 gap-4 mb-4">
-    <input type="date" name="start_date" value="{{ request.args.get('start_date', '') }}" class="p-2 bg-gray-700 rounded text-white">
-    <input type="date" name="end_date" value="{{ request.args.get('end_date', '') }}" class="p-2 bg-gray-700 rounded text-white">
-    <select name="category" class="p-2 bg-gray-700 rounded text-white">
+
+<form method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+    <input type="date" name="start_date" value="{{ request.args.get('start_date', '') }}" aria-label="Başlangıç tarihi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
+    <input type="date" name="end_date" value="{{ request.args.get('end_date', '') }}" aria-label="Bitiş tarihi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
+    <select name="category" aria-label="Kategori filtresi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
         <option value="">Tüm Kategoriler</option>
         {% for cat in categories %}
         <option value="{{ cat[0] }}" {% if request.args.get('category') == cat[0] %}selected{% endif %}>{{ cat[0] }}</option>
         {% endfor %}
     </select>
-    <select name="account_id" class="p-2 bg-gray-700 rounded text-white">
+    <select name="account_id" aria-label="Hesap filtresi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
         <option value="">Tüm Hesaplar</option>
         {% for acc in accounts %}
         <option value="{{ acc.id }}" {% if request.args.get('account_id') == acc.id|string %}selected{% endif %}>{{ acc.name }}</option>
         {% endfor %}
     </select>
-    <button type="submit" class="p-2 bg-green-600 rounded text-white">Filtrele</button>
+    <button type="submit" class="p-2 bg-green-600 hover:bg-green-700 rounded-lg text-white text-sm font-medium transition">Filtrele</button>
 </form>
+
 <!-- Live client-side search -->
-<input id="live-search" type="search" placeholder="Tabloda ara (hesap, kategori, açıklama...)"
-       class="w-full mb-4 p-2 bg-gray-700 rounded text-white placeholder-gray-400">
+<input id="live-search" type="search" placeholder="Tabloda ara (hesap, kategori, açıklama, kişi...)"
+       class="w-full mb-4 p-2.5 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm placeholder-gray-400">
+
 <div id="txn-table-wrap">
 {% if transactions %}
-<table class="min-w-full bg-gray-800" id="txn-table">
-    <thead>
-        <tr>
-            <th class="px-4 py-2 cursor-pointer hover:text-green-300" data-sort="id">ID ⇅</th>
-            <th class="px-4 py-2 cursor-pointer hover:text-green-300" data-sort="name">Hesap ⇅</th>
-            <th class="px-4 py-2">Tür</th>
-            <th class="px-4 py-2 cursor-pointer hover:text-green-300" data-sort="amount">Miktar ⇅</th>
-            <th class="px-4 py-2 cursor-pointer hover:text-green-300" data-sort="category">Kategori ⇅</th>
-            <th class="px-4 py-2">Açıklama</th>
-            <th class="px-4 py-2">Kişi</th>
-            <th class="px-4 py-2 cursor-pointer hover:text-green-300" data-sort="date">Tarih ⇅</th>
-            <th class="px-4 py-2">İşlem</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for tr in transactions %}
-        <tr class="border-t border-gray-700"
-            data-search="{{ tr.account.name }} {{ tr.category }} {{ tr.description }} {{ tr.person_name }} |{{tr.id}}|{{ tr.amount }}|{{ tr.date.isoformat() }}">
-            <td class="px-4 py-2" data-v="{{ tr.id }}">{{ tr.id }}</td>
-            <td class="px-4 py-2" data-v="{{ tr.account.name }}">{{ tr.account.name }}</td>
-            <td class="px-4 py-2">{{ tr.type }}</td>
-            <td class="px-4 py-2" data-v="{{ tr.amount }}">{{ "{:,.2f}".format(tr.amount) }}₺</td>
-            <td class="px-4 py-2" data-v="{{ tr.category }}">{{ tr.category }}</td>
-            <td class="px-4 py-2">{{ tr.description }}</td>
-            <td class="px-4 py-2">{{ tr.person_name }}</td>
-            <td class="px-4 py-2" data-v="{{ tr.date.isoformat() }}">{{ tr.date }}</td>
-            <td class="px-4 py-2">
-                <form method="POST" action="{{ url_for('transactions.delete_transaction', id=tr.id) }}" class="inline"
-                      onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">Sil</button>
-                </form>
-            </td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
+<div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-800 shadow">
+    <table class="min-w-full text-sm" id="txn-table">
+        <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
+            <tr>
+                <th class="px-4 py-3 text-left whitespace-nowrap cursor-pointer hover:text-green-300" data-sort="date">Tarih ⇅</th>
+                <th class="px-4 py-3 text-left whitespace-nowrap cursor-pointer hover:text-green-300" data-sort="name">Hesap ⇅</th>
+                <th class="px-4 py-3 text-left whitespace-nowrap">Tür</th>
+                <th class="px-4 py-3 text-left whitespace-nowrap cursor-pointer hover:text-green-300" data-sort="category">Kategori ⇅</th>
+                <th class="px-4 py-3 text-left">Açıklama</th>
+                <th class="px-4 py-3 text-left whitespace-nowrap">Kişi</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap cursor-pointer hover:text-green-300" data-sort="amount">Tutar ⇅</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">İşlem</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-700">
+            {% for tr in transactions %}
+            <tr class="hover:bg-gray-700/40 transition"
+                data-search="{{ tr.account.name }} {{ tr.category }} {{ tr.description or '' }} {{ tr.person_name or '' }} {{ tr.type|txn_type_tr }} {{ tr.date|tr_date }}">
+                <td class="px-4 py-3 whitespace-nowrap text-gray-300" data-v="{{ tr.date.isoformat() }}">{{ tr.date|tr_date }}</td>
+                <td class="px-4 py-3 whitespace-nowrap font-medium text-white" data-v="{{ tr.account.name }}">{{ tr.account.name }}</td>
+                <td class="px-4 py-3 whitespace-nowrap">
+                    {% if tr.type == 'income' %}
+                    <span class="inline-block bg-green-900/60 border border-green-500/40 text-green-300 text-xs font-semibold px-2 py-0.5 rounded-full">Gelir</span>
+                    {% else %}
+                    <span class="inline-block bg-red-900/60 border border-red-500/40 text-red-300 text-xs font-semibold px-2 py-0.5 rounded-full">Gider</span>
+                    {% endif %}
+                </td>
+                <td class="px-4 py-3 whitespace-nowrap text-gray-200" data-v="{{ tr.category }}">{{ tr.category }}</td>
+                <td class="px-4 py-3 text-gray-300 max-w-xs truncate" title="{{ tr.description or '' }}">{{ tr.description or '-' }}</td>
+                <td class="px-4 py-3 whitespace-nowrap text-gray-400">{{ tr.person_name or '-' }}</td>
+                <td class="px-4 py-3 text-right whitespace-nowrap font-semibold {{ 'text-green-400' if tr.type == 'income' else 'text-red-400' }}" data-v="{{ tr.amount }}">
+                    {{ '+' if tr.type == 'income' else '-' }}{{ tr.amount|tl }}
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                    <form method="POST" action="{{ url_for('transactions.delete_transaction', id=tr.id) }}" class="inline"
+                          onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">Sil</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
 {% else %}
-<div class="bg-gray-800 p-8 rounded text-center">
-    <p class="text-gray-400 mb-2">Henüz hareket yok.</p>
-    <p class="text-gray-500 text-sm">Yeni bir hesap ve hareket ekleyerek başlayın.</p>
+<div class="bg-gray-800 border border-gray-700 p-8 rounded-xl text-center">
+    <p class="text-gray-300 font-medium mb-1">Henüz hareket yok.</p>
+    <p class="text-gray-500 text-sm mb-4">Yeni bir hesap ve hareket ekleyerek başlayın.</p>
     <a href="{{ url_for('transactions.add_transaction') }}"
-       class="inline-block mt-4 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded">İlk Hareketini Ekle</a>
+       class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium">İlk Hareketini Ekle</a>
 </div>
 {% endif %}
 </div>
 
 <script>
 (function(){
-  // Live search
   var s = document.getElementById('live-search');
   var rows = document.querySelectorAll('#txn-table tbody tr');
   if (s && rows.length){
@@ -90,7 +103,6 @@
       });
     });
   }
-  // Column sort (asc/desc toggle)
   document.querySelectorAll('#txn-table thead th[data-sort]').forEach(function(th){
     th.addEventListener('click', function(){
       var tbody = document.querySelector('#txn-table tbody');
@@ -103,7 +115,7 @@
         var bv = (b.cells[th.cellIndex].dataset.v||'').trim();
         var an = parseFloat(av), bn = parseFloat(bv);
         if (!isNaN(an) && !isNaN(bn)) return (an-bn)*dir;
-        return av.localeCompare(bv)*dir;
+        return av.localeCompare(bv, 'tr')*dir;
       });
       cells.forEach(function(r){ tbody.appendChild(r); });
     });

@@ -1,51 +1,65 @@
 {% extends "base.html" %}
-{% block title %}Borçlar{% endblock %}
+{% block title %}Borçlar - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
-<h2 class="text-2xl font-semibold mb-4">Borçlar / Alacaklar</h2>
-<a href="{{ url_for('debts.add_debt') }}" class="inline-block mb-4 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded">Yeni Borç/Alacak Ekle</a>
-<table class="min-w-full bg-gray-800">
-    <thead>
-        <tr>
-            <th class="px-4 py-2">ID</th>
-            <th class="px-4 py-2">Başlık</th>
-            <th class="px-4 py-2">Miktar</th>
-            <th class="px-4 py-2">Kategori</th>
-            <th class="px-4 py-2">Son Tarih</th>
-            <th class="px-4 py-2">Durum</th>
-            <th class="px-4 py-2">İşlem</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for debt in debts %}
-        <tr class="border-t border-gray-700 {{ 'opacity-60' if debt.status == 'paid' }}">
-            <td class="px-4 py-2">{{ debt.id }}</td>
-            <td class="px-4 py-2">{{ debt.title }}</td>
-            <td class="px-4 py-2">{{ "{:,.2f}".format(debt.amount) }}₺</td>
-            <td class="px-4 py-2">{{ debt.category }}</td>
-            <td class="px-4 py-2">{{ debt.due_date }}</td>
-            <td class="px-4 py-2">
-                {% if debt.status == 'paid' %}
-                    <span class="inline-block bg-green-600 text-white text-xs font-bold px-2 py-0.5 rounded">Ödendi</span>
-                {% else %}
-                    <span class="inline-block bg-yellow-600 text-white text-xs font-bold px-2 py-0.5 rounded">Bekliyor</span>
-                {% endif %}
-            </td>
-            <td class="px-4 py-2 space-x-3">
-                {% if debt.status == 'pending' %}
-                <form method="POST" action="{{ url_for('debts.mark_debt_paid', id=debt.id) }}" class="inline">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="text-green-400 hover:text-green-300 text-sm font-medium">✓ Ödendi İşaretle</button>
-                </form>
-                {% endif %}
-                <form method="POST" action="{{ url_for('debts.delete_debt', id=debt.id) }}" class="inline"
-                      onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">Sil</button>
-                </form>
-            </td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <h2 class="text-2xl font-semibold">Borçlar / Alacaklar</h2>
+    <a href="{{ url_for('debts.add_debt') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Borç/Alacak Ekle</a>
+</div>
+
+{% if debts %}
+<div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-800 shadow">
+    <table class="min-w-full text-sm">
+        <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
+            <tr>
+                <th class="px-4 py-3 text-left">Başlık</th>
+                <th class="px-4 py-3 text-left">Kategori</th>
+                <th class="px-4 py-3 text-left whitespace-nowrap">Son Tarih</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">Tutar</th>
+                <th class="px-4 py-3 text-left whitespace-nowrap">Durum</th>
+                <th class="px-4 py-3 text-right whitespace-nowrap">İşlem</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-700">
+            {% for debt in debts %}
+            {% set is_overdue = (debt.status == 'pending' and debt.due_date < today) %}
+            <tr class="hover:bg-gray-700/40 transition {{ 'opacity-60' if debt.status == 'paid' else ('bg-red-950/20' if is_overdue else '') }}">
+                <td class="px-4 py-3 font-medium text-white whitespace-nowrap">{{ debt.title }}</td>
+                <td class="px-4 py-3 text-gray-300 whitespace-nowrap">{{ debt.category }}</td>
+                <td class="px-4 py-3 whitespace-nowrap {{ 'text-red-300 font-medium' if is_overdue else 'text-gray-300' }}">{{ debt.due_date|tr_date }}</td>
+                <td class="px-4 py-3 text-right font-semibold text-white whitespace-nowrap">{{ debt.amount|tl }}</td>
+                <td class="px-4 py-3 whitespace-nowrap">
+                    {% if debt.status == 'paid' %}
+                        <span class="inline-block bg-green-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">Ödendi</span>
+                    {% elif is_overdue %}
+                        <span class="inline-block bg-red-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">Gecikmiş</span>
+                    {% else %}
+                        <span class="inline-block bg-yellow-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">Bekliyor</span>
+                    {% endif %}
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap space-x-3">
+                    {% if debt.status == 'pending' %}
+                    <form method="POST" action="{{ url_for('debts.mark_debt_paid', id=debt.id) }}" class="inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="text-green-400 hover:text-green-300 text-sm font-medium">✓ Ödendi İşaretle</button>
+                    </form>
+                    {% endif %}
+                    <form method="POST" action="{{ url_for('debts.delete_debt', id=debt.id) }}" class="inline"
+                          onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">Sil</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="bg-gray-800 border border-gray-700 p-8 rounded-xl text-center">
+    <p class="text-gray-300 font-medium mb-1">Henüz borç veya alacak kaydı yok.</p>
+    <p class="text-gray-500 text-sm mb-4">Kredi taksitleri, borç veya alacaklarınızı buradan takip edebilirsiniz.</p>
+    <a href="{{ url_for('debts.add_debt') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium">İlk Kaydı Ekle</a>
+</div>
+{% endif %}
 {% endblock %}

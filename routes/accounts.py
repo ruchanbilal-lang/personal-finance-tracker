@@ -28,7 +28,7 @@ def add_account():
                           initial_balance=initial_balance, current_balance=initial_balance)
         db.session.add(account)
         db.session.commit()
-        flash('Account added successfully', 'success')
+        flash('Hesap başarıyla eklendi.', 'success')
         return redirect(url_for('accounts.list_accounts'))
     return render_template('add_account.html')
 
@@ -37,9 +37,9 @@ def delete_account(id):
     uid = session['user_id']
     account = Account.query.filter_by(id=id, user_id=uid).first()
     if account is None:
-        flash('Account not found', 'error')
+        flash('Hesap bulunamadı.', 'error')
         return redirect(url_for('accounts.list_accounts'))
     db.session.delete(account)
     db.session.commit()
-    flash('Account deleted successfully', 'success')
+    flash('Hesap silindi.', 'success')
     return redirect(url_for('accounts.list_accounts'))

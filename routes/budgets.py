@@ -25,7 +25,7 @@ def add_budget():
         budget = Budget(user_id=uid, category=category[:50], limit_amount=limit_amount, month=month)
         db.session.add(budget)
         db.session.commit()
-        flash('Budget added successfully', 'success')
+        flash('Bütçe başarıyla eklendi.', 'success')
         return redirect(url_for('budgets.list_budgets'))
     return render_template('add_budget.html')
 
@@ -34,9 +34,9 @@ def delete_budget(id):
     uid = session['user_id']
     budget = Budget.query.filter_by(id=id, user_id=uid).first()
     if budget is None:
-        flash('Budget not found', 'error')
+        flash('Bütçe bulunamadı.', 'error')
         return redirect(url_for('budgets.list_budgets'))
     db.session.delete(budget)
     db.session.commit()
-    flash('Budget deleted successfully', 'success')
+    flash('Bütçe silindi.', 'success')
     return redirect(safe_referrer(url_for('budgets.list_budgets')))

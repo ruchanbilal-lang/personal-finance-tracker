@@ -4,7 +4,7 @@ import os
 import secrets
 import time
 import urllib.parse
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from flask import (
     Flask, Blueprint, abort, current_app, flash, jsonify,
     redirect, render_template, request, send_from_directory, session, url_for,
@@ -503,8 +503,42 @@ def create_app(database_uri=None, engine_options=None):
             'csrf_token': _get_csrf_token,
         }
 
-    # Register custom Jinja filters
+    # Register custom Jinja filters (consistent Turkish formatting & labels)
+    _ACCOUNT_TYPE_TR = {
+        'Bank': 'Banka',
+        'Cash': 'Nakit',
+        'CreditCard': 'Kredi Kartı',
+        'Other': 'Diğer',
+    }
+    _TXN_TYPE_TR = {
+        'income': 'Gelir',
+        'expense': 'Gider',
+    }
+
+    def _format_tl(value):
+        try:
+            num = float(value if value is not None else 0)
+        except (TypeError, ValueError):
+            num = 0.0
+        formatted = f"{num:,.2f}".replace(',', '_').replace('.', ',').replace('_', '.')
+        return f"{formatted} ₺"
+
+    def _format_tr_date(value):
+        if value is None:
+            return '-'
+        if hasattr(value, 'strftime'):
+            return value.strftime('%d.%m.%Y')
+        return str(value)
+
     app.jinja_env.filters['decode_uri'] = urllib.parse.unquote
+    app.jinja_env.filters['tl'] = _format_tl
+    app.jinja_env.filters['tr_date'] = _format_tr_date
+    app.jinja_env.filters['account_type_tr'] = lambda v: _ACCOUNT_TYPE_TR.get(v, v or '-')
+    app.jinja_env.filters['txn_type_tr'] = lambda v: _TXN_TYPE_TR.get(v, v or '-')
+
+    @app.context_processor
+    def inject_globals():
+        return {'today': date.today()}
 
     # PWA assets served at root
     @app.route('/manifest.json')

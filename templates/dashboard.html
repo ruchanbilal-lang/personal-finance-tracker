@@ -1,115 +1,127 @@
 {% extends "base.html" %}
-{% block title %}Dashboard - Kişisel Finans Takip{% endblock %}
+{% block title %}Ana Sayfa - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
 <!-- Smart Bill & Debt Reminders -->
 {% if due_soon %}
-<div class="bg-yellow-900/40 border border-yellow-600 rounded-lg p-4 mb-8">
-    <h2 class="text-lg font-semibold text-yellow-300 mb-2">
-        <svg class="inline w-5 h-5 mr-1" fill="currentColor" viewBox="0 0 20 20"><path d="M10 2a7 7 0 00-6.98 6 7 7 0 00.1 1.05L3 15h14l-.12-5.95A7 7 0 0010 2zm0 14a2 2 0 01-2-2h4a2 2 0 01-2 2z"/></svg>
-        Yaklaşan ve Gecikmiş Ödemeler (5 Gün İçinde)
+<div class="bg-yellow-900/30 border border-yellow-600/70 rounded-xl p-4 mb-6">
+    <h2 class="text-base font-semibold text-yellow-300 mb-3 flex items-center gap-1.5">
+        <svg class="w-5 h-5 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M10 2a7 7 0 00-6.98 6 7 7 0 00.1 1.05L3 15h14l-.12-5.95A7 7 0 0010 2zm0 14a2 2 0 01-2-2h4a2 2 0 01-2 2z"/></svg>
+        <span>Yaklaşan ve Gecikmiş Ödemeler</span>
     </h2>
     <ul class="space-y-2">
         {% for p in due_soon %}
-        <li class="flex justify-between items-center text-gray-200 text-sm">
-            <span>
-                <span class="inline-block bg-yellow-500 text-gray-900 text-xs font-bold px-2 py-0.5 rounded mr-2">{{ p.due_date.strftime('%d.%m.%Y') }}</span>
-                {{ p.title }}
-            </span>
-            <span class="font-semibold text-yellow-300">{{ "{:,.2f}".format(p.amount) }}₺</span>
+        {% set is_overdue = p.due_date < today %}
+        <li class="flex flex-wrap justify-between items-center gap-2 text-gray-200 text-sm bg-gray-900/40 rounded-lg px-3 py-2">
+            <div class="flex items-center gap-2 flex-wrap">
+                {% if is_overdue %}
+                <span class="inline-block bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded">Gecikmiş</span>
+                {% endif %}
+                <span class="inline-block {{ 'bg-red-900/70 text-red-200 border border-red-600/60' if is_overdue else 'bg-yellow-500 text-gray-900' }} text-xs font-bold px-2 py-0.5 rounded">{{ p.due_date|tr_date }}</span>
+                <span class="font-medium">{{ p.title }}</span>
+            </div>
+            <span class="font-semibold {{ 'text-red-300' if is_overdue else 'text-yellow-300' }} whitespace-nowrap">{{ p.amount|tl }}</span>
         </li>
         {% endfor %}
     </ul>
 </div>
 {% endif %}
 
-<!-- Over-budget alerts (inline banner + auto-dismissing toast) -->
+<!-- Over-budget alerts -->
 {% if over_budget_alerts %}
-<div class="bg-red-900/40 border border-red-600 rounded-lg p-4 mb-8">
-    <h2 class="text-lg font-semibold text-red-300 mb-2">⚠️ Bütçe Aşımı Uyarısı</h2>
-    <ul class="space-y-2">
+<div class="bg-red-900/30 border border-red-600/70 rounded-xl p-4 mb-6">
+    <h2 class="text-base font-semibold text-red-300 mb-2">⚠️ Bütçe Aşımı Uyarısı</h2>
+    <ul class="space-y-1.5">
         {% for a in over_budget_alerts %}
         <li class="text-gray-200 text-sm">
             <span class="font-semibold text-red-300">{{ a.category }}</span>
-            bütçesini <span class="font-bold text-red-300">{{ "{:,.2f}".format(a.over_by) }}₺</span> aştı
-            ({{ "{:,.2f}".format(a.spent) }} / {{ "{:,.2f}".format(a.limit) }}₺)
+            bütçesini <span class="font-bold text-red-300">{{ a.over_by|tl }}</span> aştı
+            ({{ a.spent|tl }} / {{ a.limit|tl }})
         </li>
         {% endfor %}
     </ul>
 </div>
 {% endif %}
 
-<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-    <div class="bg-gray-800 p-6 rounded shadow">
-        <h3 class="text-lg font-medium text-gray-400">Toplam Bakiye</h3>
-        <p class="text-3xl font-bold text-green-400">{{ "{:,.2f}".format(total_balance) }} ₺</p>
+<!-- KPI Cards -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        <h3 class="text-sm font-medium text-gray-400">Toplam Bakiye</h3>
+        <p class="text-2xl xl:text-3xl font-bold mt-1 {{ 'text-red-400' if total_balance < 0 else 'text-green-400' }}">{{ total_balance|tl }}</p>
     </div>
-    <div class="bg-gray-800 p-6 rounded shadow">
-        <h3 class="text-lg font-medium text-gray-400">Bu Ay Gelir</h3>
-        <p class="text-3xl font-bold text-blue-400">{{ "{:,.2f}".format(income_sum) }} ₺</p>
+    <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        <h3 class="text-sm font-medium text-gray-400">Bu Ay Gelir</h3>
+        <p class="text-2xl xl:text-3xl font-bold mt-1 text-blue-400">{{ income_sum|tl }}</p>
     </div>
-    <div class="bg-gray-800 p-6 rounded shadow">
-        <h3 class="text-lg font-medium text-gray-400">Bu Ay Gider</h3>
-        <p class="text-3xl font-bold text-red-400">{{ "{:,.2f}".format(expense_sum) }} ₺</p>
+    <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        <h3 class="text-sm font-medium text-gray-400">Bu Ay Gider</h3>
+        <p class="text-2xl xl:text-3xl font-bold mt-1 text-red-400">{{ expense_sum|tl }}</p>
     </div>
-    <div class="bg-gray-800 p-6 rounded shadow">
-        <h3 class="text-lg font-medium text-gray-400">Bekleyen Ödemeler</h3>
-        <p class="text-3xl font-bold text-yellow-400">{{ pending_payments|length }}</p>
+    <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        <h3 class="text-sm font-medium text-gray-400">Bekleyen Ödemeler</h3>
+        <p class="text-2xl xl:text-3xl font-bold mt-1 text-yellow-400">{{ pending_payments|length }}</p>
     </div>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+<!-- Charts Row 1 -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
     <!-- Doughnut: Spending by Category -->
-    <div class="bg-gray-800 p-4 rounded shadow flex flex-col" style="max-height: 420px;">
-        <h2 class="text-xl font-semibold mb-3">Harcama Kategorileri (Bu Ay)</h2>
-        <div class="flex-grow relative" style="min-height: 250px; max-height: 320px;">
+    <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow flex flex-col">
+        <h2 class="text-lg font-semibold mb-3">Harcama Kategorileri (Bu Ay)</h2>
+        {% if categories %}
+        <div class="flex-grow relative" style="height: 270px;">
             <canvas id="spendingPieChart"></canvas>
         </div>
+        {% else %}
+        <div class="flex-grow flex items-center justify-center text-gray-500 text-sm" style="height: 270px;">
+            Bu ay henüz harcama kaydı bulunmuyor.
+        </div>
+        {% endif %}
     </div>
     <!-- Line: Balance Trend -->
-    <div class="bg-gray-800 p-4 rounded shadow flex flex-col" style="max-height: 420px;">
-        <h2 class="text-xl font-semibold mb-3">Bakiye Trendi (Son 6 Ay)</h2>
-        <div class="flex-grow relative" style="min-height: 250px; max-height: 320px;">
+    <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow flex flex-col">
+        <h2 class="text-lg font-semibold mb-3">Net Nakit Akışı (Son 6 Ay)</h2>
+        <div class="flex-grow relative" style="height: 270px;">
             <canvas id="balanceLineChart"></canvas>
         </div>
     </div>
 </div>
 
 <!-- Bar: Monthly spending -->
-<div class="bg-gray-800 p-4 rounded shadow mb-8" style="max-height: 380px;">
-    <h2 class="text-xl font-semibold mb-3">Aylık Harcama (Son 6 Ay)</h2>
-    <div class="relative" style="height: 280px;">
+<div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow mb-6">
+    <h2 class="text-lg font-semibold mb-3">Aylık Harcama (Son 6 Ay)</h2>
+    <div class="relative" style="height: 260px;">
         <canvas id="monthlyBarChart"></canvas>
     </div>
 </div>
 
 <!-- AI Insights -->
-<div class="bg-gray-800 p-6 rounded shadow">
-    <h2 class="text-xl font-semibold mb-4">Yapay Zeka İçgörüleri</h2>
+<div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+    <h2 class="text-lg font-semibold mb-3">Yapay Zeka İçgörüleri</h2>
     <ul class="space-y-2">
         {% for insight in insights %}
-        <li class="flex items-center text-gray-300">
-            <svg class="w-5 h-5 text-green-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            {{ insight }}
+        <li class="flex items-start gap-2 text-gray-300 text-sm">
+            <svg class="w-5 h-5 text-green-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span>{{ insight }}</span>
         </li>
         {% endfor %}
     </ul>
 </div>
 
 {% if budget_info %}
-<div class="mt-8">
-    <h2 class="text-2xl font-semibold mb-4">Kategoriler için Bütçe Durumu</h2>
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+<div class="mt-6">
+    <h2 class="text-xl font-semibold mb-4">Kategoriler için Bütçe Durumu</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {% for b in budget_info %}
-        <div class="bg-gray-800 p-4 rounded shadow {{ 'ring-2 ring-red-500/60' if b.over }}">
+        <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl shadow {{ 'ring-2 ring-red-500/60' if b.over }}">
             <div class="flex justify-between items-center mb-2">
                 <span class="font-semibold">{{ b.category }}
                     {% if b.over %}<span class="ml-1 text-xs text-red-400 font-bold">AŞILDI</span>{% endif %}
                 </span>
-                <span class="text-gray-400 text-xs">{{ "{:,.2f}".format(b.spent) }} / {{ "{:,.2f}".format(b.limit) }}₺</span>
+                <span class="text-gray-400 text-xs whitespace-nowrap">{{ b.spent|tl }} / {{ b.limit|tl }}</span>
             </div>
-            <div class="w-full bg-gray-700 rounded h-4">
-                <div class="h-4 rounded"
+            <div class="w-full bg-gray-700 rounded-full h-3 overflow-hidden">
+                <div class="h-3 rounded-full"
                      style="width: {{ [b.percent, 100]|min }}%; background-color: {{ '#ef4444' if b.over else '#34d399' }};"></div>
             </div>
         </div>
@@ -131,61 +143,65 @@
     const chartColors = ['#4ade80', '#60a5fa', '#f87171', '#fbbf24', '#a78bfa',
                          '#f472b6', '#34d399', '#fb923c'];
 
-    // Doughnut: spending by category (this month)
-    new Chart(document.getElementById('spendingPieChart'), {
-        type: 'doughnut',
-        data: { labels: categories,
-                datasets: [{ data: amounts, backgroundColor: chartColors }] },
-        options: { responsive: true, maintainAspectRatio: false,
-            plugins: { legend: { position: 'right', labels: { color: '#e5e7eb' } } },
-            layout: { padding: 10 } }
-    });
+    function fmtTL(val) {
+        return Number(val || 0).toLocaleString('tr-TR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₺';
+    }
 
-    // Line: 6-month balance trend
+    const pieEl = document.getElementById('spendingPieChart');
+    if (pieEl && categories.length) {
+        new Chart(pieEl, {
+            type: 'doughnut',
+            data: { labels: categories,
+                    datasets: [{ data: amounts, backgroundColor: chartColors }] },
+            options: { responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'right', labels: { color: '#e5e7eb' } },
+                    tooltip: { callbacks: { label: (ctx) => ctx.label + ': ' + fmtTL(ctx.raw) } }
+                },
+                layout: { padding: 8 } }
+        });
+    }
+
     new Chart(document.getElementById('balanceLineChart'), {
         type: 'line',
         data: { labels: trendLabels,
-                datasets: [{ label: 'Net Bakiye', data: trendData,
+                datasets: [{ label: 'Net Nakit Akışı (₺)', data: trendData,
                              borderColor: '#34d399',
-                             backgroundColor: 'rgba(52,211,153,0.1)',
+                             backgroundColor: 'rgba(52,211,153,0.12)',
                              fill: true, tension: 0.3 }] },
         options: { responsive: true, maintainAspectRatio: false,
-            plugins: { legend: { labels: { color: '#e5e7eb' } } },
+            plugins: {
+                legend: { labels: { color: '#e5e7eb' } },
+                tooltip: { callbacks: { label: (ctx) => fmtTL(ctx.raw) } }
+            },
             scales: { x: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } },
                       y: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } } },
-            layout: { padding: 10 } }
+            layout: { padding: 8 } }
     });
 
-    // Bar: monthly spending (last 6 months — actual expense totals)
     new Chart(document.getElementById('monthlyBarChart'), {
         type: 'bar',
         data: { labels: trendLabels,
                 datasets: [{ label: 'Aylık Harcama (₺)', data: monthlyExpenses,
                              backgroundColor: '#f87171',
-                             borderRadius: 4 }] },
+                             borderRadius: 6 }] },
         options: { responsive: true, maintainAspectRatio: false,
-            plugins: { legend: { labels: { color: '#e5e7eb' } } },
+            plugins: {
+                legend: { labels: { color: '#e5e7eb' } },
+                tooltip: { callbacks: { label: (ctx) => fmtTL(ctx.raw) } }
+            },
             scales: { x: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } },
                       y: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } } },
-            layout: { padding: 10 } }
+            layout: { padding: 8 } }
     });
 
-    // Auto-dismissing toast for over-budget alerts
     {% if over_budget_alerts %}
     (function(){
-        var container = document.getElementById('toast-container');
-        if (!container) return;
-        var msgs = {{ over_budget_alerts|tojson }};
-        msgs.forEach(function(a){
-            var t = document.createElement('div');
-            t.className = 'toast px-4 py-2 rounded shadow text-white text-sm bg-red-600';
-            t.textContent = 'Bütçe aşıldı: ' + a.category + ' — ' +
-                a.over_by.toFixed(2) + '₺ fazla harcama';
-            container.appendChild(t);
-            setTimeout(function(){
-                t.classList.add('hide');
-                setTimeout(function(){ t.remove(); }, 350);
-            }, 6000);
+        var over_budget_alerts = {{ over_budget_alerts|tojson }};
+        over_budget_alerts.forEach(function(a){
+            if (window.showToast) {
+                window.showToast('Bütçe aşıldı: ' + a.category + ' — ' + fmtTL(a.over_by) + ' fazla harcama', 'error', 6000);
+            }
         });
     })();
     {% endif %}

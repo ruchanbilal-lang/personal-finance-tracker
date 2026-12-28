@@ -6,6 +6,10 @@ from sqlalchemy import func
 dashboard_bp = Blueprint('dashboard', __name__)
 
 
+_TR_MONTHS = ['', 'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz',
+              'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
+
+
 def _shift_month(year: int, month: int, delta: int) -> date:
     """Shift (year, month) by *delta* calendar months without 30-day drift."""
     total = year * 12 + (month - 1) + delta
@@ -69,7 +73,7 @@ def dashboard():
         ).scalar() or 0)
         balance_trend.append(float(month_income - month_expense))
         monthly_expenses.append(float(month_expense))
-        labels.append(month.strftime('%b %Y'))
+        labels.append(f"{_TR_MONTHS[month.month]} {month.year}")
 
     budgets = Budget.query.filter_by(user_id=uid, month=month_start).all()
     budget_info = []
@@ -124,7 +128,8 @@ def dashboard():
         prev_amt = prev_dict.get(cat, to_money(0))
         if prev_amt == 0:
             if this_amt > 0:
-                insights.append(f"Bu ay '{cat}' kategorisinde yeni harcama tespit edildi: {float(this_amt):,.2f} ₺.")
+                amt_tr = f"{float(this_amt):,.2f}".replace(',', '_').replace('.', ',').replace('_', '.')
+                insights.append(f"Bu ay '{cat}' kategorisinde yeni harcama tespit edildi: {amt_tr} ₺.")
         else:
             diff_pct = float((this_amt - prev_amt) / prev_amt * 100)
             if diff_pct > 10:

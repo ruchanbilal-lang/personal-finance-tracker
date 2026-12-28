@@ -26,7 +26,7 @@
                 <select name="account_id" required class="w-full bg-gray-700 rounded p-2 text-white">
                     <option value="" disabled selected>Seçin…</option>
                     {% for acc in accounts %}
-                    <option value="{{ acc.id }}">{{ acc.name }} ({{ acc.type }})</option>
+                    <option value="{{ acc.id }}">{{ acc.name }} ({{ acc.type|account_type_tr }})</option>
                     {% endfor %}
                 </select>
             </div>
@@ -37,7 +37,7 @@
             <div class="border-t border-gray-600 pt-3 mt-1">
                 <p class="text-xs text-gray-400 mb-2">
                     <span class="text-yellow-400">⚠️ Manuel giriş (fişten fiyat çıkarılamazsa otomatik görünür):</span><br>
-                    OCR fiyatı bulamazsa aşağıdaki alanları doldurup tekrar <em>Kaydet</em> butonuna basın.
+                    OCR fiyatı bulamazsa aşağıdaki alanları doldurup tekrar <em>Tara &amp; Kaydet</em> butonuna basın.
                 </p>
                 <div class="grid grid-cols-2 gap-2 mb-2">
                     <div>
@@ -50,9 +50,10 @@
                         <input type="text" name="manual_category" list="category-list"
                                class="w-full bg-gray-700 rounded p-2 text-white" placeholder="Market">
                         <datalist id="category-list">
-                            <option value="Market"><option value="Bills">
-                            <option value="Fuel"><option value="Health">
-                            <option value="Transport"><option value="Personal">
+                            <option value="Market"><option value="Faturalar">
+                            <option value="Yakıt"><option value="Sağlık">
+                            <option value="Ulaşım"><option value="Kişisel">
+                            <option value="Kira"><option value="Eğlence">
                         </datalist>
                     </div>
                 </div>

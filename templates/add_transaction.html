@@ -17,7 +17,7 @@
         <label class="block text-gray-300 mb-1">Hesap</label>
         <select name="account_id" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
             {% for acc in accounts %}
-            <option value="{{ acc.id }}">{{ acc.name }} ({{ acc.type }})</option>
+            <option value="{{ acc.id }}">{{ acc.name }} ({{ acc.type|account_type_tr }})</option>
             {% endfor %}
         </select>
     </div>
@@ -50,7 +50,7 @@
     </div>
     <div class="mb-4">
         <label class="block text-gray-300 mb-1">Tarih</label>
-        <input type="date" name="date" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+        <input type="date" name="date" required value="{{ today.isoformat() }}" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
     </div>
     <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2 rounded">Kaydet</button>
     <a href="{{ url_for('transactions.list_transactions') }}" class="block text-center mt-2 text-gray-400 hover:text-white">İptal</a>
