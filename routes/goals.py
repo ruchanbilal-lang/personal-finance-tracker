@@ -174,6 +174,52 @@ def contribute(id):
     return redirect(safe_referrer(url_for('goals.list_goals')))
 
 
+@goals_bp.route('/withdraw/<int:id>', methods=['POST'])
+def withdraw(id):
+    """Withdraw funds from a savings goal and optionally credit a chosen account."""
+    uid = session['user_id']
+    goal = SavingsGoal.query.filter_by(id=id, user_id=uid).first()
+    if goal is None:
+        flash('Hedef bulunamadı.', 'error')
+        return redirect(url_for('goals.list_goals'))
+
+    amount = parse_money(request.form.get('amount'))
+    if amount is None:
+        flash('Çekilecek tutar sıfırdan büyük olmalıdır.', 'error')
+        return redirect(safe_referrer(url_for('goals.list_goals')))
+
+    current = to_money(goal.current_amount)
+    if amount > current:
+        flash('Hedefte biriken tutardan fazla çekim yapılamaz.', 'error')
+        return redirect(safe_referrer(url_for('goals.list_goals')))
+
+    raw_acc_id = (request.form.get('account_id') or '').strip()
+    if raw_acc_id:
+        try:
+            acct = Account.query.filter_by(id=int(raw_acc_id), user_id=uid).first()
+        except (TypeError, ValueError):
+            acct = None
+        if acct is None:
+            flash('Seçilen hesap bulunamadı veya size ait değil.', 'error')
+            return redirect(safe_referrer(url_for('goals.list_goals')))
+        txn = Transaction(
+            user_id=uid,
+            account_id=acct.id,
+            type='income',
+            amount=amount,
+            category='Birikim İadesi',
+            description=f'Hedeften çekim: {goal.name}'[:200],
+            date=date.today(),
+        )
+        acct.current_balance += amount
+        db.session.add_all([txn, acct])
+
+    goal.current_amount = current - amount
+    db.session.commit()
+    flash(f'"{goal.name}" hedefinden çekim yapıldı.', 'success')
+    return redirect(safe_referrer(url_for('goals.list_goals')))
+
+
 @goals_bp.route('/delete/<int:id>', methods=['POST'])
 def delete_goal(id):
     uid = session['user_id']

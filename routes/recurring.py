@@ -203,6 +203,20 @@ def run_due():
     return redirect(safe_referrer(url_for('recurring.list_recurring')))
 
 
+@recurring_bp.route('/skip/<int:id>', methods=['POST'])
+def skip_one(id):
+    """Advance an active recurring rule by one month without creating a transaction."""
+    uid = session['user_id']
+    rule = RecurringTransaction.query.filter_by(id=id, user_id=uid).first()
+    if rule is None:
+        flash('Düzenli işlem kuralı bulunamadı.', 'error')
+        return redirect(url_for('recurring.list_recurring'))
+    rule.next_run_date = _next_month_date(rule.next_run_date, rule.day_of_month)
+    db.session.commit()
+    flash(f'"{rule.name}" 1 ay atlandı; yeni tarih {rule.next_run_date.strftime("%d.%m.%Y")}.', 'success')
+    return redirect(safe_referrer(url_for('recurring.list_recurring')))
+
+
 @recurring_bp.route('/toggle/<int:id>', methods=['POST'])
 def toggle_active(id):
     uid = session['user_id']

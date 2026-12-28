@@ -23,6 +23,10 @@
     </div>
     <div class="flex flex-wrap gap-2 no-print">
         <a href="{{ url_for('transactions.add_transaction', account_id=account.id) }}" class="bg-green-600 hover:bg-green-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">+ Hareket Ekle</a>
+        {% if account.current_balance < 0 and account.type|lower in ('creditcard', 'credit_card') %}
+        <a href="{{ url_for('accounts.transfer', to_account_id=account.id, amount=('%.2f'|format(account.current_balance|abs)), description=(account.name ~ ' borç ödemesi')) }}"
+           class="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">💳 Kart Borcunu Öde</a>
+        {% endif %}
         <a href="{{ url_for('accounts.transfer') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">⇄ Transfer</a>
         <a href="{{ url_for('accounts.edit_account', id=account.id) }}" class="bg-gray-700 hover:bg-gray-600 text-white px-3.5 py-2 rounded-lg text-sm transition">Düzenle</a>
         <form method="POST" action="{{ url_for('accounts.reconcile_balance', id=account.id) }}" class="inline">

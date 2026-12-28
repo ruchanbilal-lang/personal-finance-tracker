@@ -84,6 +84,10 @@
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="text-green-400 hover:text-green-300 text-xs font-semibold px-2 py-1 rounded bg-green-900/40 border border-green-600/40">▶ İşle</button>
                     </form>
+                    <form method="POST" action="{{ url_for('recurring.skip_one', id=r.id) }}" class="inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="text-gray-300 hover:text-white text-xs font-medium" title="İşlem oluşturmadan sonraki aya ertele">⏭ Atla</button>
+                    </form>
                     {% endif %}
                     <form method="POST" action="{{ url_for('recurring.toggle_active', id=r.id) }}" class="inline">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
