@@ -1,8 +1,11 @@
+import csv
+import io
+import re
 from datetime import date, datetime
 from decimal import Decimal
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
+from flask import Blueprint, Response, render_template, request, redirect, url_for, flash, session
 from models import db, Account, Transaction, to_money
-from routes._helpers import parse_money
+from routes._helpers import csv_safe_cell, parse_money
 
 accounts_bp = Blueprint('accounts', __name__)
 
@@ -62,6 +65,19 @@ def list_accounts():
     )
 
 
+def _build_statement_rows(account: Account, transactions):
+    """Compute bank-grade running balance after each transaction (anchored to live current_balance)."""
+    running_bal = to_money(account.current_balance)
+    rows = []
+    for t in transactions:
+        rows.append({'txn': t, 'balance_after': running_bal})
+        if t.type == 'income':
+            running_bal -= to_money(t.amount)
+        else:
+            running_bal += to_money(t.amount)
+    return rows
+
+
 @accounts_bp.route('/<int:id>')
 def account_detail(id):
     uid = session['user_id']
@@ -77,15 +93,7 @@ def account_detail(id):
     )
     total_in = sum((t.amount for t in transactions if t.type == 'income'), Decimal('0.00'))
     total_out = sum((t.amount for t in transactions if t.type == 'expense'), Decimal('0.00'))
-    # Compute bank-grade running balance after each transaction (anchored to live current_balance)
-    running_bal = to_money(account.current_balance)
-    statement_rows = []
-    for t in transactions:
-        statement_rows.append({'txn': t, 'balance_after': running_bal})
-        if t.type == 'income':
-            running_bal -= to_money(t.amount)
-        else:
-            running_bal += to_money(t.amount)
+    statement_rows = _build_statement_rows(account, transactions)
     return render_template(
         'account_detail.html',
         account=account,
@@ -94,6 +102,45 @@ def account_detail(id):
         statement_rows=statement_rows,
         total_in=total_in,
         total_out=total_out,
+    )
+
+
+@accounts_bp.route('/<int:id>/statement.csv')
+def export_statement(id):
+    """Export an account's bank-grade statement (including running balance) as Excel-ready CSV."""
+    uid = session['user_id']
+    account = Account.query.filter_by(id=id, user_id=uid).first()
+    if account is None:
+        flash('Hesap bulunamadı.', 'error')
+        return redirect(url_for('accounts.list_accounts'))
+    transactions = (
+        Transaction.query
+        .filter_by(user_id=uid, account_id=account.id)
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
+        .all()
+    )
+    statement_rows = _build_statement_rows(account, transactions)
+    buf = io.StringIO()
+    buf.write('\ufeff')
+    writer = csv.writer(buf, delimiter=';')
+    writer.writerow(['Tarih', 'Tür', 'Kategori', 'Açıklama', 'Tutar (TL)', 'Bakiye (TL)'])
+    for row in statement_rows:
+        t = row['txn']
+        signed_amount = to_money(t.amount) if t.type == 'income' else -to_money(t.amount)
+        writer.writerow([
+            t.date.strftime('%Y-%m-%d'),
+            'Gelir' if t.type == 'income' else 'Gider',
+            csv_safe_cell(t.category),
+            csv_safe_cell(t.description or ''),
+            f'{signed_amount:.2f}'.replace('.', ','),
+            f'{row["balance_after"]:.2f}'.replace('.', ','),
+        ])
+    safe_slug = re.sub(r'[^A-Za-z0-9_-]+', '_', account.name).strip('_') or f'hesap_{account.id}'
+    filename = f'ekstre_{safe_slug}_{date.today().isoformat()}.csv'
+    return Response(
+        buf.getvalue(),
+        mimetype='text/csv; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'},
     )
 
 

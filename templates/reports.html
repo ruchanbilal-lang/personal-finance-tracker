@@ -41,19 +41,19 @@
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
         <p class="text-xs text-gray-400">Yıllık Toplam Gelir</p>
-        <p class="text-2xl font-bold text-blue-400 mt-1">{{ annual_income|tl }}</p>
+        <p class="text-xl sm:text-2xl font-bold whitespace-nowrap tabular-nums text-blue-400 mt-1">{{ annual_income|tl }}</p>
     </div>
     <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
         <p class="text-xs text-gray-400">Yıllık Toplam Gider</p>
-        <p class="text-2xl font-bold text-red-400 mt-1">{{ annual_expense|tl }}</p>
+        <p class="text-xl sm:text-2xl font-bold whitespace-nowrap tabular-nums text-red-400 mt-1">{{ annual_expense|tl }}</p>
     </div>
     <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
         <p class="text-xs text-gray-400">Yıllık Net Fark</p>
-        <p class="text-2xl font-bold mt-1 {{ 'text-red-400' if annual_net < 0 else 'text-green-400' }}">{{ annual_net|tl }}</p>
+        <p class="text-xl sm:text-2xl font-bold whitespace-nowrap tabular-nums mt-1 {{ 'text-red-400' if annual_net < 0 else 'text-green-400' }}">{{ annual_net|tl }}</p>
     </div>
     <div class="print-card bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
         <p class="text-xs text-gray-400">Yıllık Tasarruf Oranı</p>
-        <p class="text-2xl font-bold text-purple-400 mt-1">{% if annual_rate is not none %}{{ annual_rate|pct(1) }}{% else %}-{% endif %}</p>
+        <p class="text-xl sm:text-2xl font-bold whitespace-nowrap tabular-nums text-purple-400 mt-1">{% if annual_rate is not none %}{{ annual_rate|pct(1) }}{% else %}-{% endif %}</p>
     </div>
 </div>
 
