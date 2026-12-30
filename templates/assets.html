@@ -7,7 +7,16 @@
         <h2 class="text-2xl font-semibold">💎 Portföy &amp; Varlıklar</h2>
         <p class="text-xs text-gray-400 mt-0.5">Altın, döviz, hisse, yatırım fonu ve kripto varlıklarınızın anlık değeri ve kâr/zarar takibi.</p>
     </div>
-    <a href="{{ url_for('assets.add_asset') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Varlık Ekle</a>
+    <div class="flex flex-wrap items-center gap-2">
+        {% if summary.assets %}
+        <form method="POST" action="{{ url_for('assets.sync_rates') }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="force" value="1">
+            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition" title="TCMB döviz ve spot altın kurlarını çekip eşleşen varlıkları günceller">🔄 Güncel Kurları Çek (TCMB)</button>
+        </form>
+        {% endif %}
+        <a href="{{ url_for('assets.add_asset') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Varlık Ekle</a>
+    </div>
 </div>
 
 <!-- Portfolio KPIs -->
@@ -91,6 +100,7 @@
                         {% if a.symbol %}<span class="ml-1 text-xs px-1.5 py-0.5 rounded bg-gray-700 text-gray-300">{{ a.symbol }}</span>{% endif %}
                     </div>
                     {% if a.notes %}<p class="text-xs text-gray-400 truncate max-w-xs">{{ a.notes }}</p>{% endif %}
+                    {% if a.updated_at %}<p class="text-[11px] text-gray-500">Güncelleme: {{ a.updated_at.strftime('%d.%m.%Y %H:%M') }}</p>{% endif %}
                 </td>
                 <td class="px-4 py-3 whitespace-nowrap text-gray-300">{{ a.asset_type|asset_type_tr }}</td>
                 <td class="px-4 py-3 text-right whitespace-nowrap font-medium text-gray-200 tabular-nums">

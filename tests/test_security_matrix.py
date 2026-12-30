@@ -63,6 +63,7 @@ PROTECTED_API_ROUTES = [
     ('GET', '/api/budgets'),
     ('GET', '/api/goals'),
     ('GET', '/api/assets'),
+    ('GET', '/api/rates'),
     ('GET', '/api/recurring'),
     ('GET', '/api/categories'),
     ('GET', '/api/summary'),

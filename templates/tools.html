@@ -4,24 +4,34 @@
 {% block content %}
 <div class="mb-6">
     <h2 class="text-2xl font-semibold">Finansal Hesaplayıcılar</h2>
-    <p class="text-sm text-gray-400 mt-0.5">Kredi/taksit maliyeti, bileşik birikim, enflasyon karşısında reel getiri ve 50/30/20 bütçe planlayıcı.</p>
+    <p class="text-sm text-gray-400 mt-0.5">Kredi/taksit amortisman planı (KKDF+BSMV dahil), bileşik birikim, enflasyon karşısında reel getiri ve 50/30/20 bütçe planlayıcı.</p>
 </div>
 
 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-    <!-- 1. Loan / Installment Calculator -->
+    <!-- 1. Loan / Installment Calculator with Turkish KKDF/BSMV & Early Payoff -->
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow flex flex-col">
         <h3 class="text-lg font-semibold text-white mb-1">Kredi &amp; Taksit Hesaplayıcı</h3>
-        <p class="text-xs text-gray-400 mb-4">Aylık taksit tutarını ve toplam geri ödemeyi görün.</p>
+        <p class="text-xs text-gray-400 mb-4">KKDF+BSMV vergileri, erken ödeme tasarrufu ve aylık amortisman tablosuyla gerçek maliyeti görün.</p>
         <div class="space-y-3 text-sm">
-            <div>
-                <label for="ln-amt" class="block text-xs text-gray-300 mb-1">Anapara (₺)</label>
-                <input id="ln-amt" type="number" min="1" step="100" value="100000" oninput="calcLoan()"
-                       class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
-            </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
+                    <label for="ln-amt" class="block text-xs text-gray-300 mb-1">Anapara (₺)</label>
+                    <input id="ln-amt" type="number" min="1" step="1000" value="100000" oninput="calcLoan()"
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                </div>
+                <div>
+                    <label for="ln-tax" class="block text-xs text-gray-300 mb-1">Kredi Türü (Vergi)</label>
+                    <select id="ln-tax" onchange="calcLoan()"
+                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-2.5 py-2 text-white text-xs">
+                        <option value="0.30" selected>İhtiyaç / Taşıt (KKDF+BSMV %30)</option>
+                        <option value="0">Konut Kredisi (Vergi Muaf %0)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+                <div>
                     <label for="ln-rate" class="block text-xs text-gray-300 mb-1">Aylık Faiz (%)</label>
-                    <input id="ln-rate" type="number" min="0" step="0.1" value="3.5" oninput="calcLoan()"
+                    <input id="ln-rate" type="number" min="0" step="0.05" value="3.5" oninput="calcLoan()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
                 <div>
@@ -29,13 +39,24 @@
                     <input id="ln-months" type="number" min="1" max="240" value="12" oninput="calcLoan()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
+                <div>
+                    <label for="ln-extra" class="block text-xs text-gray-300 mb-1">Ekstra Ödeme (₺/ay)</label>
+                    <input id="ln-extra" type="number" min="0" step="500" value="0" oninput="calcLoan()"
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                </div>
             </div>
         </div>
         <div class="mt-4 pt-4 border-t border-gray-700 space-y-1.5 text-sm">
-            <div class="flex justify-between"><span class="text-gray-400">Aylık Taksit:</span><strong id="ln-monthly" class="text-green-400">-</strong></div>
-            <div class="flex justify-between"><span class="text-gray-400">Toplam Geri Ödeme:</span><strong id="ln-total" class="text-white">-</strong></div>
-            <div class="flex justify-between"><span class="text-gray-400">Toplam Faiz Maliyeti:</span><strong id="ln-interest" class="text-red-400">-</strong></div>
+            <div class="flex justify-between"><span class="text-gray-400">Aylık Taksit:</span><strong id="ln-monthly" class="text-green-400 tabular-nums">-</strong></div>
+            <div class="flex justify-between"><span class="text-gray-400">Toplam Geri Ödeme:</span><strong id="ln-total" class="text-white tabular-nums">-</strong></div>
+            <div class="flex justify-between"><span class="text-gray-400">Toplam Faiz + Vergi:</span><strong id="ln-interest" class="text-red-400 tabular-nums">-</strong></div>
+            <div class="flex justify-between text-xs"><span class="text-gray-400">Vergi Payı (KKDF + BSMV):</span><strong id="ln-tax-total" class="text-yellow-400 tabular-nums">-</strong></div>
         </div>
+        <div id="ln-extra-summary" class="hidden mt-3 bg-green-900/30 border border-green-600/50 rounded-lg px-3 py-2 text-xs text-green-300"></div>
+        <button type="button" id="ln-schedule-toggle" onclick="toggleLoanSchedule()"
+                class="mt-3 w-full bg-gray-700 hover:bg-gray-600 text-gray-100 py-2 rounded-lg text-xs font-medium transition">
+            📋 Aylık Ödeme (Amortisman) Planını Göster
+        </button>
     </div>
 
     <!-- 2. Compound Savings Calculator -->
@@ -69,9 +90,9 @@
             </div>
         </div>
         <div class="mt-4 pt-4 border-t border-gray-700 space-y-1.5 text-sm">
-            <div class="flex justify-between"><span class="text-gray-400">Dönem Sonu Bakiye:</span><strong id="sv-final" class="text-green-400">-</strong></div>
-            <div class="flex justify-between"><span class="text-gray-400">Toplam Yatırılan:</span><strong id="sv-principal" class="text-white">-</strong></div>
-            <div class="flex justify-between"><span class="text-gray-400">Tahmini Getiri:</span><strong id="sv-gain" class="text-blue-400">-</strong></div>
+            <div class="flex justify-between"><span class="text-gray-400">Dönem Sonu Bakiye:</span><strong id="sv-final" class="text-green-400 tabular-nums">-</strong></div>
+            <div class="flex justify-between"><span class="text-gray-400">Toplam Yatırılan:</span><strong id="sv-principal" class="text-white tabular-nums">-</strong></div>
+            <div class="flex justify-between"><span class="text-gray-400">Tahmini Getiri:</span><strong id="sv-gain" class="text-blue-400 tabular-nums">-</strong></div>
         </div>
     </div>
 
@@ -106,9 +127,9 @@
             </div>
         </div>
         <div class="mt-4 pt-4 border-t border-gray-700 space-y-1.5 text-sm">
-            <div class="flex justify-between"><span class="text-gray-400">Nominal Bakiye:</span><strong id="inf-nominal" class="text-white">-</strong></div>
-            <div class="flex justify-between"><span class="text-gray-400">Bugünkü Alım Gücü:</span><strong id="inf-real" class="text-blue-400">-</strong></div>
-            <div class="flex justify-between"><span class="text-gray-400">Reel Kâr / Zarar:</span><strong id="inf-net" class="text-green-400">-</strong></div>
+            <div class="flex justify-between"><span class="text-gray-400">Nominal Bakiye:</span><strong id="inf-nominal" class="text-white tabular-nums">-</strong></div>
+            <div class="flex justify-between"><span class="text-gray-400">Bugünkü Alım Gücü:</span><strong id="inf-real" class="text-blue-400 tabular-nums">-</strong></div>
+            <div class="flex justify-between"><span class="text-gray-400">Reel Kâr / Zarar:</span><strong id="inf-net" class="text-green-400 tabular-nums">-</strong></div>
         </div>
     </div>
 
@@ -129,17 +150,43 @@
         <div class="mt-4 pt-4 border-t border-gray-700 space-y-2.5 text-sm">
             <div class="flex justify-between items-center">
                 <span class="text-gray-300">🏠 Zorunlu İhtiyaçlar (%50)</span>
-                <strong id="b-needs" class="text-blue-400">-</strong>
+                <strong id="b-needs" class="text-blue-400 tabular-nums">-</strong>
             </div>
             <div class="flex justify-between items-center">
                 <span class="text-gray-300">🎯 Kişisel İstekler (%30)</span>
-                <strong id="b-wants" class="text-yellow-400">-</strong>
+                <strong id="b-wants" class="text-yellow-400 tabular-nums">-</strong>
             </div>
             <div class="flex justify-between items-center">
                 <span class="text-gray-300">💰 Birikim / Borç (%20)</span>
-                <strong id="b-save" class="text-green-400">-</strong>
+                <strong id="b-save" class="text-green-400 tabular-nums">-</strong>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- Expandable Full Amortization Schedule -->
+<div id="ln-schedule-card" class="hidden mt-6 bg-gray-800 border border-gray-700/70 rounded-xl shadow overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-gray-700 flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h3 class="text-base font-semibold text-white">📋 Aylık Kredi Amortisman Planı</h3>
+            <p id="ln-schedule-meta" class="text-xs text-gray-400"></p>
+        </div>
+        <button type="button" onclick="toggleLoanSchedule()" class="text-xs text-gray-400 hover:text-white px-2.5 py-1 rounded bg-gray-700">Kapat</button>
+    </div>
+    <div class="overflow-x-auto max-h-96 overflow-y-auto">
+        <table class="min-w-full text-xs">
+            <thead class="bg-gray-900/70 text-gray-300 uppercase sticky top-0">
+                <tr>
+                    <th class="px-3 py-2.5 text-left">Taksit</th>
+                    <th class="px-3 py-2.5 text-right">Toplam Ödeme</th>
+                    <th class="px-3 py-2.5 text-right">Anapara</th>
+                    <th class="px-3 py-2.5 text-right">Faiz</th>
+                    <th class="px-3 py-2.5 text-right">Vergi (KKDF+BSMV)</th>
+                    <th class="px-3 py-2.5 text-right">Kalan Anapara</th>
+                </tr>
+            </thead>
+            <tbody id="ln-schedule-tbody" class="divide-y divide-gray-700/60"></tbody>
+        </table>
     </div>
 </div>
 {% endblock %}
@@ -149,15 +196,96 @@
 function tl(v){
   return Number(v || 0).toLocaleString('tr-TR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₺';
 }
+function simulateLoan(P, baseRate, taxFactor, n, extra){
+  var effRate = baseRate * (1 + taxFactor);
+  var baseMonthly = effRate === 0 ? (P / n) : (P * effRate * Math.pow(1 + effRate, n)) / (Math.pow(1 + effRate, n) - 1);
+  var bal = P;
+  var rows = [];
+  var totPaid = 0, totInterest = 0, totTax = 0;
+  var maxIter = Math.min(360, n + 12);
+  for (var m = 1; m <= maxIter && bal > 0.005; m++) {
+    var rawInt = bal * baseRate;
+    var tax = rawInt * taxFactor;
+    var planned = baseMonthly + extra;
+    var principal = planned - rawInt - tax;
+    if (principal > bal) {
+      principal = bal;
+      planned = principal + rawInt + tax;
+    }
+    if (principal < 0) principal = 0;
+    bal = Math.max(0, bal - principal);
+    totPaid += planned;
+    totInterest += rawInt;
+    totTax += tax;
+    rows.push({month: m, payment: planned, principal: principal, interest: rawInt, tax: tax, remaining: bal});
+  }
+  return {baseMonthly: baseMonthly, rows: rows, totalPaid: totPaid, totalInterest: totInterest, totalTax: totTax};
+}
 function calcLoan(){
   var P = Math.max(0, parseFloat(document.getElementById('ln-amt').value) || 0);
-  var r = Math.max(0, parseFloat(document.getElementById('ln-rate').value) || 0) / 100.0;
-  var n = Math.max(1, parseInt(document.getElementById('ln-months').value, 10) || 1);
-  var m = r === 0 ? (P / n) : (P * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
-  var tot = m * n;
-  document.getElementById('ln-monthly').textContent = tl(m);
-  document.getElementById('ln-total').textContent = tl(tot);
-  document.getElementById('ln-interest').textContent = tl(Math.max(0, tot - P));
+  var baseRate = Math.max(0, parseFloat(document.getElementById('ln-rate').value) || 0) / 100.0;
+  var taxFactor = Math.max(0, parseFloat(document.getElementById('ln-tax').value) || 0);
+  var n = Math.max(1, Math.min(240, parseInt(document.getElementById('ln-months').value, 10) || 1));
+  var extra = Math.max(0, parseFloat(document.getElementById('ln-extra').value) || 0);
+
+  var baseline = simulateLoan(P, baseRate, taxFactor, n, 0);
+  var active = extra > 0 ? simulateLoan(P, baseRate, taxFactor, n, extra) : baseline;
+
+  document.getElementById('ln-monthly').textContent = tl(active.baseMonthly + extra);
+  document.getElementById('ln-total').textContent = tl(active.totalPaid);
+  document.getElementById('ln-interest').textContent = tl(active.totalInterest + active.totalTax);
+  document.getElementById('ln-tax-total').textContent = tl(active.totalTax);
+
+  var extraBox = document.getElementById('ln-extra-summary');
+  if (extra > 0 && P > 0) {
+    var savedMonths = Math.max(0, baseline.rows.length - active.rows.length);
+    var savedCost = Math.max(0, baseline.totalPaid - active.totalPaid);
+    extraBox.classList.remove('hidden');
+    extraBox.textContent = '⚡ Aylık +' + tl(extra) + ' ekstra ödeme ile kredi ' + active.rows.length + ' ayda (' + savedMonths + ' ay erken) biter; yaklaşık ' + tl(savedCost) + ' faiz/vergi tasarrufu sağlar.';
+  } else {
+    extraBox.classList.add('hidden');
+    extraBox.textContent = '';
+  }
+
+  var tbody = document.getElementById('ln-schedule-tbody');
+  var meta = document.getElementById('ln-schedule-meta');
+  if (tbody) {
+    tbody.textContent = '';
+    active.rows.forEach(function(row){
+      var tr = document.createElement('tr');
+      tr.className = 'hover:bg-gray-700/30';
+      var vals = [
+        row.month + '. Ay',
+        tl(row.payment),
+        tl(row.principal),
+        tl(row.interest),
+        tl(row.tax),
+        tl(row.remaining)
+      ];
+      vals.forEach(function(v, idx){
+        var td = document.createElement('td');
+        td.textContent = v;
+        td.className = 'px-3 py-2 whitespace-nowrap tabular-nums ' + (idx === 0 ? 'text-left text-gray-300 font-medium' : 'text-right ' + (idx === 2 ? 'text-green-400' : (idx === 5 ? 'text-gray-200 font-semibold' : 'text-gray-300')));
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    if (meta) {
+      meta.textContent = active.rows.length + ' taksit · Efektif aylık oran: %' + (baseRate * (1 + taxFactor) * 100).toFixed(2).replace('.', ',');
+    }
+  }
+}
+function toggleLoanSchedule(){
+  var card = document.getElementById('ln-schedule-card');
+  var btn = document.getElementById('ln-schedule-toggle');
+  if (!card) return;
+  var hidden = card.classList.toggle('hidden');
+  if (btn) {
+    btn.textContent = hidden ? '📋 Aylık Ödeme (Amortisman) Planını Göster' : '▲ Aylık Ödeme Planını Gizle';
+  }
+  if (!hidden && card.scrollIntoView) {
+    card.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  }
 }
 function calcSavings(){
   var cur = Math.max(0, parseFloat(document.getElementById('sv-init').value) || 0);
@@ -185,7 +313,7 @@ function calcInflation(){
   document.getElementById('inf-real').textContent = tl(realVal);
   var netEl = document.getElementById('inf-net');
   netEl.textContent = (netDiff >= 0 ? '+' : '') + tl(netDiff) + ' (' + (pct >= 0 ? '+' : '') + '%' + pct.toFixed(1).replace('.', ',') + ')';
-  netEl.className = netDiff >= 0 ? 'text-green-400' : 'text-red-400';
+  netEl.className = 'tabular-nums ' + (netDiff >= 0 ? 'text-green-400' : 'text-red-400');
 }
 function calcRule(){
   var inc = Math.max(0, parseFloat(document.getElementById('b-income').value) || 0);

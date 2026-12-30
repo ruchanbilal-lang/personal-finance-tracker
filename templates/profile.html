@@ -89,6 +89,58 @@
     </div>
 </div>
 
+<!-- Data Health & Balance Reconciliation -->
+{% if health is defined %}
+<div class="mt-6 bg-gray-800 border {{ 'border-green-600/40' if health.is_healthy else 'border-yellow-500/70' }} p-6 rounded-xl shadow space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h3 class="text-lg font-semibold">🩺 Veri Sağlığı &amp; Bakiye Denetimi</h3>
+            {% if health.is_healthy %}
+            <p class="text-sm text-green-400 mt-0.5">✓ Kontrol edilen {{ health.checked_accounts }} hesabın tamamı hareket geçmişiyle kuruşu kuruşuna uyumlu.</p>
+            {% else %}
+            <p class="text-sm text-yellow-300 mt-0.5">⚠️ {{ health.drifted|length }} hesapta bakiye sapması tespit edildi; tek tıkla hareketlerden eşitleyebilirsiniz.</p>
+            {% endif %}
+        </div>
+        {% if not health.is_healthy %}
+        <form method="POST" action="{{ url_for('profile.reconcile_all') }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="bg-yellow-600 hover:bg-yellow-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition">⚖ Tüm Bakiyeleri Eşitle</button>
+        </form>
+        {% endif %}
+    </div>
+    {% if health.drifted %}
+    <div class="overflow-x-auto rounded-lg border border-gray-700">
+        <table class="min-w-full text-xs">
+            <thead class="bg-gray-900/60 text-gray-300 uppercase">
+                <tr>
+                    <th class="px-3 py-2 text-left">Hesap</th>
+                    <th class="px-3 py-2 text-right">Kayıtlı Bakiye</th>
+                    <th class="px-3 py-2 text-right">Hareketlerden Hesaplanan</th>
+                    <th class="px-3 py-2 text-right">Fark</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-700">
+                {% for d in health.drifted %}
+                <tr>
+                    <td class="px-3 py-2 font-medium text-white">{{ d.name }}</td>
+                    <td class="px-3 py-2 text-right tabular-nums text-gray-300">{{ d.recorded|tl }}</td>
+                    <td class="px-3 py-2 text-right tabular-nums text-green-400">{{ d.computed|tl }}</td>
+                    <td class="px-3 py-2 text-right tabular-nums font-semibold {{ 'text-red-400' if d.diff < 0 else 'text-yellow-300' }}">{{ '+' if d.diff > 0 else '' }}{{ d.diff|tl }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+    {% if health.english_cat_count > 0 %}
+    <div class="text-xs text-gray-300 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-700">
+        <span>ℹ️ Eski İngilizce kategori adını taşıyan <strong>{{ health.english_cat_count }}</strong> hareket bulundu (ör. Bills, Fuel).</span>
+        <a href="{{ url_for('categories.index') }}" class="text-blue-400 hover:text-blue-300 font-medium">Kategorileri Türkçeleştir →</a>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
 <!-- Data Portability / Backup & Restore -->
 <div class="mt-6 bg-gray-800 border border-gray-700/70 p-6 rounded-xl shadow space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-4">

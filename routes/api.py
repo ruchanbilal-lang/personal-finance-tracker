@@ -841,6 +841,25 @@ def api_delete_asset(asset_id):
     return jsonify(deleted=asset_id), 200
 
 
+@api_bp.route('/rates', methods=['GET'])
+def api_market_rates():
+    """Return cached live FX (TCMB) & Gold TRY rates for mobile/web clients."""
+    from services.market_rates import fetch_live_rates
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    force = request.args.get('refresh') == '1'
+    res = fetch_live_rates(force_refresh=force)
+    status_code = 200 if res.get('ok') else 503
+    return jsonify(
+        ok=res['ok'],
+        source=res['source'],
+        fetched_at=res['fetched_at'],
+        error=res['error'],
+        rates={k: float(v) for k, v in (res.get('rates') or {}).items()},
+    ), status_code
+
+
 # --- Mobile Token Auth & Bank SMS Webhook ---
 @api_bp.route('/auth/token', methods=['POST'])
 def api_issue_token():

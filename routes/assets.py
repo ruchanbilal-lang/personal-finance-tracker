@@ -175,6 +175,47 @@ def update_price(id):
     return redirect(url_for('assets.list_assets'))
 
 
+@assets_bp.route('/sync-rates', methods=['POST'])
+def sync_rates():
+    """Fetch live TCMB FX & Spot Gold rates and update matching assets in one click."""
+    from services.market_rates import fetch_live_rates, resolve_asset_rate
+
+    uid = session['user_id']
+    assets = Asset.query.filter_by(user_id=uid).all()
+    if not assets:
+        flash('Güncellenecek portföy varlığı bulunamadı.', 'warning')
+        return redirect(url_for('assets.list_assets'))
+
+    force = request.form.get('force') == '1'
+    res = fetch_live_rates(force_refresh=force)
+    if not res.get('ok'):
+        flash(res.get('error') or 'Güncel kurlar alınamadı.', 'error')
+        return redirect(url_for('assets.list_assets'))
+
+    rates = res['rates']
+    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    updated_names = []
+    for asset in assets:
+        live_price = resolve_asset_rate(asset, rates)
+        if live_price is not None and live_price > 0:
+            asset.current_price = live_price
+            asset.updated_at = now_naive
+            updated_names.append(asset.name)
+
+    if not updated_names:
+        flash(
+            f"Kurlar alındı ({res['source']}), ancak eşleşen döviz/altın varlığı bulunamadı. "
+            "Sembol olarak USD, EUR, GBP, GAU veya CEYREK yazabilirsiniz.",
+            'warning',
+        )
+        return redirect(url_for('assets.list_assets'))
+
+    db.session.commit()
+    preview_names = ', '.join(updated_names[:4]) + ('…' if len(updated_names) > 4 else '')
+    flash(f"{len(updated_names)} varlık güncellendi ({preview_names}) — Kaynak: {res['source']}.", 'success')
+    return redirect(url_for('assets.list_assets'))
+
+
 @assets_bp.route('/delete/<int:id>', methods=['POST'])
 def delete_asset(id):
     uid = session['user_id']

@@ -1,8 +1,10 @@
 """User profile, security settings & full JSON backup blueprint (/profile)."""
 import json
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from flask import Blueprint, Response, flash, redirect, render_template, request, session, url_for
-from models import Account, Asset, Budget, RecurringTransaction, SavingsGoal, Transaction, UpcomingPayment, User, db
+from sqlalchemy import case, func
+from models import Account, Asset, Budget, RecurringTransaction, SavingsGoal, Transaction, UpcomingPayment, User, db, to_money
 
 profile_bp = Blueprint('profile', __name__)
 
@@ -19,11 +21,70 @@ def _profile_stats(uid: int) -> dict:
     }
 
 
+_ENGLISH_CATEGORIES = ('Bills', 'Fuel', 'Health', 'Transport', 'Personal', 'Entertainment', 'Debt', 'Salary', 'Rent')
+
+
+def _audit_data_health(uid: int) -> dict:
+    """Verify every account's live balance against initial_balance + net transactions (zero N+1)."""
+    accounts = Account.query.filter_by(user_id=uid).order_by(Account.id.asc()).all()
+    net_rows = db.session.query(
+        Transaction.account_id,
+        func.coalesce(
+            func.sum(case((Transaction.type == 'income', Transaction.amount), else_=-Transaction.amount)),
+            0,
+        ),
+    ).filter(Transaction.user_id == uid).group_by(Transaction.account_id).all()
+    net_by_acc = {acc_id: to_money(net or 0) for acc_id, net in net_rows}
+
+    drifted = []
+    for a in accounts:
+        computed = to_money(a.initial_balance) + net_by_acc.get(a.id, Decimal('0.00'))
+        recorded = to_money(a.current_balance)
+        if computed != recorded:
+            drifted.append({
+                'id': a.id,
+                'name': a.name,
+                'recorded': recorded,
+                'computed': computed,
+                'diff': computed - recorded,
+            })
+
+    english_cat_count = Transaction.query.filter(
+        Transaction.user_id == uid,
+        Transaction.category.in_(_ENGLISH_CATEGORIES),
+    ).count()
+
+    return {
+        'checked_accounts': len(accounts),
+        'drifted': drifted,
+        'is_healthy': len(drifted) == 0,
+        'english_cat_count': english_cat_count,
+    }
+
+
 @profile_bp.route('/')
 def index():
     uid = session['user_id']
     user = db.session.get(User, uid)
-    return render_template('profile.html', user=user, stats=_profile_stats(uid))
+    return render_template('profile.html', user=user, stats=_profile_stats(uid), health=_audit_data_health(uid))
+
+
+@profile_bp.route('/reconcile-all', methods=['POST'])
+def reconcile_all():
+    """Atomically reconcile every account balance for the authenticated user."""
+    uid = session['user_id']
+    health = _audit_data_health(uid)
+    if not health['drifted']:
+        flash('Tüm hesap bakiyeleriniz zaten hareketlerle birebir uyumlu.', 'success')
+        return redirect(url_for('profile.index'))
+
+    computed_map = {d['id']: d['computed'] for d in health['drifted']}
+    accounts = Account.query.filter(Account.user_id == uid, Account.id.in_(computed_map.keys())).all()
+    for a in accounts:
+        a.current_balance = computed_map[a.id]
+    db.session.commit()
+    flash(f'{len(accounts)} hesabın bakiyesi hareketlerden yeniden hesaplanarak eşitlendi.', 'success')
+    return redirect(url_for('profile.index'))
 
 
 @profile_bp.route('/email', methods=['POST'])
