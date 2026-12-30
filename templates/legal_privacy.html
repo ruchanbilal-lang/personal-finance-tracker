@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Gizlilik & KVKK - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto bg-gray-800 border border-gray-700 rounded-xl shadow p-6 sm:p-8 text-sm text-gray-300 leading-relaxed space-y-6">
+    <div class="text-center mb-2">
+        <h1 class="text-2xl font-bold text-white">Gizlilik Politikası & KVKK Aydınlatma Metni</h1>
+        <p class="text-xs text-gray-400 mt-1">Son güncelleme: 12/2026 — Taslak metindir; hukuki bağlayıcılık için hukuk müşavirinizle teyit edin.</p>
+    </div>
+
+    <section>
+        <h2 class="text-lg font-semibold text-white mb-2">1. Genel İlkeler</h2>
+        <p>Bu uygulama, kişisel finansal verilerinizi yalnızca sizlerin talimatıyla işlemektedir. Verileriniz üçüncü taraflarla pazarlama, reklam veya profil oluşturma amacıyla paylaşılmaz. Uygulama, banka hesap şifrenizi, kart şifrenizi veya herhangi bir şifrelenmemiş hassas kimlik bilgisi toplamaz.</p>
+    </section>
+
+    <section>
+        <h2 class="text-lg font-semibold text-white mb-2">2. Toplanan Veriler</h2>
+        <ul class="list-disc list-inside space-y-1">
+            <li>Hesap bilgileri: kullanıcı adı, e-posta adresi ve şifrenin tuzlu, hash'lenmiş formu (Werkzeug security).</li>
+            <li>Finansal veriler: hesap, hareket, bütçe, ödeme, borç, hedef, düzenli işlem ve portföy kayıtları.</li>
+            <li>Otomasyon anahtarları: yalnızca SHA-256 hash'i saklanır; düz API anahtarı bir kez gösterilir, asla depolanmaz.</li>
+        </ul>
+        <p class="text-xs text-gray-400 mt-2">Banka hesap şifreleri, kart CVC kodları ve <strong>OTP / tek kullanımlık doğrulama kodları</strong> hiçbir hâlde depolanmaz. Banka SMS'leri yalnızca otomatik aktarım yapıldığında işlem edilir; güvenlik kodu içeren mesajlar anında reddedilir ve tutulmaz.</p>
+    </section>
+
+    <section>
+        <h2 class="text-lg font-semibold text-white mb-2">3. Veri İşleme Amaçları (KVKK m.5, m.10, m.11)</h2>
+        <p>Verileriniz, hesabın çalışması, bakiye ve raporlamaların üretimi, otomatik SMS / webhook entegrasyonları ve yedekleme amaçlarıyla sınırlı olarak işlenir. Veri işleyen taraf yalnızca siz (verilene sahip) ve uygulama sunucusudur.</p>
+    </section>
+
+    <section>
+        <h2 class="text-lg font-semibold text-white mb-2">4. Haklarınız</h2>
+        <ul class="list-disc list-inside space-y-1">
+            <li><strong>JSON dışa aktarma:</strong> Profil sayfasından tüm hesap, hareket, bütçe, hedef, ödeme ve düzenli işlem verilerinizi tek dosya halinde dilediğiniz zaman indirip başka bir sisteme götürebilirsiniz.</li>
+            <li><strong>Şifre onaylı hesap silme:</strong> Profil → Tehlikeli Bölge'den mevcut şifrenizi girerek hesabınızı ve tüm verilerinizi geri döndürülemez biçimde sildirirsiniz. Silme işlemi veritabanından ilişkisel olarak tamamen kaldırır.</li>
+            <li>Verilerinizin düzeltilmesi, işlenmesinin durdurulması veya anonimleştirilmesi taleplerini destek ekibinize iletebilirsiniz.</li>
+        </ul>
+    </section>
+
+    <section>
+        <h2 class="text-lg font-semibold text-white mb-2">5. Güvenlik Önlemleri</h2>
+        <ul class="list-disc list-inside space-y-1">
+            <li>Tüm şifreler PBKDF2 + salt ile hash'lenir; düz metin asla tutulmaz.</li>
+            <li>Her POST işlemi CSRF token doğrulamasından geçer; API anahtarları yalnızca hash olarak depolanır.</li>
+            <li>Veritabanı erişimleri yalnızca oturumunuza veya sizin API anahtarınıza bağlı kullanıcı kayıtlarına kısıtlıdır (IDOR koruması).</li>
+            <li>CSV dışa aktarımları formül enjeksiyonuna karşı nötralize edilir.</li>
+        </ul>
+    </section>
+
+    <section>
+        <h2 class="text-lg font-semibold text-white mb-2">6. Veri Saklama</h2>
+        <p>Veriler yalnızca hesabınız varken saklanır. Hesabı sildiğinizde veya 30 gün içinde yeniden giriş yapmadığınızda (geçici bir politika olarak) oturum çerezleri iptal edilir.</p>
+    </section>
+
+    <section>
+        <h2 class="text-lg font-semibold text-white mb-2">7. İletişim</h2>
+        <p>Gizlilik ve KVKK başvurularınız için destek kanalımızı kullanın. İlgili talepler en geç 30 gün içinde sonuçlandırılır.</p>
+    </section>
+
+    <p class="text-xs text-gray-500 border-t border-gray-700 pt-4">Bu metin bilgilendirme amaçlı bir taslaktır. Hukuki bağlayıcılığı olması için bir hukuk müşaviri tarafından incelenmelidir.</p>
+</div>
+{% endblock %}

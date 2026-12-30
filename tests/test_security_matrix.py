@@ -41,6 +41,7 @@ PROTECTED_GET_ROUTES = [
     '/tools/',
     '/discounts',
     '/receipts',
+    '/automation/',
     '/profile/',
     '/profile/export-json',
 ]
@@ -71,6 +72,9 @@ PROTECTED_API_ROUTES = [
     ('POST', '/api/discounts/refresh'),
     ('GET', '/api/discounts/refresh/status'),
     ('GET', '/api/parse-sms?message=test'),
+    ('POST', '/api/parse-sms/batch'),
+    ('POST', '/api/parse-sms/batch-commit'),
+    ('POST', '/api/sms-webhook'),
 ]
 
 

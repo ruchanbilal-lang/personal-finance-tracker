@@ -13,6 +13,8 @@ psycopg2-binary
 Flask-Mail
 # Optional: real OCR for receipt scanning.
 # pytesseract + Pillow: OCR on images (needs Tesseract OCR binary installed)
-# PyPDF2: text extraction from PDF receipts
+# Bank statement import (.xlsx & text-based .pdf)
+openpyxl
+pypdf
 # Optional: tests
 # pytest

@@ -204,11 +204,66 @@ def _find_merchant(message: str, bank_name: Optional[str]) -> Optional[str]:
     return None
 
 
+# English internal category keys -> Turkish UI category names.
+CATEGORY_TR = {
+    "Market": "Market",
+    "Entertainment": "Eğlence",
+    "Fuel": "Akaryakıt",
+    "Health": "Sağlık",
+    "Transport": "Ulaşım",
+    "Personal": "Alışveriş",
+    "Bills": "Faturalar",
+    "Debt": "Borç",
+}
+
+# Incoming-money phrases (credit to the user's account).
+_INCOME_RE = re.compile(
+    r"yatırıl|yatiril|yatırıld|gelen\s*(?:havale|eft|fast|para|transfer)|"
+    r"hesabınıza\s+[^.]*?(?:gönder|aktar|yatır|gelmiş|geçti)|hesabiniza\s+[^.]*?(?:gonder|aktar|yatir|gelmis|gecti)|"
+    r"\biade\b|iade\s*edil|maaş|maas\b|alacak\s*kayd|tahsil\s*edildi\s*hesabınıza|"
+    r"size\s+[^.]*?gönderdi|size\s+[^.]*?gonderdi|hesabınıza\s+geçmiş|para\s*geldi",
+    re.I,
+)
+# Outgoing-money phrases that override weak income hints.
+_EXPENSE_RE = re.compile(
+    r"harcama|çekil|cekil|ödeme\s*yap|odeme\s*yap|giden\s*(?:havale|eft|fast)|"
+    r"gönderilen|gonderilen|borçland|borclan|alışveriş|alisveris|tahsil\s*edil|çekim|cekim",
+    re.I,
+)
+# One-time passwords / security codes / promos are NOT transactions.
+_NOISE_RE = re.compile(
+    r"şifre|sifre|doğrulama\s*kod|dogrulama\s*kod|tek\s*kullanımlık|tek\s*kullanimlik|"
+    r"\botp\b|onay\s*kodu|güvenlik\s*kodu|guvenlik\s*kodu|kimseyle\s*paylaşma|kimseyle\s*paylasma",
+    re.I,
+)
+
+
+def detect_direction(message: str) -> str:
+    """Return 'income' for incoming money SMS, otherwise 'expense'."""
+    text = message or ""
+    inc = _INCOME_RE.search(text)
+    if not inc:
+        return "expense"
+    exp = _EXPENSE_RE.search(text)
+    # 'iade' (refund) is always income even when the word 'harcama' appears nearby.
+    if re.search(r"\biade\b|iade\s*edil", text, re.I):
+        return "income"
+    if exp and exp.start() < inc.start():
+        return "expense"
+    return "income"
+
+
+def is_noise_message(message: str) -> bool:
+    """True for OTP / security code / verification SMS that must not be recorded."""
+    return bool(_NOISE_RE.search(message or ""))
+
+
 def parse_bank_sms(message: str) -> Dict:
     """Parse a Turkish bank SMS / push-notification message.
 
     Returns a dict with keys: bank, amount, date, card_last4, merchant,
-    category, account, raw.  All non-matching fields are None / empty.
+    category (English key), category_tr (Turkish UI name), direction
+    ('income'/'expense'), is_transaction, account, raw.
     """
     if not message:
         return {}
@@ -221,13 +276,66 @@ def parse_bank_sms(message: str) -> Dict:
 
     card_last4 = _find_last4(message)
     merchant = _find_merchant(message, bank_name)
+    amount = _find_amount(message, card_last4=card_last4)
+    direction = detect_direction(message)
+    category = _guess_category(merchant, bank_name, message)
+    category_tr = CATEGORY_TR.get(category, category)
+    if direction == "income":
+        lowered = message.lower()
+        if "maaş" in lowered or "maas" in lowered:
+            category_tr = "Maaş"
+        elif "iade" in lowered:
+            category_tr = "İade"
+        else:
+            category_tr = "Gelen Transfer"
+    noise = is_noise_message(message)
     return {
         "bank": bank_name,
-        "amount": _find_amount(message, card_last4=card_last4),
+        "amount": amount,
         "date": _find_date(message),
         "card_last4": card_last4,
         "merchant": merchant,
-        "category": _guess_category(merchant, bank_name, message),
+        "category": category,
+        "category_tr": category_tr,
+        "direction": direction,
+        "is_noise": noise,
+        "is_transaction": bool(amount) and not noise,
         "account": "",
         "raw": message.strip()[:500],
     }
+
+
+def split_sms_batch(text: str, limit: int = 200):
+    """Split a pasted block of many SMS into individual messages.
+
+    Rules: blank lines or '---' separate messages. When there are no blank
+    lines but several lines each contain a TL amount, every such line is
+    treated as its own SMS (continuation lines are appended to the previous one).
+    """
+    if not text:
+        return []
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    chunks = [c.strip() for c in re.split(r"\n\s*\n|\n-{3,}\n", normalized) if c.strip()]
+    if len(chunks) == 1:
+        lines = [ln.strip() for ln in chunks[0].split("\n") if ln.strip()]
+        money_lines = [ln for ln in lines if _CURRENCY_AMOUNT_RE.search(ln)]
+        if len(money_lines) >= 2:
+            merged = []
+            for ln in lines:
+                if _CURRENCY_AMOUNT_RE.search(ln) or not merged:
+                    merged.append(ln)
+                else:
+                    merged[-1] = merged[-1] + " " + ln
+            chunks = merged
+    # Drop exact duplicates inside the same paste while preserving order.
+    seen = set()
+    result = []
+    for c in chunks:
+        key = re.sub(r"\s+", " ", c.lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(c)
+        if len(result) >= limit:
+            break
+    return result

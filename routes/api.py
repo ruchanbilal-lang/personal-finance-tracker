@@ -22,19 +22,25 @@ All responses are JSON. 401 → not logged in, 403 → not the owner,
 """
 import csv
 import io
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from flask import Blueprint, request, session, Response, jsonify
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
-from models import db, Account, Asset, Transaction, UpcomingPayment, Budget, SavingsGoal, RecurringTransaction, to_money
-from routes._helpers import csv_safe_cell, debt_category_filter, parse_money
+from models import (
+    db, Account, ApiToken, Asset, Transaction, UpcomingPayment,
+    Budget, SavingsGoal, RecurringTransaction, SmsInbox, User, to_money,
+)
+from routes._helpers import (
+    csv_safe_cell, debt_category_filter, default_account,
+    generate_api_token, parse_money, resolve_request_user_id,
+)
 
 api_bp = Blueprint('api', __name__)
 
 
 def _require_login():
-    """Return (uid, error_response, error_code)."""
-    uid = session.get('user_id')
+    """Return (uid, error_response, error_code). Supports session cookie or Bearer/X-API-Key."""
+    uid, _ = resolve_request_user_id()
     if not uid:
         return None, jsonify(error='authentication required'), 401
     return uid, None, None
@@ -833,3 +839,156 @@ def api_delete_asset(asset_id):
     db.session.delete(asset)
     db.session.commit()
     return jsonify(deleted=asset_id), 200
+
+
+# --- Mobile Token Auth & Bank SMS Webhook ---
+@api_bp.route('/auth/token', methods=['POST'])
+def api_issue_token():
+    """Stateless mobile / automation login: exchange username+password for a Bearer/API token."""
+    try:
+        from app import _client_ip, _rate_limit_active, _rate_limited
+        if _rate_limit_active() and _rate_limited(f"tok:{_client_ip()}"):
+            return jsonify(error='too many attempts; retry later'), 429
+    except ImportError:
+        pass
+
+    data = request.get_json(silent=True) or {}
+    username = (data.get('username') or '').strip()
+    password = data.get('password') or ''
+    device_name = (data.get('device_name') or 'Mobil Uygulama').strip()[:80] or 'Mobil Uygulama'
+    if not username or not password:
+        return jsonify(error='username and password are required'), 400
+    user = User.query.filter_by(username=username).first()
+    if not user or not user.check_password(password):
+        return jsonify(error='invalid credentials'), 401
+
+    raw, digest, prefix = generate_api_token()
+    tok = ApiToken(user_id=user.id, name=device_name, token_hash=digest, prefix=prefix)
+    db.session.add(tok)
+    db.session.commit()
+    return jsonify(
+        token=raw,
+        prefix=prefix,
+        user={'id': user.id, 'username': user.username, 'email': user.email},
+    ), 201
+
+
+def _match_account_by_sms(uid: int, parsed: dict):
+    accounts = Account.query.filter_by(user_id=uid).order_by(
+        Account.is_default.desc(), Account.id.asc()
+    ).all()
+    if not accounts:
+        return None
+    bank = (parsed.get('bank') or '').strip()
+    bank_token = bank.split()[0].lower() if bank else ''
+    last4 = (parsed.get('card_last4') or '').strip()
+    for acc in accounts:
+        name_l = (acc.name or '').lower()
+        if last4 and last4 in name_l:
+            return acc
+    if bank_token:
+        for acc in accounts:
+            if bank_token in (acc.name or '').lower():
+                return acc
+    return default_account(uid)
+
+
+@api_bp.route('/sms-webhook', methods=['POST'])
+def api_sms_webhook():
+    """Receive bank SMS forwarded from iPhone Shortcuts / Android MacroDroid / Tasker."""
+    from services.sms_parser import is_noise_message, parse_bank_sms
+
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+
+    body = request.get_json(silent=True) or {}
+    message = (
+        body.get('message')
+        or body.get('text')
+        or request.form.get('message')
+        or request.form.get('text')
+        or ''
+    ).strip()
+    if not message:
+        return jsonify(error='message is required'), 400
+
+    # Never store OTP / security codes in DB.
+    if is_noise_message(message):
+        return jsonify(ok=True, ignored=True, reason='otp_or_security_code'), 200
+
+    source = (body.get('source') or request.form.get('source') or 'webhook').strip()[:40]
+    raw_auto = body.get('auto_commit', request.form.get('auto_commit', True))
+    if isinstance(raw_auto, str):
+        auto_commit = raw_auto.strip().lower() not in ('0', 'false', 'no', 'off')
+    else:
+        auto_commit = bool(raw_auto)
+
+    parsed = parse_bank_sms(message)
+    sms_amount = parse_money(parsed.get('amount'))
+    direction = parsed.get('direction') if parsed.get('direction') in ('income', 'expense') else 'expense'
+    txn_date = parsed.get('date') or date.today()
+
+    raw_acc_id = body.get('account_id') or request.form.get('account_id')
+    if raw_acc_id not in (None, ''):
+        try:
+            account = Account.query.filter_by(id=int(raw_acc_id), user_id=uid).first()
+        except (TypeError, ValueError):
+            account = None
+    else:
+        account = _match_account_by_sms(uid, parsed)
+
+    is_dup = False
+    if sms_amount is not None:
+        is_dup = Transaction.query.filter(
+            Transaction.user_id == uid,
+            Transaction.type == direction,
+            Transaction.amount == sms_amount,
+            Transaction.date >= txn_date - timedelta(days=1),
+            Transaction.date <= txn_date + timedelta(days=1),
+        ).first() is not None
+
+    if auto_commit and sms_amount is not None and account is not None and not is_dup:
+        category = (parsed.get('category_tr') or parsed.get('category') or 'Market')[:50]
+        parts = []
+        if parsed.get('bank'):
+            parts.append(parsed['bank'])
+        if parsed.get('merchant'):
+            parts.append(parsed['merchant'])
+        desc = ('SMS: ' + ' — '.join(parts)) if parts else ('SMS: ' + ('Gelen' if direction == 'income' else 'Harcama'))
+        txn = Transaction(
+            user_id=uid,
+            account_id=account.id,
+            type=direction,
+            amount=sms_amount,
+            category=category,
+            description=desc[:200],
+            date=txn_date,
+        )
+        db.session.add(txn)
+        if direction == 'income':
+            account.current_balance += sms_amount
+        else:
+            account.current_balance -= sms_amount
+        db.session.add(account)
+        db.session.add(SmsInbox(user_id=uid, raw_text=message[:2000], source=source, status='imported'))
+        db.session.commit()
+        return jsonify(
+            ok=True,
+            committed=True,
+            transaction_id=txn.id,
+            account=account.name,
+            amount=float(sms_amount),
+            type=direction,
+            category=txn.category,
+        ), 201
+
+    inbox = SmsInbox(user_id=uid, raw_text=message[:2000], source=source, status='pending')
+    db.session.add(inbox)
+    db.session.commit()
+    return jsonify(
+        ok=True,
+        committed=False,
+        inbox_id=inbox.id,
+        duplicate=is_dup,
+    ), 202

@@ -81,6 +81,8 @@ class User(db.Model):
     savings_goals = db.relationship('SavingsGoal', backref='owner', lazy=True, cascade='all, delete-orphan')
     recurring_transactions = db.relationship('RecurringTransaction', backref='owner', lazy=True, cascade='all, delete-orphan')
     assets = db.relationship('Asset', backref='owner', lazy=True, cascade='all, delete-orphan')
+    api_tokens = db.relationship('ApiToken', backref='owner', lazy=True, cascade='all, delete-orphan')
+    sms_inbox = db.relationship('SmsInbox', backref='owner', lazy=True, cascade='all, delete-orphan')
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -221,6 +223,39 @@ class Asset(db.Model):
         if cost <= 0:
             return None
         return float((self.profit_loss / cost) * 100)
+
+
+class ApiToken(db.Model):
+    """Personal automation key (iPhone Shortcuts / Android MacroDroid / future mobile app).
+
+    Only the SHA-256 hash is stored; the plain token is shown to the user exactly once.
+    """
+    __tablename__ = 'api_tokens'
+    __table_args__ = (
+        db.Index('ix_api_tokens_user_id', 'user_id'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    name = db.Column(db.String(80), nullable=False)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    prefix = db.Column(db.String(16), nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow_naive)
+    last_used_at = db.Column(db.DateTime, nullable=True)
+    revoked = db.Column(db.Boolean, default=False, nullable=False)
+
+
+class SmsInbox(db.Model):
+    """Bank SMS forwarded automatically by the user's phone, waiting for 1-click review."""
+    __tablename__ = 'sms_inbox'
+    __table_args__ = (
+        db.Index('ix_sms_inbox_user_status', 'user_id', 'status'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    raw_text = db.Column(db.String(2000), nullable=False)
+    source = db.Column(db.String(40), default='api', nullable=False)
+    status = db.Column(db.String(12), default='pending', nullable=False)  # pending|imported|ignored
+    received_at = db.Column(db.DateTime, default=_utcnow_naive, nullable=False)
 
 
 class PromoDeal(db.Model):

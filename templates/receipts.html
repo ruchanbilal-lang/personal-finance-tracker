@@ -2,7 +2,33 @@
 {% block title %}Akıllı Veri Girişi - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
-<h2 class="text-2xl font-semibold mb-4">Akıllı Veri Girişi</h2>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div>
+        <h2 class="text-2xl font-semibold">Akıllı Veri Girişi</h2>
+        <p class="text-xs text-gray-400 mt-0.5">Banka SMS'i, toplu yapıştırma, fiş fotoğrafı veya banka ekstresi ile saniyeler içinde kayıt.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        <a href="{{ url_for('automation.guide') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition">📱 Otomatik SMS &amp; Telefon Kurulumu</a>
+        <a href="{{ url_for('transactions.import_csv') }}" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition">⬆ Ekstre Yükle (.xlsx / .csv / .pdf)</a>
+    </div>
+</div>
+
+{% if pending_inbox %}
+<div class="bg-blue-900/30 border border-blue-500/60 rounded-xl p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div class="text-sm text-blue-200">
+        <strong>📥 Telefondan gelen {{ pending_inbox|length }} bekleyen banka SMS'i var.</strong>
+        <span class="text-gray-300">İnceleyip tek tıkla hareketlerinize ekleyebilirsiniz.</span>
+    </div>
+    <div class="flex items-center gap-2">
+        <button type="button" onclick="loadInboxBatch()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">Tabloya Yükle &amp; İncele</button>
+        <form method="POST" action="{{ url_for('receipt.clear_sms_inbox') }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="text-xs text-gray-300 hover:text-white px-2.5 py-1.5 rounded-lg border border-gray-600">Tümünü Yoksay</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
 {% if not ocr_available %}
 <div class="bg-yellow-900/40 border border-yellow-600 text-yellow-200 rounded-xl p-3 mb-4 text-sm">
     OCR servisi aktif değil. <code>pip install pytesseract pillow</code> kurarak fiş fotoğrafı taramasını etkinleştirebilirsiniz.
@@ -47,9 +73,11 @@
                                class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 text-white text-sm" placeholder="Market">
                         <datalist id="category-list">
                             <option value="Market"><option value="Faturalar">
-                            <option value="Yakıt"><option value="Sağlık">
-                            <option value="Ulaşım"><option value="Kişisel">
+                            <option value="Akaryakıt"><option value="Sağlık">
+                            <option value="Ulaşım"><option value="Alışveriş">
                             <option value="Kira"><option value="Eğlence">
+                            <option value="Maaş"><option value="İade">
+                            <option value="Gelen Transfer"><option value="Genel">
                         </datalist>
                     </div>
                 </div>
@@ -67,18 +95,25 @@
         <div id="receipt-result" class="mt-3 text-sm text-gray-400 hidden"></div>
     </div>
 
-    <!-- Bank SMS (Editable Preview Card instead of raw JSON) -->
+    <!-- Single Bank SMS (Editable Preview Card + Share Target auto-prefill) -->
     <div class="bg-gray-800 border border-gray-700/70 p-6 rounded-xl shadow flex flex-col">
-        <h3 class="text-lg font-semibold mb-3 text-white">Banka SMS Analizi</h3>
+        <h3 class="text-lg font-semibold mb-3 text-white">Tekil Banka SMS Analizi</h3>
         <label for="sms-text" class="block text-gray-300 text-sm mb-1">Banka SMS metni</label>
         <textarea id="sms-text" rows="3" placeholder="Örn: Ziraat Bankası 1234 nolu kartınızdan 245,50 TL harcama yapılmıştır. Mağaza: BİM"
-                  class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2.5 text-white text-sm"></textarea>
+                  class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2.5 text-white text-sm">{{ shared_sms or '' }}</textarea>
         <button type="button" onclick="previewSms()" class="mt-3 w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg text-sm font-medium transition">SMS'i Analiz Et</button>
 
         <!-- Editable preview card populated after analysis -->
         <div id="sms-preview-card" class="mt-4 pt-4 border-t border-gray-700 space-y-3">
             <p id="sms-badge-row" class="text-xs text-gray-400">Analiz sonrası alanlar otomatik doldurulur; kaydetmeden önce düzenleyebilirsiniz.</p>
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-3 gap-2">
+                <div>
+                    <label for="sms-type" class="block text-gray-300 mb-1 text-xs">Tür</label>
+                    <select id="sms-type" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-2 text-white text-sm">
+                        <option value="expense">Gider</option>
+                        <option value="income">Gelir</option>
+                    </select>
+                </div>
                 <div>
                     <label for="sms-amount" class="block text-gray-300 mb-1 text-xs">Tutar (₺)</label>
                     <input id="sms-amount" type="number" step="0.01" min="0.01" placeholder="0,00"
@@ -116,7 +151,48 @@
     </div>
 </div>
 
+<!-- Bulk SMS Paste & Review Table -->
+<div id="batch-sms-card" class="mt-6 bg-gray-800 border border-gray-700/70 p-6 rounded-xl shadow">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+            <h3 class="text-lg font-semibold text-white">📋 Toplu SMS Yapıştır &amp; Tek Seferde Kaydet</h3>
+            <p class="text-xs text-gray-400">Bir ayın banka SMS'lerini boş satırla veya <code>---</code> ile ayırarak yapıştırın; doğrulama kodları ve mükerrer kayıtlar otomatik elenir.</p>
+        </div>
+    </div>
+    <textarea id="batch-sms-text" rows="5" placeholder="Ziraat Bankası 1234 nolu kartınızdan 245,50 TL harcama. Mağaza: BİM&#10;&#10;Enpara hesabınıza 35.000,00 TL maaş yatırılmıştır.&#10;&#10;Doğrulama kodunuz: 482910 (kimseyle paylaşmayın)"
+              class="w-full bg-gray-900 border border-gray-700 rounded-lg p-3 text-white text-sm"></textarea>
+    <div class="flex flex-wrap items-center gap-2 mt-3">
+        <button type="button" onclick="analyzeBatchSms(false)" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">Tümünü Çözümle</button>
+        <button type="button" id="batch-commit-btn" onclick="commitBatchSms()" class="hidden bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">Seçili Hareketleri Kaydet</button>
+        <span id="batch-sms-status" class="text-xs text-gray-400 ml-1"></span>
+    </div>
+
+    <div id="batch-sms-wrap" class="hidden mt-4 overflow-x-auto rounded-lg border border-gray-700">
+        <table class="min-w-full text-xs">
+            <thead class="bg-gray-900/70 text-gray-300 uppercase">
+                <tr>
+                    <th class="px-2 py-2 text-center">Seç</th>
+                    <th class="px-2 py-2 text-left">Durum</th>
+                    <th class="px-2 py-2 text-left">Tarih</th>
+                    <th class="px-2 py-2 text-left">Tür</th>
+                    <th class="px-2 py-2 text-left">Hesap</th>
+                    <th class="px-2 py-2 text-left">Kategori</th>
+                    <th class="px-2 py-2 text-left">Açıklama</th>
+                    <th class="px-2 py-2 text-right">Tutar (₺)</th>
+                </tr>
+            </thead>
+            <tbody id="batch-sms-tbody" class="divide-y divide-gray-700"></tbody>
+        </table>
+    </div>
+</div>
+
 <script>
+const _batchAccounts = {{ accounts | map(attribute='id') | list | tojson }};
+let _batchAccountObjs = [
+  {% for acc in accounts %}{id: {{ acc.id }}, name: {{ acc.name | tojson }}}{% if not loop.last %},{% endif %}{% endfor %}
+];
+let _batchItems = [];
+
 function _csrfHeaders(extra){
   const meta = document.querySelector('meta[name="csrf-token"]');
   const h = Object.assign({}, extra || {});
@@ -135,8 +211,10 @@ function previewSms(){
     .then(r=>r.json())
     .then(d=>{
       if (d.amount != null) { document.getElementById('sms-amount').value = Number(d.amount).toFixed(2); }
-      if (d.category) { document.getElementById('sms-category').value = d.category; }
+      if (d.category_tr || d.category) { document.getElementById('sms-category').value = d.category_tr || d.category; }
       if (d.date) { document.getElementById('sms-date').value = d.date; }
+      if (d.direction === 'income' || d.direction === 'expense') { document.getElementById('sms-type').value = d.direction; }
+      if (d.matched_account_id) { document.getElementById('sms-account').value = String(d.matched_account_id); }
       const parts = [];
       if (d.bank) parts.push(d.bank);
       if (d.merchant) parts.push(d.merchant);
@@ -144,8 +222,13 @@ function previewSms(){
       document.getElementById('sms-desc').value = parts.length ? ('SMS: ' + parts.join(' — ')) : 'SMS Harcama';
 
       const badgeRow = document.getElementById('sms-badge-row');
-      badgeRow.className = 'text-xs text-green-300 bg-green-900/30 border border-green-600/40 rounded-lg px-3 py-2';
-      badgeRow.textContent = '✓ SMS ayrıştırıldı' + (d.bank ? ' (' + d.bank + ')' : '') + '. Değerleri kontrol edip kaydedebilirsiniz.';
+      if (d.is_noise) {
+        badgeRow.className = 'text-xs text-yellow-300 bg-yellow-900/30 border border-yellow-600/40 rounded-lg px-3 py-2';
+        badgeRow.textContent = '🔒 Bu mesaj tek kullanımlık doğrulama kodu (OTP) gibi görünüyor; kaydedilmemesi önerilir.';
+      } else {
+        badgeRow.className = 'text-xs text-green-300 bg-green-900/30 border border-green-600/40 rounded-lg px-3 py-2';
+        badgeRow.textContent = '✓ SMS ayrıştırıldı' + (d.bank ? ' (' + d.bank + ')' : '') + '. Değerleri kontrol edip kaydedebilirsiniz.';
+      }
       resEl.textContent = '';
     })
     .catch(e=>{
@@ -155,6 +238,7 @@ function previewSms(){
 }
 function commitSms(){
   const msg = document.getElementById('sms-text').value.trim();
+  const txn_type = document.getElementById('sms-type').value;
   const amount = document.getElementById('sms-amount').value;
   const category = document.getElementById('sms-category').value.trim();
   const account_id = document.getElementById('sms-account').value;
@@ -168,6 +252,7 @@ function commitSms(){
     body: JSON.stringify({
       message: msg,
       commit: true,
+      type: txn_type,
       amount: amount || undefined,
       category: category || undefined,
       account_id: account_id || undefined,
@@ -188,6 +273,220 @@ function commitSms(){
     resEl.textContent = 'Hata: ' + e;
   });
 }
+
+function loadInboxBatch(){
+  analyzeBatchSms(true);
+  const card = document.getElementById('batch-sms-card');
+  if (card && card.scrollIntoView) card.scrollIntoView({behavior:'smooth'});
+}
+
+function analyzeBatchSms(fromInbox){
+  const statusEl = document.getElementById('batch-sms-status');
+  const payload = fromInbox ? {from_inbox: true} : {text: document.getElementById('batch-sms-text').value};
+  if (!fromInbox && !payload.text.trim()) {
+    statusEl.className = 'text-xs text-yellow-400 ml-1';
+    statusEl.textContent = 'Lütfen en az bir SMS yapıştırın.';
+    return;
+  }
+  statusEl.className = 'text-xs text-gray-300 ml-1';
+  statusEl.textContent = 'Çözümleniyor...';
+
+  fetch('{{ url_for("receipt.api_parse_sms_batch") }}', {
+    method: 'POST',
+    headers: _csrfHeaders({'Content-Type': 'application/json'}),
+    body: JSON.stringify(payload)
+  }).then(r=>r.json()).then(d=>{
+    if (!d.ok) {
+      statusEl.className = 'text-xs text-red-400 ml-1';
+      statusEl.textContent = d.error || 'Çözümleme başarısız.';
+      return;
+    }
+    if (d.accounts && d.accounts.length) _batchAccountObjs = d.accounts;
+    _batchItems = d.items || [];
+    renderBatchTable(_batchItems);
+  }).catch(e=>{
+    statusEl.className = 'text-xs text-red-400 ml-1';
+    statusEl.textContent = 'Hata: ' + e;
+  });
+}
+
+function renderBatchTable(items){
+  const wrap = document.getElementById('batch-sms-wrap');
+  const tbody = document.getElementById('batch-sms-tbody');
+  const btn = document.getElementById('batch-commit-btn');
+  const statusEl = document.getElementById('batch-sms-status');
+  tbody.textContent = '';
+
+  if (!items.length) {
+    wrap.classList.add('hidden');
+    btn.classList.add('hidden');
+    statusEl.className = 'text-xs text-yellow-400 ml-1';
+    statusEl.textContent = 'Çözümlenecek SMS bulunamadı.';
+    return;
+  }
+
+  let readyCount = 0;
+  items.forEach((it, idx)=>{
+    const tr = document.createElement('tr');
+    tr.className = 'hover:bg-gray-700/30';
+    tr.dataset.idx = String(idx);
+    if (it.inbox_id) tr.dataset.inboxId = String(it.inbox_id);
+
+    const tdChk = document.createElement('td');
+    tdChk.className = 'px-2 py-2 text-center';
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.className = 'batch-row-chk rounded';
+    const autoCheck = it.is_transaction && !it.is_duplicate;
+    chk.checked = autoCheck;
+    if (autoCheck) readyCount++;
+    tdChk.appendChild(chk);
+    tr.appendChild(tdChk);
+
+    const tdSt = document.createElement('td');
+    tdSt.className = 'px-2 py-2 whitespace-nowrap';
+    const badge = document.createElement('span');
+    if (it.is_noise) {
+      badge.className = 'px-2 py-0.5 rounded bg-gray-700 text-gray-300';
+      badge.textContent = '🔒 OTP/Kod';
+    } else if (it.is_duplicate) {
+      badge.className = 'px-2 py-0.5 rounded bg-yellow-900/50 text-yellow-300';
+      badge.textContent = '⚠️ Mükerrer';
+    } else if (it.is_transaction) {
+      badge.className = 'px-2 py-0.5 rounded bg-green-900/50 text-green-300';
+      badge.textContent = '✓ Hazır';
+    } else {
+      badge.className = 'px-2 py-0.5 rounded bg-red-900/40 text-red-300';
+      badge.textContent = '❓ Tutar Yok';
+    }
+    tdSt.appendChild(badge);
+    tr.appendChild(tdSt);
+
+    const tdDate = document.createElement('td');
+    tdDate.className = 'px-2 py-2';
+    const inpDate = document.createElement('input');
+    inpDate.type = 'date';
+    inpDate.value = it.date || '';
+    inpDate.className = 'batch-date bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-white';
+    tdDate.appendChild(inpDate);
+    tr.appendChild(tdDate);
+
+    const tdType = document.createElement('td');
+    tdType.className = 'px-2 py-2';
+    const selType = document.createElement('select');
+    selType.className = 'batch-type bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-white';
+    [['expense','Gider'],['income','Gelir']].forEach(([v, lbl])=>{
+      const opt = document.createElement('option');
+      opt.value = v; opt.textContent = lbl;
+      if (it.direction === v) opt.selected = true;
+      selType.appendChild(opt);
+    });
+    tdType.appendChild(selType);
+    tr.appendChild(tdType);
+
+    const tdAcc = document.createElement('td');
+    tdAcc.className = 'px-2 py-2';
+    const selAcc = document.createElement('select');
+    selAcc.className = 'batch-acc bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-white';
+    _batchAccountObjs.forEach(a=>{
+      const opt = document.createElement('option');
+      opt.value = String(a.id); opt.textContent = a.name;
+      if (it.account_id === a.id) opt.selected = true;
+      selAcc.appendChild(opt);
+    });
+    tdAcc.appendChild(selAcc);
+    tr.appendChild(tdAcc);
+
+    const tdCat = document.createElement('td');
+    tdCat.className = 'px-2 py-2';
+    const inpCat = document.createElement('input');
+    inpCat.type = 'text';
+    inpCat.setAttribute('list', 'category-list');
+    inpCat.value = it.category || 'Market';
+    inpCat.className = 'batch-cat w-28 bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-white';
+    tdCat.appendChild(inpCat);
+    tr.appendChild(tdCat);
+
+    const tdDesc = document.createElement('td');
+    tdDesc.className = 'px-2 py-2';
+    const inpDesc = document.createElement('input');
+    inpDesc.type = 'text';
+    inpDesc.value = it.description || '';
+    inpDesc.title = it.raw || '';
+    inpDesc.className = 'batch-desc w-52 bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-white';
+    tdDesc.appendChild(inpDesc);
+    tr.appendChild(tdDesc);
+
+    const tdAmt = document.createElement('td');
+    tdAmt.className = 'px-2 py-2 text-right';
+    const inpAmt = document.createElement('input');
+    inpAmt.type = 'number';
+    inpAmt.step = '0.01';
+    inpAmt.min = '0.01';
+    inpAmt.value = it.amount != null ? Number(it.amount).toFixed(2) : '';
+    inpAmt.className = 'batch-amt w-24 text-right bg-gray-900 border border-gray-700 rounded px-1.5 py-1 text-white tabular-nums';
+    tdAmt.appendChild(inpAmt);
+    tr.appendChild(tdAmt);
+
+    tbody.appendChild(tr);
+  });
+
+  wrap.classList.remove('hidden');
+  btn.classList.remove('hidden');
+  statusEl.className = 'text-xs text-green-300 ml-1';
+  statusEl.textContent = items.length + ' SMS çözümlendi — ' + readyCount + ' adet kayda hazır.';
+}
+
+function commitBatchSms(){
+  const statusEl = document.getElementById('batch-sms-status');
+  const selected = [];
+  document.querySelectorAll('#batch-sms-tbody tr').forEach(tr=>{
+    const chk = tr.querySelector('.batch-row-chk');
+    if (!chk || !chk.checked) return;
+    selected.push({
+      date: tr.querySelector('.batch-date').value,
+      type: tr.querySelector('.batch-type').value,
+      account_id: tr.querySelector('.batch-acc').value,
+      category: tr.querySelector('.batch-cat').value.trim(),
+      description: tr.querySelector('.batch-desc').value.trim(),
+      amount: tr.querySelector('.batch-amt').value,
+      inbox_id: tr.dataset.inboxId || undefined
+    });
+  });
+  if (!selected.length) {
+    statusEl.className = 'text-xs text-yellow-400 ml-1';
+    statusEl.textContent = 'Lütfen kaydedilecek en az bir satır işaretleyin.';
+    return;
+  }
+  fetch('{{ url_for("receipt.api_parse_sms_batch_commit") }}', {
+    method: 'POST',
+    headers: _csrfHeaders({'Content-Type': 'application/json'}),
+    body: JSON.stringify({items: selected})
+  }).then(r=>r.json()).then(d=>{
+    if (d.ok) {
+      statusEl.className = 'text-xs text-green-400 ml-1';
+      statusEl.textContent = '✅ ' + d.imported + ' hareket başarıyla kaydedildi.';
+      if (window.showToast) window.showToast(d.imported + ' SMS hareketi kaydedildi.', 'success', 3500);
+      document.getElementById('batch-sms-wrap').classList.add('hidden');
+      document.getElementById('batch-commit-btn').classList.add('hidden');
+    } else {
+      statusEl.className = 'text-xs text-red-400 ml-1';
+      statusEl.textContent = d.error || 'Kaydetme hatası.';
+    }
+  }).catch(e=>{
+    statusEl.className = 'text-xs text-red-400 ml-1';
+    statusEl.textContent = 'Hata: ' + e;
+  });
+}
+
+// Auto-preview when opened via Android Share Target (/receipts?text=...)
+document.addEventListener('DOMContentLoaded', function(){
+  const ta = document.getElementById('sms-text');
+  if (ta && ta.value.trim().length > 0) {
+    previewSms();
+  }
+});
+
 // Safe DOM rendering for receipt upload result (no innerHTML).
 const receiptForm = document.getElementById('receipt-form');
 receiptForm.addEventListener('submit', function(e){

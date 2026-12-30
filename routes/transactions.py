@@ -1,3 +1,4 @@
+import base64
 import calendar
 import csv
 import io
@@ -5,13 +6,14 @@ import math
 import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, session
+from flask import Blueprint, render_template, request, redirect, url_for, flash, Response, session, jsonify
 from sqlalchemy import case, func, or_
 from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
 from models import db, Account, Transaction
 from routes._helpers import csv_safe_cell, parse_money, safe_referrer
 from services.ocr import image_to_text, pdf_to_text, parse_receipt_text
+from services.statement_parser import parse_statement_file, infer_statement_category
 
 _PAGE_SIZE = 25
 
@@ -494,33 +496,6 @@ def upload_receipt():
 _MAX_IMPORT_ROWS = 2000
 
 
-def _parse_import_date(raw: str):
-    s = (raw or '').strip()
-    for fmt in ('%Y-%m-%d', '%d.%m.%Y', '%d/%m/%Y', '%Y/%m/%d'):
-        try:
-            return datetime.strptime(s, fmt).date()
-        except ValueError:
-            continue
-    return None
-
-
-def _parse_import_amount(raw: str):
-    """Parse Turkish ('1.250,50', '-450,00') or standard ('1250.50') numbers."""
-    s = (raw or '').strip().replace('₺', '').replace('TL', '').replace(' ', '')
-    if not s:
-        return None
-    negative = s.startswith('-')
-    s = s.lstrip('+-')
-    if '.' in s and ',' in s:
-        s = s.replace('.', '').replace(',', '.')
-    elif ',' in s:
-        s = s.replace(',', '.')
-    val = parse_money(s)
-    if val is None:
-        return None
-    return (-val if negative else val)
-
-
 @transactions_bp.route('/import-template')
 def download_import_template():
     """Download a ready-to-fill Turkish Excel CSV sample template (UTF-8 BOM + ';')."""
@@ -558,62 +533,50 @@ def import_csv():
 
         uploaded = request.files.get('csv_file')
         if not uploaded or not uploaded.filename:
-            flash('Lütfen bir CSV dosyası seçin.', 'error')
+            flash('Lütfen bir dosya (.xlsx, .csv veya .pdf) seçin.', 'error')
             return render_template('import_transactions.html', accounts=accounts), 400
 
         raw_bytes = uploaded.read()
-        text = None
-        for enc in ('utf-8-sig', 'utf-8', 'cp1254', 'latin-1'):
-            try:
-                text = raw_bytes.decode(enc)
-                break
-            except UnicodeDecodeError:
-                continue
-        if not text or not text.strip():
-            flash('Dosya okunamadı veya boş.', 'error')
+        skip_duplicates = request.form.get('skip_duplicates') == '1'
+        card_mode = request.form.get('card_mode') == '1'
+        items, err = parse_statement_file(uploaded.filename, raw_bytes, card_mode=card_mode)
+        if err:
+            flash(err, 'error')
             return render_template('import_transactions.html', accounts=accounts), 400
 
-        # Auto-detect delimiter (';' vs ',') from header line
-        first_line = text.splitlines()[0]
-        delimiter = ';' if first_line.count(';') >= first_line.count(',') else ','
-        reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
-        if not reader.fieldnames:
-            flash('CSV başlık satırı okunamadı.', 'error')
-            return render_template('import_transactions.html', accounts=accounts), 400
+        items = items[:_MAX_IMPORT_ROWS]
 
-        def _pick(row, *keys):
-            lowered = {str(k).strip().lower(): v for k, v in row.items() if k is not None}
-            for k in keys:
-                if k in lowered and lowered[k] is not None:
-                    return str(lowered[k]).strip()
-            return ''
+        # Optional duplicate guard: skip rows that already exist with the same
+        # (date, type, amount, description) on this account.
+        skipped_duplicates = 0
+        if skip_duplicates:
+            existing = {
+                (r[0], r[1], r[2], r[3])
+                for r in db.session.query(
+                    Transaction.date, Transaction.type, Transaction.amount, Transaction.description
+                ).filter(
+                    Transaction.user_id == uid,
+                    Transaction.account_id == account.id,
+                ).all()
+            }
 
         imported = 0
         skipped = 0
         balance_delta = Decimal('0.00')
-        for idx, row in enumerate(reader):
-            if idx >= _MAX_IMPORT_ROWS:
-                break
-            amt_signed = _parse_import_amount(_pick(row, 'tutar (₺)', 'tutar', 'amount', 'miktar'))
-            if amt_signed is None or amt_signed == 0:
-                skipped += 1
-                continue
+        for it in items:
+            txn_date = it['date']
+            txn_type = it['type']
+            amount = it['amount']
+            category = (it.get('category') or infer_statement_category(it.get('description') or '', txn_type))[:50]
+            description = (it.get('description') or '')[:200]
+            person = (it.get('person') or '')[:100]
 
-            raw_type = _pick(row, 'tür', 'tur', 'type').lower()
-            if raw_type in ('income', 'gelir', 'giriş', 'giris', '+'):
-                txn_type = 'income'
-                amount = abs(amt_signed)
-            elif raw_type in ('expense', 'gider', 'çıkış', 'cikis', '-'):
-                txn_type = 'expense'
-                amount = abs(amt_signed)
-            else:
-                txn_type = 'expense' if amt_signed < 0 else 'income'
-                amount = abs(amt_signed)
-
-            txn_date = _parse_import_date(_pick(row, 'tarih', 'date')) or date.today()
-            category = (_pick(row, 'kategori', 'category') or 'Genel')[:50]
-            description = _pick(row, 'açıklama', 'aciklama', 'description')[:200]
-            person = _pick(row, 'kişi', 'kisi', 'person')[:100]
+            if skip_duplicates:
+                key = (txn_date, txn_type, amount, description)
+                if key in existing:
+                    skipped_duplicates += 1
+                    continue
+                existing.add(key)
 
             txn = Transaction(
                 user_id=uid,
@@ -638,9 +601,83 @@ def import_csv():
         db.session.add(account)
         db.session.commit()
         msg = f'{imported} hareket "{account.name}" hesabına aktarıldı.'
-        if skipped:
-            msg += f' ({skipped} geçersiz satır atlandı.)'
+        if skipped or skipped_duplicates:
+            msg += f' ({skipped + skipped_duplicates} satır atlandı.)'
         flash(msg, 'success')
         return redirect(url_for('transactions.list_transactions'))
 
     return render_template('import_transactions.html', accounts=accounts)
+
+
+@transactions_bp.route('/import-preview', methods=['POST'])
+def import_preview():
+    """Preview parsed statement rows as JSON without committing them."""
+    uid = session['user_id']
+    try:
+        payload = request.get_json(silent=True) or {}
+    except Exception:
+        payload = {}
+    content_b64 = (payload.get('content_base64') or '').strip()
+    filename = (payload.get('filename') or '').strip()
+    card_mode = str(payload.get('card_mode') or '') in ('1', 'true')
+    skip_duplicates = str(payload.get('skip_duplicates') or '') in ('1', 'true')
+
+    if not content_b64:
+        return jsonify(error='İçerik gönderilmedi.'), 400
+    try:
+        raw_bytes = base64.b64decode(content_b64)
+    except Exception:
+        return jsonify(error='Dosya içeriği okunamadı.'), 400
+    if not filename:
+        filename = 'ornek.csv'
+
+    items, err = parse_statement_file(filename, raw_bytes, card_mode=card_mode)
+    if err:
+        return jsonify(error=err, items=[]), 400
+
+    items = items[:_MAX_IMPORT_ROWS]
+    preview_items = []
+    seen = set()
+    if skip_duplicates:
+        raw_acc_id = payload.get('account_id')
+        acc_id = None
+        if raw_acc_id not in (None, ''):
+            try:
+                acc_id = int(raw_acc_id)
+            except (TypeError, ValueError):
+                acc_id = None
+        db_q = db.session.query(
+            Transaction.date, Transaction.type, Transaction.amount, Transaction.description
+        ).filter(Transaction.user_id == uid)
+        if acc_id is not None:
+            owned = Account.query.filter_by(id=acc_id, user_id=uid).first()
+            if owned is not None:
+                db_q = db_q.filter(Transaction.account_id == owned.id)
+        for r_date, r_type, r_amt, r_desc in db_q.all():
+            seen.add((r_date.isoformat(), r_type, str(r_amt), (r_desc or '')[:200]))
+
+    skipped_duplicate_count = 0
+    for it in items:
+        category = (it.get('category') or infer_statement_category(it.get('description') or '', it['type']))[:50]
+        row = {
+            'date': it['date'].isoformat(),
+            'type': it['type'],
+            'amount': str(it['amount']),
+            'category': category,
+            'description': (it.get('description') or '')[:200],
+            'person': (it.get('person') or '')[:100],
+            'skipped': False,
+        }
+        if skip_duplicates:
+            key = (row['date'], row['type'], row['amount'], row['description'])
+            if key in seen:
+                row['skipped'] = True
+                skipped_duplicate_count += 1
+            seen.add(key)
+        preview_items.append(row)
+
+    return jsonify({
+        'items': preview_items,
+        'count': len(preview_items),
+        'skipped_duplicate_count': skipped_duplicate_count,
+    })

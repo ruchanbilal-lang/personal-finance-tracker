@@ -53,7 +53,7 @@ def test_qa_invariant_all_authenticated_static_get_routes_return_200(app, client
         '/goals/', '/goals/add',
         '/assets/', '/assets/add',
         '/recurring/', '/recurring/add',
-        '/reports/', '/reports/export', '/tools/', '/discounts', '/receipts', '/profile/',
+        '/reports/', '/reports/export', '/tools/', '/discounts', '/receipts', '/automation/', '/privacy', '/kvkk', '/profile/',
         '/manifest.json', '/sw.js', '/api/health',
     ]
     for path in static_routes:

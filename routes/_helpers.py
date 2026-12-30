@@ -1,13 +1,16 @@
 """Shared security & validation helpers for route blueprints."""
+import hashlib
 import math
+import secrets
 import urllib.parse
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
-from typing import Optional
+from typing import Optional, Tuple
 
-from flask import request
+from flask import request, session
 from sqlalchemy import or_
 
-from models import Account, to_money
+from models import Account, ApiToken, db, to_money
 
 
 _CSV_FORMULA_PREFIXES = ('=', '+', '-', '@', '\t', '\r')
@@ -105,3 +108,51 @@ def safe_referrer(fallback_url: str) -> str:
     if parsed.scheme in ('http', 'https') and parsed.netloc == host.netloc:
         return ref
     return fallback_url
+
+
+def generate_api_token() -> Tuple[str, str, str]:
+    """Return (raw_token, sha256_hex, prefix). Store only the hash in DB."""
+    raw = 'fpu_' + secrets.token_urlsafe(28)
+    digest = hashlib.sha256(raw.encode('utf-8')).hexdigest()
+    return raw, digest, raw[:12]
+
+
+def has_token_header() -> bool:
+    """True when the request supplied Authorization or X-API-Key header."""
+    return bool(request.headers.get('Authorization') or request.headers.get('X-API-Key'))
+
+
+def extract_bearer_or_api_key() -> Optional[str]:
+    """Extract raw API token from Authorization: Bearer ... or X-API-Key header."""
+    auth = (request.headers.get('Authorization') or '').strip()
+    if auth:
+        if auth.lower().startswith('bearer '):
+            token = auth[7:].strip()
+            return token or ''
+        return ''
+    api_key = (request.headers.get('X-API-Key') or '').strip()
+    if api_key:
+        return api_key
+    return None
+
+
+def resolve_request_user_id() -> Tuple[Optional[int], bool]:
+    """Resolve authenticated user_id from API token header or Flask session.
+
+    CRITICAL SECURITY INVARIANT: when an Authorization or X-API-Key header is
+    present, authenticate EXCLUSIVELY against ApiToken and NEVER fall back to
+    session['user_id'] (prevents CSRF bypass via bogus Authorization headers).
+    Returns (user_id_or_None, used_token_auth).
+    """
+    if has_token_header():
+        raw_token = extract_bearer_or_api_key()
+        if not raw_token:
+            return None, True
+        digest = hashlib.sha256(raw_token.encode('utf-8')).hexdigest()
+        tok = ApiToken.query.filter_by(token_hash=digest, revoked=False).first()
+        if tok is None:
+            return None, True
+        tok.last_used_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        db.session.commit()
+        return tok.user_id, True
+    return session.get('user_id'), False

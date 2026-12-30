@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Otomatik SMS & Mobil Kurulum - Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<h2 class="text-2xl font-semibold mb-2">Otomatik SMS &amp; Mobil Kurulum</h2>
+<p class="text-sm text-gray-400 mb-5">Banka SMS'lerini otomatik olarak içeri aktarın veya iPhone / Android cihazlarınızda Finans uygulamasını kurun.</p>
+
+{% if new_token %}
+<div class="bg-green-900/30 border border-green-600 p-4 rounded-xl mb-5 text-sm text-green-200 space-y-2">
+    <p class="font-semibold">Yeni API anahtarınız oluşturuldu. Güvenlik için yalnızca bir kez gösterilir:</p>
+    <p><code class="break-all bg-gray-900/60 px-2 py-1 rounded text-green-300">{{ new_token }}</code></p>
+    <p class="text-xs text-green-300/80">Bu anahtarı bir SMS yönlendirme uygulaması (MacroDroid, Tasker) veya iPhone Shortcuts'a kaydetmek için kullanın.</p>
+</div>
+{% endif %}
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Token Management -->
+    <div class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow text-sm text-gray-300 space-y-4">
+        <h3 class="text-base font-semibold text-white">API Anahtarı Yönetimi</h3>
+        <p class="text-xs text-gray-400">API anahtarları, SMS / webhook isteklerini kimlik doğrulamak için kullanılır. Yalnızca SHA-256 hash'i veritabanında saklanır; düz anahtar bir kez gösterilir.</p>
+
+        <form method="POST" action="{{ url_for('automation.create_token') }}" class="space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div>
+                <label for="tok-name" class="block text-xs text-gray-400 mb-1">Anahtar Adı (seçili)</label>
+                <input id="tok-name" type="text" name="name" value="Telefon Otomasyonu" required
+                       class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm">
+            </div>
+            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-medium transition">Yeni API Anahtarı Oluştur</button>
+        </form>
+
+        {% if tokens %}
+        <div class="border-t border-gray-700 pt-4">
+            <h4 class="text-xs font-semibold text-gray-400 mb-2">Mevcut Anahtarlar ({{ tokens|length }})</h4>
+            <ul class="space-y-2">
+                {% for tok in tokens %}
+                <li class="flex items-center justify-between gap-2 bg-gray-900/40 border border-gray-700 rounded-lg px-3 py-2">
+                    <div class="text-xs">
+                        <span class="font-medium text-white">{{ tok.name }}</span>
+                        <span class="text-gray-500"> · {{ tok.prefix }}…</span>
+                        {% if tok.revoked %}
+                        <span class="text-red-400 font-semibold ml-1">(iptal)</span>
+                        {% endif %}
+                        {% if tok.last_used_at %}
+                        <p class="text-gray-500 mt-0.5">Son kullanım: {{ tok.last_used_at }}</p>
+                        {% endif %}
+                    </div>
+                    {% if not tok.revoked %}
+                    <form method="POST" action="{{ url_for('automation.revoke_token', id=tok.id) }}" class="shrink-0">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="bg-red-600/80 hover:bg-red-600 text-white px-2.5 py-1 rounded text-xs transition">İptal Et</button>
+                    </form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% else %}
+        <p class="text-xs text-gray-500 border-t border-gray-700 pt-3">Henüz API anahtarınız yok.</p>
+        {% endif %}
+    </div>
+
+    <!-- Webhook / curl example -->
+    <div class="bg-gray-800 border border-gray-700 p-6 rounded-xl shadow text-sm text-gray-300 space-y-4">
+        <h3 class="text-base font-semibold text-white">Webhook &amp; cURL Örneği</h3>
+        <p class="text-xs text-gray-400">Banka SMS metnini aşağıdaki endpoint'e gönderin. Anahtarınız <code>Authorization: Bearer</code> veya <code>X-API-Key</code> başlığında kullanılmalıdır.</p>
+        <pre class="bg-gray-900 border border-gray-700 rounded-lg p-3 text-xs text-green-300 overflow-x-auto">curl -X POST {{ webhook_url }} \
+  -H "Authorization: Bearer fpu_XXXXXX" \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Ziraat Bankası 1.234,56 TL harcanmıştır..."}'</pre>
+        <ul class="list-disc list-inside text-xs text-gray-400 space-y-1">
+            <li>OTP / doğrulama kodu içeren SMS'ler otomatik reddedilir.</li>
+            <li>Yinelenen hareketler 1 günlük pencere içinde algılanıp atlanır.</li>
+            <li>İsteğiniz <code>account_id</code> göndermezse hesap bankasına göre eşleştirilir.</li>
+        </ul>
+    </div>
+</div>
+<!-- iPhone Shortcuts Guide -->
+<section class="mt-6 bg-gray-800 border border-gray-700 p-6 rounded-xl shadow text-sm text-gray-300 space-y-4">
+    <h3 class="text-base font-semibold text-white">iPhone Kestirmeler (Shortcuts) — SMS Otomasyonu</h3>
+    <ol class="list-decimal list-inside space-y-2 text-xs text-gray-400">
+        <li>iPhone'da <strong>Uygulamalar → Kestirmeler</strong> yolunu izleyin ve <strong>Yeni Kestirme</strong> oluşturun.</li>
+        <li>"İletişimleri Dinle" (Listen for Messages) tetikleyicisini ekleyin ve <strong>gelen SMS'ler</strong> için çalışmasını seçin.</li>
+        <li>Banka anahtar kelimelerini (ör. "Ziraat", "Garanti", "AKBANK") filtreleyin.</li>
+        <li>"HTTP İsteği Gönder" (Send HTTP Request) adımını ekleyin; yöntem <strong>POST</strong>, URL <code>{{ webhook_url }}</code> olarak girin.</li>
+        <li>Başlık olarak <code>Authorization: Bearer</code> + API anahtarınızı ekleyin. Gövde olarak <code>{"message": "&lt;SMS Metni&gt;"}</code> gönderin.</li>
+        <li>Kestirmeyi çalıştırıp bir deneme SMS'inizle test edin; hareketin <strong>Akıllı Giriş</strong> sayfasında göründüğünü doğrulayın.</li>
+    </ol>
+</section>
+
+<!-- Android "Paylaş -> Finans" -->
+<section class="mt-6 bg-gray-800 border border-gray-700 p-6 rounded-xl shadow text-sm text-gray-300 space-y-4">
+    <h3 class="text-base font-semibold text-white">Android — "Paylaş → Finans" (Intent / PWA)</h3>
+    <p class="text-xs text-gray-400">Android cihazınızda Finans PWA'sını "Ana Ekran" simgesi olarak ekleyin. Banka SMS'lerini <strong>Paylaş → Finans</strong> menüsünden tek dokunuşla aktarabilirsiniz.</p>
+    <ol class="list-decimal list-inside space-y-2 text-xs text-gray-400">
+        <li>Kişisel Finans Takip'i mobil tarayıcıda açın ve <strong>Menü → Ana Ekrana Ekle</strong>'yi seçin.</li>
+        <li>Banka SMS'i geldiğinde SMS uygulamasında <strong>Paylaş</strong> butonuna basın.</li>
+        <li>Paylaşım hedeflerinden <strong>Finans</strong> PWA'sını seçin; uygulama gelen metni içeri aktarmak için kullanır.</li>
+    </ol>
+</section>
+
+<!-- MacroDroid -->
+<section class="mt-6 bg-gray-800 border border-gray-700 p-6 rounded-xl shadow text-sm text-gray-300 space-y-4">
+    <h3 class="text-base font-semibold text-white">Android — MacroDroid Otomasyonu</h3>
+    <ol class="list-decimal list-inside space-y-2 text-xs text-gray-400">
+        <li>Play Store'dan <strong>MacroDroid</strong> uygulamasını indirip yeni bir Macro oluşturun.</li>
+        <li><strong>Tetikleyici:</strong> "SMS Al" — içeriğinde banka anahtar kelimesi içeren SMS'ler için çalışsın.</li>
+        <li><strong>Aksiyon:</strong> "HTTP İsteği Gönder" — <code>POST {{ webhook_url }}</code>, <code>Authorization: Bearer</code> başlığıyla API anahtarınızı ekleyin.</li>
+        <li>Görevi etkinleştirin; gelen banka SMS'leri otomatik olarak içeri aktarılır.</li>
+    </ol>
+</section>
+
+{% endblock %}
