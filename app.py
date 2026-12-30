@@ -325,7 +325,10 @@ def create_app(database_uri=None, engine_options=None):
         or os.environ.get('FPU_DATABASE_URL')
         or os.environ.get('DATABASE_URI')
         or 'sqlite:///finance.db'
-    )
+    ).strip()
+    if raw_uri.lower().startswith('psql '):
+        raw_uri = raw_uri[5:].strip()
+    raw_uri = raw_uri.strip("'\"")
     # Normalize postgres:// → postgresql:// for SQLAlchemy compatibility.
     if raw_uri.startswith('postgres://'):
         raw_uri = raw_uri.replace('postgres://', 'postgresql://', 1)
@@ -341,8 +344,14 @@ def create_app(database_uri=None, engine_options=None):
     app.config['MAX_CONTENT_LENGTH'] = int(
         os.environ.get('FPU_MAX_UPLOAD_BYTES', 10 * 1024 * 1024)
     )
+    merged_engine_opts = {}
+    if raw_uri.startswith('postgresql'):
+        # Keep pooled Neon/cloud Postgres connections resilient across idle auto-suspend.
+        merged_engine_opts.update({'pool_pre_ping': True, 'pool_recycle': 300})
     if engine_options:
-        app.config['SQLALCHEMY_ENGINE_OPTIONS'] = engine_options
+        merged_engine_opts.update(engine_options)
+    if merged_engine_opts:
+        app.config['SQLALCHEMY_ENGINE_OPTIONS'] = merged_engine_opts
     app.config['DEBUG'] = not is_production
     # Run in TESTING mode when an in-memory/ephemeral DB is requested, so
     # session & commit behaviour stays predictable in the test-suite.

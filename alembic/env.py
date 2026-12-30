@@ -49,7 +49,10 @@ def _database_uri() -> str:
         os.environ.get('FPU_DATABASE_URL')
         or os.environ.get('DATABASE_URI')
         or 'sqlite:///instance/finance.db'
-    )
+    ).strip()
+    if raw_uri.lower().startswith('psql '):
+        raw_uri = raw_uri[5:].strip()
+    raw_uri = raw_uri.strip("'\"")
     if raw_uri.startswith('postgres://'):
         raw_uri = raw_uri.replace('postgres://', 'postgresql://', 1)
     return raw_uri

@@ -7,7 +7,8 @@ python-dotenv
 APScheduler
 requests
 beautifulsoup4
-# PostgreSQL support for Render production DB
+# PostgreSQL support for Render / Neon production DB (SQLAlchemy 2.0 psycopg2 + 2.1+ psycopg3)
+psycopg[binary]
 psycopg2-binary
 # Optional: Email sending (forgot-password reset) — comment out if unused
 Flask-Mail
