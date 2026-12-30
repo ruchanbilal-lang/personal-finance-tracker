@@ -20,9 +20,12 @@ Endpoints (all require a logged-in session):
 All responses are JSON. 401 → not logged in, 403 → not the owner,
 404 → not found, 400 → validation error.
 """
+import base64
 import csv
+import hashlib
 import io
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from flask import Blueprint, request, session, Response, jsonify
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
@@ -32,7 +35,8 @@ from models import (
 )
 from routes._helpers import (
     csv_safe_cell, debt_category_filter, default_account,
-    generate_api_token, parse_money, resolve_request_user_id,
+    extract_bearer_or_api_key, generate_api_token, has_token_header,
+    parse_money, resolve_request_user_id,
 )
 
 api_bp = Blueprint('api', __name__)
@@ -67,9 +71,11 @@ def list_accounts():
     uid, err, code = _require_login()
     if err:
         return err, code
-    accounts = Account.query.filter_by(user_id=uid).all()
+    accounts = Account.query.filter_by(user_id=uid).order_by(
+        Account.is_default.desc(), Account.id.asc()
+    ).all()
     return jsonify([
-        {'id': a.id, 'name': a.name, 'type': a.type,
+        {'id': a.id, 'name': a.name, 'type': a.type, 'is_default': bool(a.is_default),
          'initial_balance': float(a.initial_balance), 'current_balance': float(a.current_balance),
          'credit_limit': float(a.credit_limit) if a.credit_limit is not None else None}
         for a in accounts
@@ -158,13 +164,40 @@ def delete_account(account_id):
     return jsonify(deleted=account_id), 200
 
 
+@api_bp.route('/accounts/<int:account_id>/reconcile', methods=['POST'])
+def reconcile_account_api(account_id):
+    """Recompute account current_balance from initial_balance + all ledger transactions."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    acct = Account.query.filter_by(id=account_id, user_id=uid).first()
+    if acct is None:
+        return jsonify(error='account not found'), 404
+    old_bal = to_money(acct.current_balance)
+    inc = to_money(db.session.query(func.sum(Transaction.amount)).filter_by(
+        user_id=uid, account_id=acct.id, type='income'
+    ).scalar() or 0)
+    exp = to_money(db.session.query(func.sum(Transaction.amount)).filter_by(
+        user_id=uid, account_id=acct.id, type='expense'
+    ).scalar() or 0)
+    new_bal = to_money(to_money(acct.initial_balance) + inc - exp)
+    acct.current_balance = new_bal
+    db.session.commit()
+    return jsonify(
+        id=acct.id,
+        old_balance=float(old_bal),
+        current_balance=float(new_bal),
+        delta=float(new_bal - old_bal),
+    ), 200
+
+
 # --- Transactions ---
 @api_bp.route('/transactions', methods=['GET'])
 def list_transactions():
     uid, err, code = _require_login()
     if err:
         return err, code
-    q = Transaction.query.filter_by(user_id=uid)
+    q = Transaction.query.options(joinedload(Transaction.account)).filter_by(user_id=uid)
     start = _parse_date(request.args.get('start_date'))
     end = _parse_date(request.args.get('end_date'))
     cat = request.args.get('category')
@@ -192,9 +225,24 @@ def list_transactions():
             Transaction.category.ilike(like),
             Transaction.person_name.ilike(like),
         ))
-    items = q.order_by(Transaction.date.desc()).all()
+    q = q.order_by(Transaction.date.desc(), Transaction.id.desc())
+    raw_offset = request.args.get('offset')
+    raw_limit = request.args.get('limit')
+    if raw_offset:
+        try:
+            q = q.offset(max(0, int(raw_offset)))
+        except (TypeError, ValueError):
+            return jsonify(error='offset must be an integer'), 400
+    if raw_limit:
+        try:
+            q = q.limit(max(1, min(500, int(raw_limit))))
+        except (TypeError, ValueError):
+            return jsonify(error='limit must be an integer'), 400
+    items = q.all()
     return jsonify([
-        {'id': t.id, 'account_id': t.account_id, 'type': t.type, 'amount': float(t.amount),
+        {'id': t.id, 'account_id': t.account_id,
+         'account_name': t.account.name if t.account else '',
+         'type': t.type, 'amount': float(t.amount),
          'category': t.category, 'description': t.description,
          'person_name': t.person_name, 'date': t.date.isoformat()}
         for t in items
@@ -409,15 +457,138 @@ def list_payments():
     uid, err, code = _require_login()
     if err:
         return err, code
+    today = date.today()
     items = UpcomingPayment.query.filter_by(user_id=uid)\
         .order_by(UpcomingPayment.due_date.asc()).all()
     return jsonify([
         {'id': p.id, 'title': p.title, 'amount': float(p.amount),
          'due_date': p.due_date.isoformat(), 'status': p.status,
          'category': p.category, 'direction': p.direction,
-         'counterparty': p.counterparty}
+         'counterparty': p.counterparty, 'is_recurring': bool(p.is_recurring),
+         'is_overdue': p.status == 'pending' and p.due_date < today}
         for p in items
     ])
+
+
+@api_bp.route('/payments', methods=['POST'])
+def create_payment():
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    title = (data.get('title') or '').strip()
+    amount = parse_money(data.get('amount'))
+    due_date = _parse_date(data.get('due_date')) or date.today()
+    category = ((data.get('category') or '').strip() or 'Faturalar')[:50]
+    direction = (data.get('direction') or 'payable').strip().lower()
+    if direction not in ('payable', 'receivable'):
+        direction = 'payable'
+    counterparty = (data.get('counterparty') or '').strip()[:100] or None
+    is_recurring = bool(data.get('is_recurring', False))
+    if not title or amount is None:
+        return jsonify(error='title and positive amount are required'), 400
+    p = UpcomingPayment(
+        user_id=uid,
+        title=title[:100],
+        amount=amount,
+        due_date=due_date,
+        status='pending',
+        category=category,
+        direction=direction,
+        counterparty=counterparty,
+        is_recurring=is_recurring,
+    )
+    db.session.add(p)
+    db.session.commit()
+    return jsonify(
+        id=p.id, title=p.title, amount=float(p.amount),
+        due_date=p.due_date.isoformat(), status=p.status,
+        category=p.category, direction=p.direction,
+        counterparty=p.counterparty, is_recurring=bool(p.is_recurring),
+    ), 201
+
+
+@api_bp.route('/payments/<int:payment_id>', methods=['DELETE'])
+def delete_payment_api(payment_id):
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    p = UpcomingPayment.query.filter_by(id=payment_id, user_id=uid).first()
+    if p is None:
+        return jsonify(error='payment not found'), 404
+    db.session.delete(p)
+    db.session.commit()
+    return jsonify(deleted=payment_id), 200
+
+
+@api_bp.route('/payments/<int:payment_id>/pay', methods=['POST'])
+def pay_payment_api(payment_id):
+    """Mark a payment paid, post its ledger Transaction, and clone if recurring."""
+    from routes.payments import _add_one_month
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    p = UpcomingPayment.query.filter_by(id=payment_id, user_id=uid).first()
+    if p is None:
+        return jsonify(error='payment not found'), 404
+    if p.status == 'paid':
+        return jsonify(error='payment is already paid'), 409
+    data = request.get_json(silent=True) or {}
+    raw_acc_id = data.get('account_id')
+    if raw_acc_id not in (None, ''):
+        try:
+            acct = Account.query.filter_by(id=int(raw_acc_id), user_id=uid).first()
+        except (TypeError, ValueError):
+            acct = None
+        if acct is None:
+            return jsonify(error='account not found or not yours'), 403
+    else:
+        acct = default_account(uid)
+
+    p.status = 'paid'
+    txn = None
+    if acct is not None:
+        is_receivable = (p.direction == 'receivable')
+        txn_type = 'income' if is_receivable else 'expense'
+        txn = Transaction(
+            user_id=uid,
+            account_id=acct.id,
+            type=txn_type,
+            amount=p.amount,
+            category=p.category or 'Faturalar',
+            description=(('Tahsilat: %s' if is_receivable else 'Ödeme: %s') % p.title)[:200],
+            person_name=(p.counterparty or '')[:100],
+            date=date.today(),
+        )
+        db.session.add(txn)
+        if is_receivable:
+            acct.current_balance += p.amount
+        else:
+            acct.current_balance -= p.amount
+
+    next_created = None
+    if p.is_recurring:
+        next_due = _add_one_month(p.due_date)
+        next_created = UpcomingPayment(
+            user_id=uid,
+            title=p.title,
+            amount=p.amount,
+            due_date=next_due,
+            status='pending',
+            category=p.category,
+            direction=p.direction,
+            counterparty=p.counterparty,
+            is_recurring=True,
+        )
+        db.session.add(next_created)
+
+    db.session.commit()
+    return jsonify(
+        ok=True,
+        payment_id=p.id,
+        transaction_id=txn.id if txn else None,
+        next_payment_id=next_created.id if next_created else None,
+    ), 200
 
 
 @api_bp.route('/debts', methods=['GET'])
@@ -442,18 +613,98 @@ def list_debts():
     ])
 
 
+def _compute_month_budgets(uid: int, month_start: date) -> list:
+    if month_start.month == 12:
+        next_month = month_start.replace(year=month_start.year + 1, month=1, day=1)
+    else:
+        next_month = month_start.replace(month=month_start.month + 1, day=1)
+    items = Budget.query.filter_by(user_id=uid, month=month_start).order_by(Budget.category.asc()).all()
+    spent_rows = db.session.query(
+        Transaction.category,
+        func.sum(Transaction.amount),
+    ).filter(
+        Transaction.user_id == uid,
+        Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
+        Transaction.date >= month_start,
+        Transaction.date < next_month,
+    ).group_by(Transaction.category).all()
+    spent_map = {cat: to_money(tot or 0) for cat, tot in spent_rows}
+    out = []
+    for b in items:
+        spent = spent_map.get(b.category, Decimal('0.00'))
+        lim = to_money(b.limit_amount)
+        pct = float((spent / lim) * 100) if lim > 0 else 0.0
+        out.append({
+            'id': b.id,
+            'category': b.category,
+            'limit_amount': float(lim),
+            'spent': float(spent),
+            'remaining': float(lim - spent),
+            'percent': round(pct, 1),
+            'month': b.month.isoformat(),
+        })
+    return out
+
+
 @api_bp.route('/budgets', methods=['GET'])
 def list_budgets():
     uid, err, code = _require_login()
     if err:
         return err, code
+    raw_month = (request.args.get('month') or '').strip()
     month = date.today().replace(day=1)
-    items = Budget.query.filter_by(user_id=uid, month=month).all()
-    return jsonify([
-        {'id': b.id, 'category': b.category, 'limit_amount': float(b.limit_amount),
-         'month': b.month.isoformat()}
-        for b in items
-    ])
+    if raw_month:
+        parsed_m = _parse_date(raw_month if len(raw_month) == 10 else f'{raw_month}-01')
+        if parsed_m:
+            month = parsed_m.replace(day=1)
+    return jsonify(_compute_month_budgets(uid, month))
+
+
+@api_bp.route('/budgets', methods=['POST'])
+def create_budget_api():
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    category = (data.get('category') or '').strip()[:50]
+    limit_amount = parse_money(data.get('limit_amount'))
+    raw_month = (data.get('month') or '').strip()
+    month = date.today().replace(day=1)
+    if raw_month:
+        parsed_m = _parse_date(raw_month if len(raw_month) == 10 else f'{raw_month}-01')
+        if parsed_m:
+            month = parsed_m.replace(day=1)
+    if not category or limit_amount is None:
+        return jsonify(error='category and positive limit_amount are required'), 400
+    existing = Budget.query.filter_by(user_id=uid, category=category, month=month).first()
+    if existing is not None:
+        existing.limit_amount = limit_amount
+        db.session.commit()
+        return jsonify(
+            id=existing.id, category=existing.category,
+            limit_amount=float(existing.limit_amount), month=existing.month.isoformat(),
+        ), 200
+    b = Budget(user_id=uid, category=category, limit_amount=limit_amount, month=month)
+    db.session.add(b)
+    db.session.commit()
+    return jsonify(
+        id=b.id, category=b.category,
+        limit_amount=float(b.limit_amount), month=b.month.isoformat(),
+    ), 201
+
+
+@api_bp.route('/budgets/<int:budget_id>', methods=['DELETE'])
+def delete_budget_api(budget_id):
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    b = Budget.query.filter_by(id=budget_id, user_id=uid).first()
+    if b is None:
+        return jsonify(error='budget not found'), 404
+    db.session.delete(b)
+    db.session.commit()
+    return jsonify(deleted=budget_id), 200
 
 
 # --- CSV Export ---
@@ -618,14 +869,163 @@ def api_summary():
         Transaction.date >= month_start, Transaction.date <= today,
     ).scalar() or 0)
     pending_count = UpcomingPayment.query.filter_by(user_id=uid, status='pending').count()
+    assets = Asset.query.filter_by(user_id=uid).all()
+    total_assets = sum((a.current_value for a in assets), Decimal('0.00'))
     return jsonify(
         month=month_start.strftime('%Y-%m'),
         total_balance=float(total_balance),
+        total_assets=float(total_assets),
+        combined_net_worth=float(total_balance + total_assets),
         month_income=float(month_income),
         month_expense=float(month_expense),
         month_net=float(month_income - month_expense),
         pending_payments=pending_count,
     )
+
+
+@api_bp.route('/dashboard', methods=['GET'])
+def api_dashboard():
+    """Unified single-request mobile home payload."""
+    from routes.assets import compute_portfolio_summary
+    from routes.reports import compute_cashflow_forecast
+
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    today = date.today()
+    month_start = today.replace(day=1)
+
+    accounts = Account.query.filter_by(user_id=uid).order_by(
+        Account.is_default.desc(), Account.id.asc()
+    ).all()
+    total_balance = sum((to_money(a.current_balance) for a in accounts), Decimal('0.00'))
+    month_income = to_money(db.session.query(func.sum(Transaction.amount)).filter(
+        Transaction.user_id == uid, Transaction.type == 'income',
+        Transaction.category != 'Transfer',
+        Transaction.date >= month_start, Transaction.date <= today,
+    ).scalar() or 0)
+    month_expense = to_money(db.session.query(func.sum(Transaction.amount)).filter(
+        Transaction.user_id == uid, Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
+        Transaction.date >= month_start, Transaction.date <= today,
+    ).scalar() or 0)
+
+    recent_txns = (
+        Transaction.query.options(joinedload(Transaction.account))
+        .filter_by(user_id=uid)
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
+        .limit(10)
+        .all()
+    )
+    upcoming = (
+        UpcomingPayment.query
+        .filter_by(user_id=uid, status='pending')
+        .order_by(UpcomingPayment.due_date.asc())
+        .limit(8)
+        .all()
+    )
+    pending_payments_count = UpcomingPayment.query.filter_by(user_id=uid, status='pending').count()
+    pending_sms_count = SmsInbox.query.filter_by(user_id=uid, status='pending').count()
+    portfolio = compute_portfolio_summary(uid)
+    fc = compute_cashflow_forecast(uid, days=30)
+    budgets = _compute_month_budgets(uid, month_start)
+
+    return jsonify(
+        month=month_start.strftime('%Y-%m'),
+        total_balance=float(total_balance),
+        total_assets=float(portfolio['total_value']),
+        combined_net_worth=float(total_balance + portfolio['total_value']),
+        month_income=float(month_income),
+        month_expense=float(month_expense),
+        month_net=float(month_income - month_expense),
+        pending_payments_count=pending_payments_count,
+        pending_sms_count=pending_sms_count,
+        portfolio={
+            'count': portfolio['count'],
+            'total_value': float(portfolio['total_value']),
+            'total_cost': float(portfolio['total_cost']),
+            'profit_loss': float(portfolio['profit_loss']),
+            'profit_loss_pct': portfolio['profit_loss_pct'],
+        },
+        cashflow_alert={
+            'cash_crunch': bool(fc['cash_crunch']),
+            'min_balance': float(fc['min_balance']),
+            'min_balance_date': fc['min_balance_date'].isoformat(),
+            'overdue_count': fc['overdue_count'],
+            'overdue_total': float(fc['overdue_total']),
+        },
+        accounts=[
+            {
+                'id': a.id, 'name': a.name, 'type': a.type,
+                'is_default': bool(a.is_default),
+                'initial_balance': float(a.initial_balance),
+                'current_balance': float(a.current_balance),
+                'credit_limit': float(a.credit_limit) if a.credit_limit is not None else None,
+            }
+            for a in accounts
+        ],
+        recent_transactions=[
+            {
+                'id': t.id, 'account_id': t.account_id,
+                'account_name': t.account.name if t.account else '',
+                'type': t.type, 'amount': float(t.amount),
+                'category': t.category, 'description': t.description,
+                'person_name': t.person_name, 'date': t.date.isoformat(),
+            }
+            for t in recent_txns
+        ],
+        upcoming_payments=[
+            {
+                'id': p.id, 'title': p.title, 'amount': float(p.amount),
+                'due_date': p.due_date.isoformat(), 'status': p.status,
+                'category': p.category, 'direction': p.direction,
+                'counterparty': p.counterparty, 'is_recurring': bool(p.is_recurring),
+                'is_overdue': p.due_date < today,
+            }
+            for p in upcoming
+        ],
+        budgets=budgets,
+    )
+
+
+@api_bp.route('/transfer', methods=['POST'])
+def api_transfer():
+    """Atomic account-to-account transfer for mobile/API clients."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    from_id = data.get('from_account_id')
+    to_id = data.get('to_account_id')
+    amount = parse_money(data.get('amount'))
+    if not from_id or not to_id or amount is None:
+        return jsonify(error='from_account_id, to_account_id, and positive amount are required'), 400
+    if int(from_id) == int(to_id):
+        return jsonify(error='source and destination accounts must differ'), 400
+    src = Account.query.filter_by(id=int(from_id), user_id=uid).first()
+    dst = Account.query.filter_by(id=int(to_id), user_id=uid).first()
+    if src is None or dst is None:
+        return jsonify(error='account not found or not yours'), 403
+    raw_date = data.get('date')
+    txn_date = _parse_date(raw_date) if raw_date else date.today()
+    if txn_date is None:
+        return jsonify(error='invalid date format (expected YYYY-MM-DD)'), 400
+    note = (data.get('description') or '').strip()
+    out_desc = (f'Transfer -> {dst.name}' + (f': {note}' if note else ''))[:200]
+    in_desc = (f'Transfer <- {src.name}' + (f': {note}' if note else ''))[:200]
+    t_out = Transaction(
+        user_id=uid, account_id=src.id, type='expense', amount=amount,
+        category='Transfer', description=out_desc, date=txn_date,
+    )
+    t_in = Transaction(
+        user_id=uid, account_id=dst.id, type='income', amount=amount,
+        category='Transfer', description=in_desc, date=txn_date,
+    )
+    src.current_balance -= amount
+    dst.current_balance += amount
+    db.session.add_all([t_out, t_in, src, dst])
+    db.session.commit()
+    return jsonify(ok=True, out_id=t_out.id, in_id=t_in.id), 201
 
 
 @api_bp.route('/forecast', methods=['GET'])
@@ -1011,3 +1411,321 @@ def api_sms_webhook():
         inbox_id=inbox.id,
         duplicate=is_dup,
     ), 202
+
+
+@api_bp.route('/auth/register', methods=['POST'])
+def api_register():
+    """Stateless mobile registration: create account + issue Bearer API token."""
+    try:
+        from app import _client_ip, _rate_limit_active, _rate_limited
+        if _rate_limit_active() and _rate_limited(f"reg_api:{_client_ip()}"):
+            return jsonify(error='too many attempts; retry later'), 429
+    except ImportError:
+        pass
+
+    data = request.get_json(silent=True) or {}
+    username = (data.get('username') or '').strip()
+    email = (data.get('email') or '').strip()
+    password = data.get('password') or ''
+    device_name = (data.get('device_name') or 'Mobil Uygulama').strip()[:80] or 'Mobil Uygulama'
+    create_default = bool(data.get('create_default_account', True))
+
+    if not username or not email or not password:
+        return jsonify(error='username, email and password are required'), 400
+    if len(username) < 3 or len(username) > 80:
+        return jsonify(error='username must be between 3 and 80 characters'), 400
+    if '@' not in email or '.' not in email.split('@')[-1]:
+        return jsonify(error='valid email is required'), 400
+    if len(password) < 6:
+        return jsonify(error='password must be at least 6 characters'), 400
+    if User.query.filter_by(username=username).first():
+        return jsonify(error='Bu kullanıcı adı zaten alınmış'), 409
+    if User.query.filter_by(email=email).first():
+        return jsonify(error='Bu e-posta adresi zaten kayıtlı'), 409
+
+    user = User(username=username, email=email)
+    user.set_password(password)
+    db.session.add(user)
+    db.session.flush()
+
+    if create_default:
+        db.session.add(Account(
+            user_id=user.id,
+            name='Nakit Cüzdan',
+            type='cash',
+            is_default=True,
+            initial_balance=Decimal('0.00'),
+            current_balance=Decimal('0.00'),
+        ))
+
+    raw, digest, prefix = generate_api_token()
+    tok = ApiToken(user_id=user.id, name=device_name, token_hash=digest, prefix=prefix)
+    db.session.add(tok)
+    db.session.commit()
+    return jsonify(
+        token=raw,
+        prefix=prefix,
+        user={'id': user.id, 'username': user.username, 'email': user.email},
+    ), 201
+
+
+@api_bp.route('/auth/me', methods=['GET'])
+def api_auth_me():
+    """Return authenticated user profile for mobile session verification."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    user = db.session.get(User, uid)
+    if user is None:
+        return jsonify(error='user not found'), 404
+    return jsonify(
+        user={
+            'id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'created_at': user.created_at.isoformat() if user.created_at else None,
+        },
+        server_version='2.0',
+    ), 200
+
+
+@api_bp.route('/auth/logout', methods=['POST'])
+def api_auth_logout():
+    """Revoke the current Bearer/API token (or clear web session)."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    revoked = False
+    if has_token_header():
+        raw_token = extract_bearer_or_api_key()
+        if raw_token:
+            digest = hashlib.sha256(raw_token.encode('utf-8')).hexdigest()
+            tok = ApiToken.query.filter_by(token_hash=digest, user_id=uid).first()
+            if tok is not None:
+                tok.revoked = True
+                db.session.commit()
+                revoked = True
+    else:
+        session.clear()
+    return jsonify(ok=True, revoked=revoked), 200
+
+
+@api_bp.route('/assets/sync-rates', methods=['POST'])
+def api_sync_asset_rates():
+    """JSON endpoint to sync portfolio FX & Gold holdings with live TCMB/Spot rates."""
+    from services.market_rates import fetch_live_rates, resolve_asset_rate
+
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    assets = Asset.query.filter_by(user_id=uid).all()
+    if not assets:
+        return jsonify(ok=True, updated_count=0, updated_names=[], message='Portföy varlığı yok.'), 200
+    body = request.get_json(silent=True) or {}
+    force = bool(body.get('force', False))
+    res = fetch_live_rates(force_refresh=force)
+    if not res.get('ok'):
+        return jsonify(ok=False, error=res.get('error') or 'Kurlar alınamadı'), 503
+    rates = res['rates']
+    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    updated_names = []
+    for asset in assets:
+        live_price = resolve_asset_rate(asset, rates)
+        if live_price is not None and live_price > 0:
+            asset.current_price = live_price
+            asset.updated_at = now_naive
+            updated_names.append(asset.name)
+    if updated_names:
+        db.session.commit()
+    return jsonify(
+        ok=True,
+        updated_count=len(updated_names),
+        updated_names=updated_names,
+        source=res['source'],
+        fetched_at=res['fetched_at'],
+        rates={k: float(v) for k, v in rates.items()},
+    ), 200
+
+
+@api_bp.route('/sms-inbox', methods=['GET'])
+def api_list_sms_inbox():
+    """List pending bank SMS / notification inbox items with parsed previews."""
+    from services.sms_parser import parse_bank_sms
+
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    rows = (
+        SmsInbox.query
+        .filter_by(user_id=uid, status='pending')
+        .order_by(SmsInbox.received_at.desc())
+        .limit(100)
+        .all()
+    )
+    items = []
+    for row in rows:
+        parsed = parse_bank_sms(row.raw_text)
+        amt = parse_money(parsed.get('amount'))
+        direction = parsed.get('direction') if parsed.get('direction') in ('income', 'expense') else 'expense'
+        txn_date = parsed.get('date') or date.today()
+        matched_acc = _match_account_by_sms(uid, parsed)
+        is_dup = False
+        if amt is not None:
+            is_dup = Transaction.query.filter(
+                Transaction.user_id == uid,
+                Transaction.type == direction,
+                Transaction.amount == amt,
+                Transaction.date >= txn_date - timedelta(days=1),
+                Transaction.date <= txn_date + timedelta(days=1),
+            ).first() is not None
+        parts = [p for p in (parsed.get('bank'), parsed.get('merchant')) if p]
+        desc = ('SMS: ' + ' — '.join(parts)) if parts else ('SMS: ' + ('Gelen' if direction == 'income' else 'Harcama'))
+        items.append({
+            'id': row.id,
+            'raw_text': row.raw_text,
+            'source': row.source,
+            'received_at': row.received_at.isoformat() if row.received_at else None,
+            'bank': parsed.get('bank'),
+            'amount': float(amt) if amt is not None else None,
+            'direction': direction,
+            'category': parsed.get('category_tr') or parsed.get('category') or 'Market',
+            'description': desc[:200],
+            'date': txn_date.isoformat(),
+            'account_id': matched_acc.id if matched_acc else None,
+            'is_duplicate': is_dup,
+        })
+    return jsonify(ok=True, count=len(items), items=items), 200
+
+
+@api_bp.route('/sms-inbox/<int:inbox_id>/dismiss', methods=['POST'])
+def api_dismiss_sms_inbox(inbox_id):
+    """Dismiss (ignore) a pending SmsInbox entry."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    row = SmsInbox.query.filter_by(id=inbox_id, user_id=uid).first()
+    if row is None:
+        return jsonify(error='inbox entry not found'), 404
+    row.status = 'ignored'
+    db.session.commit()
+    return jsonify(ok=True, id=inbox_id, status='ignored'), 200
+
+
+@api_bp.route('/statements/preview', methods=['POST'])
+def api_statement_preview():
+    """Bearer-compatible bank statement (.xlsx/.csv/.pdf) preview endpoint."""
+    from services.statement_parser import infer_statement_category, parse_statement_file
+
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    payload = request.get_json(silent=True) or {}
+    content_b64 = (payload.get('content_base64') or '').strip()
+    filename = (payload.get('filename') or 'ekstre.csv').strip()
+    card_mode = bool(payload.get('card_mode', False))
+    skip_duplicates = bool(payload.get('skip_duplicates', True))
+
+    if not content_b64:
+        return jsonify(error='content_base64 is required'), 400
+    try:
+        raw_bytes = base64.b64decode(content_b64)
+    except Exception:
+        return jsonify(error='invalid base64 content'), 400
+
+    items, perr = parse_statement_file(filename, raw_bytes, card_mode=card_mode)
+    if perr:
+        return jsonify(error=perr, items=[]), 400
+
+    items = items[:500]
+    seen = set()
+    if skip_duplicates:
+        raw_acc_id = payload.get('account_id')
+        db_q = db.session.query(
+            Transaction.date, Transaction.type, Transaction.amount, Transaction.description
+        ).filter(Transaction.user_id == uid)
+        if raw_acc_id not in (None, ''):
+            try:
+                owned = Account.query.filter_by(id=int(raw_acc_id), user_id=uid).first()
+                if owned is not None:
+                    db_q = db_q.filter(Transaction.account_id == owned.id)
+            except (TypeError, ValueError):
+                pass
+        for r_date, r_type, r_amt, r_desc in db_q.all():
+            seen.add((r_date.isoformat(), r_type, str(r_amt), (r_desc or '')[:200]))
+
+    preview_items = []
+    skipped_dup = 0
+    for it in items:
+        cat = (it.get('category') or infer_statement_category(it.get('description') or '', it['type']))[:50]
+        row = {
+            'date': it['date'].isoformat(),
+            'type': it['type'],
+            'amount': float(it['amount']),
+            'amount_str': str(it['amount']),
+            'category': cat,
+            'description': (it.get('description') or '')[:200],
+            'person': (it.get('person') or '')[:100],
+            'skipped': False,
+        }
+        if skip_duplicates:
+            key = (row['date'], row['type'], row['amount_str'], row['description'])
+            if key in seen:
+                row['skipped'] = True
+                skipped_dup += 1
+            seen.add(key)
+        preview_items.append(row)
+
+    return jsonify(
+        ok=True,
+        items=preview_items,
+        count=len(preview_items),
+        skipped_duplicate_count=skipped_dup,
+    ), 200
+
+
+@api_bp.route('/statements/commit', methods=['POST'])
+def api_statement_commit():
+    """Atomically commit reviewed bank statement rows into a user account."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    payload = request.get_json(silent=True) or {}
+    raw_acc_id = payload.get('account_id')
+    try:
+        acc_id = int(raw_acc_id)
+    except (TypeError, ValueError):
+        return jsonify(error='valid account_id is required'), 400
+    account = Account.query.filter_by(id=acc_id, user_id=uid).first()
+    if account is None:
+        return jsonify(error='account not found or not yours'), 403
+    rows = payload.get('items') or []
+    if not isinstance(rows, list) or not rows:
+        return jsonify(error='items list is required'), 400
+
+    imported = 0
+    balance_delta = Decimal('0.00')
+    for row in rows[:500]:
+        if not isinstance(row, dict) or row.get('skipped'):
+            continue
+        amt = parse_money(row.get('amount'))
+        if amt is None:
+            continue
+        txn_type = row.get('type') if row.get('type') in ('income', 'expense') else 'expense'
+        txn_date = _parse_date(str(row.get('date') or '')[:10]) or date.today()
+        cat = (str(row.get('category') or '').strip() or 'Genel')[:50]
+        desc = (str(row.get('description') or '').strip())[:200]
+        person = (str(row.get('person') or '').strip())[:100]
+        db.session.add(Transaction(
+            user_id=uid, account_id=account.id, type=txn_type, amount=amt,
+            category=cat, description=desc, person_name=person, date=txn_date,
+        ))
+        balance_delta += amt if txn_type == 'income' else -amt
+        imported += 1
+
+    if imported == 0:
+        db.session.rollback()
+        return jsonify(error='no valid items to import'), 400
+    account.current_balance += balance_delta
+    db.session.add(account)
+    db.session.commit()
+    return jsonify(ok=True, imported=imported, current_balance=float(account.current_balance)), 201

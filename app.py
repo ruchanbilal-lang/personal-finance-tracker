@@ -508,7 +508,10 @@ def create_app(database_uri=None, engine_options=None):
             and (
                 bool(request.headers.get('Authorization'))
                 or bool(request.headers.get('X-API-Key'))
-                or (request.path == '/api/auth/token' and not session.get('user_id'))
+                or (
+                    request.path in ('/api/auth/token', '/api/auth/register')
+                    and not session.get('user_id')
+                )
             )
         )
         if (request.method in ('POST', 'PUT', 'PATCH', 'DELETE')

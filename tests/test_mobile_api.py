@@ -1,0 +1,275 @@
+"""Phase 34: Comprehensive tests for Mobile REST API v2 endpoints & Bearer auth."""
+import base64
+from datetime import date, timedelta
+from decimal import Decimal
+from unittest.mock import patch
+
+from models import Account, Asset, Budget, SmsInbox, Transaction, UpcomingPayment, User, db
+
+
+def _auth_header(token: str) -> dict:
+    return {'Authorization': f'Bearer {token}'}
+
+
+def test_mobile_register_me_logout_flow_with_csrf_enabled(app):
+    """Stateless mobile /api/auth/register works even when WTF_CSRF_ENABLED=True,
+    issues a working Bearer token, creates default Nakit account, and /logout revokes it."""
+    app.config['WTF_CSRF_ENABLED'] = True
+    c = app.test_client()
+
+    # Register
+    res = c.post('/api/auth/register', json={
+        'username': 'mobil_ali',
+        'email': 'ali@example.com',
+        'password': 'password123',
+        'device_name': 'Samsung S24',
+    })
+    assert res.status_code == 201, res.get_json()
+    body = res.get_json()
+    token = body['token']
+    assert token.startswith('fpu_')
+    assert body['user']['username'] == 'mobil_ali'
+
+    # Duplicate username blocked
+    dup = c.post('/api/auth/register', json={
+        'username': 'mobil_ali',
+        'email': 'ali2@example.com',
+        'password': 'password123',
+    })
+    assert dup.status_code == 409
+
+    # /api/auth/me works with Bearer token
+    me = c.get('/api/auth/me', headers=_auth_header(token))
+    assert me.status_code == 200
+    assert me.get_json()['user']['email'] == 'ali@example.com'
+
+    # Default account was created automatically
+    accs = c.get('/api/accounts', headers=_auth_header(token))
+    assert accs.status_code == 200
+    acc_list = accs.get_json()
+    assert len(acc_list) == 1
+    assert acc_list[0]['is_default'] is True
+
+    # Logout revokes the token immediately
+    lo = c.post('/api/auth/logout', headers=_auth_header(token))
+    assert lo.status_code == 200
+    assert lo.get_json()['revoked'] is True
+
+    # Revoked token is rejected
+    after = c.get('/api/auth/me', headers=_auth_header(token))
+    assert after.status_code == 401
+
+
+def test_mobile_dashboard_transfer_reconcile_payments_budgets(app):
+    """Verify /api/dashboard, /api/transfer, /api/accounts/<id>/reconcile,
+    /api/payments CRUD+pay+recurring clone, and /api/budgets CRUD+spent."""
+    app.config['WTF_CSRF_ENABLED'] = True
+    c = app.test_client()
+
+    reg = c.post('/api/auth/register', json={
+        'username': 'bilal_m',
+        'email': 'bilal_m@example.com',
+        'password': 'secret123',
+    })
+    token = reg.get_json()['token']
+    h = _auth_header(token)
+
+    # Create second account (Banka)
+    r_bank = c.post('/api/accounts', headers=h, json={
+        'name': 'Garanti Vadesiz',
+        'type': 'bank',
+        'initial_balance': 10000,
+    })
+    assert r_bank.status_code == 201
+    bank_id = r_bank.get_json()['id']
+
+    accs = c.get('/api/accounts', headers=h).get_json()
+    cash_id = [a['id'] for a in accs if a['is_default']][0]
+
+    # Transfer 2500 TL from Banka -> Nakit
+    tr = c.post('/api/transfer', headers=h, json={
+        'from_account_id': bank_id,
+        'to_account_id': cash_id,
+        'amount': 2500,
+        'description': 'ATM çekim',
+    })
+    assert tr.status_code == 201
+
+    # Add expense 450 TL on Banka
+    tx = c.post('/api/transactions', headers=h, json={
+        'account_id': bank_id,
+        'type': 'expense',
+        'amount': 450,
+        'category': 'Market',
+        'description': 'Migros',
+    })
+    assert tx.status_code == 201
+
+    # Verify paginated transactions with account_name
+    tx_list = c.get('/api/transactions?limit=2&offset=0', headers=h).get_json()
+    assert len(tx_list) == 2
+    assert tx_list[0]['account_name'] != ''
+
+    # Reconcile account balance
+    with app.app_context():
+        bank_acc = db.session.get(Account, bank_id)
+        bank_acc.current_balance = Decimal('999.00')  # simulate drift
+        db.session.commit()
+    rec = c.post(f'/api/accounts/{bank_id}/reconcile', headers=h)
+    assert rec.status_code == 200
+    assert rec.get_json()['current_balance'] == 7050.0  # 10000 - 2500 - 450
+
+    # Create budget & check spent calculation
+    b_res = c.post('/api/budgets', headers=h, json={
+        'category': 'Market',
+        'limit_amount': 2000,
+    })
+    assert b_res.status_code == 201
+    b_id = b_res.get_json()['id']
+
+    budgets = c.get('/api/budgets', headers=h).get_json()
+    assert len(budgets) == 1
+    assert budgets[0]['spent'] == 450.0
+    assert budgets[0]['remaining'] == 1550.0
+    assert budgets[0]['percent'] == 22.5
+
+    # Create recurring upcoming payment & mark paid
+    p_res = c.post('/api/payments', headers=h, json={
+        'title': 'İnternet Faturası',
+        'amount': 500,
+        'due_date': (date.today() + timedelta(days=3)).isoformat(),
+        'category': 'Faturalar',
+        'is_recurring': True,
+    })
+    assert p_res.status_code == 201
+    p_id = p_res.get_json()['id']
+
+    pay_res = c.post(f'/api/payments/{p_id}/pay', headers=h, json={'account_id': bank_id})
+    assert pay_res.status_code == 200
+    pay_data = pay_res.get_json()
+    assert pay_data['transaction_id'] is not None
+    assert pay_data['next_payment_id'] is not None
+
+    # Create asset & check unified /api/dashboard
+    c.post('/api/assets', headers=h, json={
+        'name': 'Gram Altın',
+        'asset_type': 'gold',
+        'symbol': 'GAU',
+        'quantity': 5,
+        'unit_cost': 3000,
+        'current_price': 3500,
+    })
+
+    dash = c.get('/api/dashboard', headers=h)
+    assert dash.status_code == 200
+    d = dash.get_json()
+    # Bank: 7050 - 500 = 6550; Cash: 2500 -> total_balance = 9050; assets = 17500 -> net = 26550
+    assert d['total_balance'] == 9050.0
+    assert d['total_assets'] == 17500.0
+    assert d['combined_net_worth'] == 26550.0
+    assert d['month_expense'] == 950.0  # 450 Market + 500 Internet (Transfer excluded!)
+    assert d['pending_payments_count'] == 1  # the auto-cloned recurring payment
+    assert len(d['accounts']) == 2
+    assert len(d['budgets']) == 1
+
+    # Delete budget & next payment cleanly
+    assert c.delete(f'/api/budgets/{b_id}', headers=h).status_code == 200
+    assert c.delete(f"/api/payments/{pay_data['next_payment_id']}", headers=h).status_code == 200
+
+
+def test_mobile_sms_inbox_and_statement_preview_commit_and_sync_rates(app):
+    """Verify /api/sms-inbox list+dismiss, /api/statements/preview+commit,
+    /api/assets/sync-rates, and cross-user IDOR protection."""
+    app.config['WTF_CSRF_ENABLED'] = True
+    c = app.test_client()
+
+    u1 = c.post('/api/auth/register', json={
+        'username': 'user_one',
+        'email': 'u1@example.com',
+        'password': 'password123',
+    }).get_json()
+    u2 = c.post('/api/auth/register', json={
+        'username': 'user_two',
+        'email': 'u2@example.com',
+        'password': 'password123',
+    }).get_json()
+    h1 = _auth_header(u1['token'])
+    h2 = _auth_header(u2['token'])
+
+    acc1_id = c.get('/api/accounts', headers=h1).get_json()[0]['id']
+
+    # Push a notification with auto_commit=False into SmsInbox
+    wh = c.post('/api/sms-webhook', headers=h1, json={
+        'message': 'Garanti BBVA: 325,50 TL MIGROS harcamanız onaylandı.',
+        'source': 'android_notif',
+        'auto_commit': False,
+    })
+    assert wh.status_code == 202
+    inbox_id = wh.get_json()['inbox_id']
+
+    # List SMS inbox
+    inbox_res = c.get('/api/sms-inbox', headers=h1)
+    assert inbox_res.status_code == 200
+    inbox_data = inbox_res.get_json()
+    assert inbox_data['count'] == 1
+    assert inbox_data['items'][0]['amount'] == 325.5
+    assert inbox_data['items'][0]['bank'] is not None
+
+    # User 2 cannot dismiss User 1's inbox item (IDOR)
+    assert c.post(f'/api/sms-inbox/{inbox_id}/dismiss', headers=h2).status_code == 404
+
+    # User 1 dismisses cleanly
+    assert c.post(f'/api/sms-inbox/{inbox_id}/dismiss', headers=h1).status_code == 200
+    assert c.get('/api/sms-inbox', headers=h1).get_json()['count'] == 0
+
+    # Statement preview & commit via Bearer token
+    csv_text = "Tarih;Açıklama;Tutar\n2026-12-10;BİM MARKET;-240,50\n2026-12-11;MAAŞ HAVALE;45000,00\n"
+    b64 = base64.b64encode(csv_text.encode('utf-8')).decode('ascii')
+    prev = c.post('/api/statements/preview', headers=h1, json={
+        'filename': 'ekstre.csv',
+        'content_base64': b64,
+        'account_id': acc1_id,
+    })
+    assert prev.status_code == 200, prev.get_json()
+    items = prev.get_json()['items']
+    assert len(items) == 2
+
+    # User 2 cannot commit to User 1's account
+    assert c.post('/api/statements/commit', headers=h2, json={
+        'account_id': acc1_id,
+        'items': items,
+    }).status_code == 403
+
+    # User 1 commits cleanly
+    cm = c.post('/api/statements/commit', headers=h1, json={
+        'account_id': acc1_id,
+        'items': items,
+    })
+    assert cm.status_code == 201
+    assert cm.get_json()['imported'] == 2
+    assert cm.get_json()['current_balance'] == 44759.5
+
+    # Portfolio sync-rates endpoint (mocked live rates)
+    c.post('/api/assets', headers=h1, json={
+        'name': 'Dolar',
+        'asset_type': 'fx',
+        'symbol': 'USD',
+        'quantity': 100,
+        'unit_cost': 35,
+        'current_price': 36,
+    })
+    fake_rates = {
+        'ok': True,
+        'source': 'TCMB Test',
+        'fetched_at': '2026-12-31T02:00:00Z',
+        'error': None,
+        'rates': {'USD': Decimal('42.50'), 'GAU': Decimal('4100.00')},
+    }
+    with patch('services.market_rates.fetch_live_rates', return_value=fake_rates):
+        sr = c.post('/api/assets/sync-rates', headers=h1, json={'force': True})
+    assert sr.status_code == 200
+    sr_data = sr.get_json()
+    assert sr_data['updated_count'] == 1
+    assert sr_data['updated_names'] == ['Dolar']
+    assets_after = c.get('/api/assets', headers=h1).get_json()
+    assert assets_after[0]['current_price'] == 42.5
