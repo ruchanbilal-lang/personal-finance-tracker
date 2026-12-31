@@ -89,7 +89,10 @@
                 <td class="px-3 py-3 text-gray-300 whitespace-nowrap">{{ debt.counterparty or '-' }}</td>
                 <td class="px-3 py-3 whitespace-nowrap {{ 'text-red-300 font-medium' if is_overdue else 'text-gray-300' }}">{{ debt.due_date|tr_date }}</td>
                 <td class="px-3 py-3 text-right font-semibold whitespace-nowrap {{ 'text-green-400' if is_rec else 'text-red-400' }}">
-                    {{ '+' if is_rec else '-' }}{{ debt.amount|tl }}
+                    <div>{{ '+' if is_rec else '-' }}{{ debt.remaining_amount|tl if debt.status == 'pending' else debt.amount|tl }}</div>
+                    {% if debt.paid_amount and debt.paid_amount > 0 and debt.status == 'pending' %}
+                    <div class="text-[11px] font-normal text-gray-400">Ödenen: {{ debt.paid_amount|tl }} / {{ debt.amount|tl }}</div>
+                    {% endif %}
                 </td>
                 <td class="px-3 py-3 whitespace-nowrap">
                     {% if debt.status == 'paid' %}
@@ -103,6 +106,13 @@
                 <td class="px-3 py-3 text-right whitespace-nowrap">
                     <div class="inline-flex items-center gap-2">
                         {% if debt.status == 'pending' %}
+                        <form method="POST" action="{{ url_for('debts.partial_pay_debt', id=debt.id) }}" class="inline-flex items-center gap-1">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="number" inputmode="decimal" step="0.01" min="0.01" name="partial_amount" placeholder="Kısmi ₺"
+                                   aria-label="Kısmi ödeme tutarı"
+                                   class="w-24 bg-gray-900 border border-gray-600 rounded px-1.5 py-1 text-xs text-white">
+                            <button type="submit" class="text-blue-300 hover:text-white text-xs font-semibold px-2 py-1 rounded bg-blue-900/40 border border-blue-600/40">Kısmi</button>
+                        </form>
                         <form method="POST" action="{{ url_for('debts.mark_debt_paid', id=debt.id) }}" class="inline-flex items-center gap-1.5">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             {% if accounts %}
@@ -114,6 +124,11 @@
                             {% endif %}
                             <button type="submit" class="text-green-400 hover:text-green-300 text-xs font-semibold px-2 py-1 rounded bg-green-900/40 border border-green-600/40">{{ '✓ Tahsil Et' if is_rec else '✓ Öde' }}</button>
                         </form>
+                        {% if wa_links and wa_links.get(debt.id) %}
+                        <a href="{{ wa_links.get(debt.id) }}" target="_blank" rel="noopener"
+                           class="text-emerald-300 hover:text-white text-xs font-semibold px-2 py-1 rounded bg-emerald-900/40 border border-emerald-700/50"
+                           title="WhatsApp ile bakiye özeti gönder">💬 WA</a>
+                        {% endif %}
                         {% else %}
                         <form method="POST" action="{{ url_for('debts.reopen_debt', id=debt.id) }}" class="inline">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -161,6 +161,46 @@ def validate_username(username: str):
     return None
 
 
+def generate_username_from_email(email: str) -> str:
+    """Derive a unique, valid ASCII username from an email address for frictionless email-only signup."""
+    local = (email or '').split('@')[0].strip().lower()
+    tr_map = str.maketrans('çğıöşüÇĞİÖŞÜ', 'cgiosucgiosu')
+    cleaned = re.sub(r'[^a-z0-9._-]+', '_', local.translate(tr_map)).strip('._-')
+    if len(cleaned) < 3:
+        cleaned = (cleaned + '_uye')[:20]
+    base = cleaned[:22]
+    cand = base
+    for _ in range(12):
+        if not User.query.filter(db.func.lower(User.username) == cand.lower()).first():
+            return cand
+        cand = f"{base[:17]}_{secrets.token_hex(2)}"
+    return f"uye_{secrets.token_hex(4)}"
+
+
+def _ensure_v140_columns():
+    """Idempotently add v1.4.0 columns to existing SQLite / PostgreSQL tables without data loss."""
+    from sqlalchemy import inspect as sa_inspect, text as sa_text
+    insp = sa_inspect(db.engine)
+    existing_tables = set(insp.get_table_names())
+    specs = [
+        ('accounts', 'statement_day', 'INTEGER'),
+        ('accounts', 'due_day', 'INTEGER'),
+        ('transactions', 'scope', "VARCHAR(16) NOT NULL DEFAULT 'personal'"),
+        ('upcoming_payments', 'paid_amount', 'NUMERIC(12, 2) NOT NULL DEFAULT 0.00'),
+        ('assets', 'storage_type', "VARCHAR(20) NOT NULL DEFAULT 'bank'"),
+    ]
+    altered = False
+    for table, col, ddl in specs:
+        if table not in existing_tables:
+            continue
+        cols = {c['name'] for c in insp.get_columns(table)}
+        if col not in cols:
+            db.session.execute(sa_text(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}'))
+            altered = True
+    if altered:
+        db.session.commit()
+
+
 @auth_bp.route('/login', methods=['GET', 'POST'])
 def login():
     if session.get('user_id'):
@@ -216,25 +256,52 @@ def register():
         password = request.form.get('password', '')
         confirm = request.form.get('confirm', '')
 
+        # Allow frictionless email-only signup when username is left blank.
+        if not username and email and '@' in email:
+            username = generate_username_from_email(email)
+
         uname_err = validate_username(username) if username else None
-        if not username or not email or not password:
-            errors.append('Tüm alanlar zorunludur')
+        if not email or not password:
+            errors.append('E-posta ve şifre zorunludur')
         elif uname_err:
             errors.append(uname_err)
         elif '@' not in email or '.' not in email.split('@')[-1]:
             errors.append('Geçerli bir e-posta adresi girin')
         elif len(password) < 6:
             errors.append('Şifre en az 6 karakter olmalı')
-        elif password != confirm:
+        elif confirm and password != confirm:
+            errors.append('Şifreler eşleşmiyor')
+        elif request.form.get('confirm') is not None and password != confirm:
             errors.append('Şifreler eşleşmiyor')
         elif User.query.filter(db.func.lower(User.username) == username.lower()).first():
             errors.append('Bu kullanıcı adı zaten alınmış')
         elif User.query.filter(db.func.lower(User.email) == email).first():
             errors.append('Bu e-posta adresi zaten kayıtlı')
         else:
+            from decimal import Decimal
+            from models import Account
             new_user = User(username=username, email=email)
             new_user.set_password(password)
             db.session.add(new_user)
+            db.session.flush()
+            # Ensure brand-new web users immediately have a default wallet so Assistant & quick entries work on turn 1.
+            if request.form.get('auto_login') == '1':
+                db.session.add(Account(
+                    user_id=new_user.id,
+                    name='Nakit Cüzdan',
+                    type='cash',
+                    is_default=True,
+                    initial_balance=Decimal('0.00'),
+                    current_balance=Decimal('0.00'),
+                ))
+                db.session.commit()
+                session.clear()
+                session.permanent = True
+                session['user_id'] = new_user.id
+                session['username'] = new_user.username
+                session['email'] = new_user.email
+                flash('Hoş geldin! Hesabın açıldı ve varsayılan cüzdanın hazır.', 'success')
+                return redirect(url_for('dashboard.dashboard'))
             db.session.commit()
             flash('Hesabınız oluşturuldu. Şimdi giriş yapabilirsiniz.', 'success')
             return redirect(url_for('auth.login'))
@@ -650,7 +717,7 @@ def create_app(database_uri=None, engine_options=None):
                 bool(request.headers.get('Authorization'))
                 or bool(request.headers.get('X-API-Key'))
                 or (
-                    request.path in ('/api/auth/token', '/api/auth/register', '/api/auth/forgot-password')
+                    request.path in ('/api/auth/token', '/api/auth/register', '/api/auth/forgot-password', '/api/demo/assistant')
                     and not session.get('user_id')
                 )
             )
@@ -779,6 +846,7 @@ def create_app(database_uri=None, engine_options=None):
 
     with app.app_context():
         db.create_all()
+        _ensure_v140_columns()
 
     return app
 

@@ -70,11 +70,11 @@ def health():
 def api_app_version():
     """Public mobile app version manifest for in-app update checks."""
     import os
-    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.3.0').strip() or '1.3.0'
+    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.4.0').strip() or '1.4.0'
     try:
-        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '6'))
+        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '7'))
     except ValueError:
-        latest_build = 6
+        latest_build = 7
     try:
         min_build = int(os.environ.get('FPU_MOBILE_MIN_BUILD', '1'))
     except ValueError:
@@ -94,7 +94,7 @@ def api_app_version():
     ).strip()
     release_notes = os.environ.get(
         'FPU_MOBILE_RELEASE_NOTES',
-        'Yeni: Uygulama içi 0 ₺ Türkçe Sesli & Yazılı Akıllı Asistan! Söyle veya yaz, gelir/gider/transfer anında işlensin + canlı bakiye/harcama soruları ve tek tık Geri Al.',
+        'v1.4.0: Cihaz üstü 0 ₺ Fiş Fotoğrafı OCR, Ana Ekran Sesli Asistan Widgetı, PIN Uygulama Kilidi, Çevrimdışı Harcama Kuyruğu, 6 Aylık Kart Taksit Yükü, Kısmi Borç Ödemesi + WhatsApp Özeti, Günlük Güvenli Harcama Sayacı, İş/Ev ayrımı ve Kayıtsız Demo Modu!',
     ).strip()
     return jsonify(
         platform='android',
@@ -121,7 +121,8 @@ def list_accounts():
     return jsonify([
         {'id': a.id, 'name': a.name, 'type': a.type, 'is_default': bool(a.is_default),
          'initial_balance': float(a.initial_balance), 'current_balance': float(a.current_balance),
-         'credit_limit': float(a.credit_limit) if a.credit_limit is not None else None}
+         'credit_limit': float(a.credit_limit) if a.credit_limit is not None else None,
+         'statement_day': a.statement_day, 'due_day': a.due_day}
         for a in accounts
     ])
 
@@ -146,9 +147,25 @@ def create_account():
         credit_limit = parse_money(data.get('credit_limit'))
         if credit_limit is None:
             return jsonify(error='credit_limit must be a positive finite number'), 400
+    statement_day = None
+    if data.get('statement_day') not in (None, ''):
+        try:
+            sd = int(data.get('statement_day'))
+            if 1 <= sd <= 31:
+                statement_day = sd
+        except (TypeError, ValueError):
+            pass
+    due_day = None
+    if data.get('due_day') not in (None, ''):
+        try:
+            dd = int(data.get('due_day'))
+            if 1 <= dd <= 31:
+                due_day = dd
+        except (TypeError, ValueError):
+            pass
     acct = Account(user_id=uid, name=name[:100], type=acc_type[:50],
                    initial_balance=initial, current_balance=initial,
-                   credit_limit=credit_limit)
+                   credit_limit=credit_limit, statement_day=statement_day, due_day=due_day)
     db.session.add(acct)
     db.session.commit()
     return jsonify(id=acct.id), 201
@@ -181,6 +198,24 @@ def update_account(account_id):
             if cl is None:
                 return jsonify(error='credit_limit must be a positive finite number'), 400
             acct.credit_limit = cl
+    if 'statement_day' in data:
+        if data.get('statement_day') in (None, ''):
+            acct.statement_day = None
+        else:
+            try:
+                sd = int(data.get('statement_day'))
+                acct.statement_day = sd if 1 <= sd <= 31 else None
+            except (TypeError, ValueError):
+                acct.statement_day = None
+    if 'due_day' in data:
+        if data.get('due_day') in (None, ''):
+            acct.due_day = None
+        else:
+            try:
+                dd = int(data.get('due_day'))
+                acct.due_day = dd if 1 <= dd <= 31 else None
+            except (TypeError, ValueError):
+                acct.due_day = None
     if 'is_default' in data:
         want_default = bool(data.get('is_default'))
         if want_default:
@@ -192,6 +227,7 @@ def update_account(account_id):
     return jsonify(
         id=acct.id, name=acct.name, type=acct.type, is_default=acct.is_default,
         credit_limit=float(acct.credit_limit) if acct.credit_limit is not None else None,
+        statement_day=acct.statement_day, due_day=acct.due_day,
     ), 200
 
 
@@ -247,6 +283,7 @@ def list_transactions():
     cat = request.args.get('category')
     acc = request.args.get('account_id')
     txn_type = (request.args.get('type') or '').strip()
+    scope_filter = (request.args.get('scope') or '').strip().lower()
     search_q = (request.args.get('q') or '').strip()
     if start:
         q = q.filter(Transaction.date >= start)
@@ -256,6 +293,8 @@ def list_transactions():
         q = q.filter(Transaction.category == cat)
     if txn_type in ('income', 'expense'):
         q = q.filter(Transaction.type == txn_type)
+    if scope_filter in ('personal', 'business'):
+        q = q.filter(Transaction.scope == scope_filter)
     if acc:
         try:
             q = q.filter(Transaction.account_id == int(acc))
@@ -288,7 +327,9 @@ def list_transactions():
          'account_name': t.account.name if t.account else '',
          'type': t.type, 'amount': float(t.amount),
          'category': t.category, 'description': t.description,
-         'person_name': t.person_name, 'date': t.date.isoformat()}
+         'person_name': t.person_name,
+         'scope': getattr(t, 'scope', None) or 'personal',
+         'date': t.date.isoformat()}
         for t in items
     ])
 
@@ -318,6 +359,9 @@ def create_transaction():
             return jsonify(error='invalid date format (expected YYYY-MM-DD)'), 400
     else:
         parsed_date = date.today()
+    scope = (data.get('scope') or 'personal').strip().lower()
+    if scope not in ('personal', 'business'):
+        scope = 'personal'
     txn = Transaction(
         user_id=uid,
         account_id=account_id,
@@ -326,6 +370,7 @@ def create_transaction():
         category=((data.get('category') or '').strip() or 'General')[:50],
         description=(data.get('description') or '').strip()[:200],
         person_name=(data.get('person_name') or '').strip()[:100],
+        scope=scope,
         date=parsed_date,
     )
     db.session.add(txn)
@@ -360,6 +405,10 @@ def update_transaction(txn_id):
         txn.description = data.get('description') or ''
     if 'person_name' in data:
         txn.person_name = data.get('person_name') or ''
+    if 'scope' in data:
+        sc = (data.get('scope') or '').strip().lower()
+        if sc in ('personal', 'business'):
+            txn.scope = sc
     if 'date' in data:
         d = _parse_date(data.get('date'))
         if d is None:
@@ -506,6 +555,8 @@ def list_payments():
         .order_by(UpcomingPayment.due_date.asc()).all()
     return jsonify([
         {'id': p.id, 'title': p.title, 'amount': float(p.amount),
+         'paid_amount': float(to_money(p.paid_amount or 0)),
+         'remaining_amount': float(p.remaining_amount),
          'due_date': p.due_date.isoformat(), 'status': p.status,
          'category': p.category, 'direction': p.direction,
          'counterparty': p.counterparty, 'is_recurring': bool(p.is_recurring),
@@ -589,16 +640,18 @@ def pay_payment_api(payment_id):
     else:
         acct = default_account(uid)
 
+    pay_amt = p.remaining_amount if p.remaining_amount > 0 else to_money(p.amount)
+    p.paid_amount = to_money(p.amount)
     p.status = 'paid'
     txn = None
-    if acct is not None:
+    if acct is not None and pay_amt > 0:
         is_receivable = (p.direction == 'receivable')
         txn_type = 'income' if is_receivable else 'expense'
         txn = Transaction(
             user_id=uid,
             account_id=acct.id,
             type=txn_type,
-            amount=p.amount,
+            amount=pay_amt,
             category=p.category or 'Faturalar',
             description=(('Tahsilat: %s' if is_receivable else 'Ödeme: %s') % p.title)[:200],
             person_name=(p.counterparty or '')[:100],
@@ -606,9 +659,9 @@ def pay_payment_api(payment_id):
         )
         db.session.add(txn)
         if is_receivable:
-            acct.current_balance += p.amount
+            acct.current_balance += pay_amt
         else:
-            acct.current_balance -= p.amount
+            acct.current_balance -= pay_amt
 
     next_created = None
     if p.is_recurring:
@@ -632,6 +685,114 @@ def pay_payment_api(payment_id):
         payment_id=p.id,
         transaction_id=txn.id if txn else None,
         next_payment_id=next_created.id if next_created else None,
+    ), 200
+
+
+@api_bp.route('/payments/<int:payment_id>/partial-pay', methods=['POST'])
+def partial_pay_payment_api(payment_id):
+    """Record a partial payment/collection on a debt or upcoming payment."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    p = UpcomingPayment.query.filter_by(id=payment_id, user_id=uid).first()
+    if p is None:
+        return jsonify(error='payment not found'), 404
+    if p.status == 'paid' or p.remaining_amount <= 0:
+        return jsonify(error='Bu kayıt zaten tamamen ödenmiş.'), 409
+
+    data = request.get_json(silent=True) or {}
+    part_amt = parse_money(data.get('amount'))
+    if part_amt is None or part_amt <= 0:
+        return jsonify(error='Geçerli pozitif bir kısmi tutar girin.'), 400
+    if part_amt > p.remaining_amount:
+        part_amt = p.remaining_amount
+
+    raw_acc_id = data.get('account_id')
+    if raw_acc_id not in (None, ''):
+        try:
+            acct = Account.query.filter_by(id=int(raw_acc_id), user_id=uid).first()
+        except (TypeError, ValueError):
+            acct = None
+        if acct is None:
+            return jsonify(error='account not found or not yours'), 403
+    else:
+        acct = default_account(uid)
+
+    p.paid_amount = to_money((p.paid_amount or Decimal('0.00')) + part_amt)
+    if p.remaining_amount <= Decimal('0.00'):
+        p.paid_amount = to_money(p.amount)
+        p.status = 'paid'
+
+    txn = None
+    if acct is not None:
+        is_receivable = (p.direction == 'receivable')
+        txn_type = 'income' if is_receivable else 'expense'
+        prefix = 'Kısmi Tahsilat' if is_receivable else 'Kısmi Ödeme'
+        txn = Transaction(
+            user_id=uid,
+            account_id=acct.id,
+            type=txn_type,
+            amount=part_amt,
+            category=p.category or ('Alacak' if is_receivable else 'Borç'),
+            description=f'{prefix}: {p.title}'[:200],
+            person_name=(p.counterparty or '')[:100],
+            date=date.today(),
+        )
+        db.session.add(txn)
+        if is_receivable:
+            acct.current_balance += part_amt
+        else:
+            acct.current_balance -= part_amt
+
+    db.session.commit()
+    return jsonify(
+        ok=True,
+        payment_id=p.id,
+        status=p.status,
+        paid_amount=float(p.paid_amount),
+        remaining_amount=float(p.remaining_amount),
+        transaction_id=txn.id if txn else None,
+    ), 200
+
+
+@api_bp.route('/cards/summary', methods=['GET'])
+def api_cards_summary():
+    """Credit card statement countdowns + 6-month installment load projection."""
+    from services.finance_insights import compute_cards_and_installment_load
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    return jsonify(compute_cards_and_installment_load(uid)), 200
+
+
+@api_bp.route('/demo/assistant', methods=['POST'])
+def api_demo_assistant():
+    """Public stateless Turkish voice/text assistant playground for Demo mode (zero DB writes)."""
+    from services.assistant_parser import parse_assistant_command
+    body = request.get_json(silent=True) or {}
+    text = str(body.get('text') or '').strip()[:500]
+    demo_accounts = [
+        {'id': 1, 'name': 'Ziraat Maaş', 'type': 'bank', 'is_default': True},
+        {'id': 2, 'name': 'Nakit Cüzdan', 'type': 'cash', 'is_default': False},
+        {'id': 3, 'name': 'Garanti Bonus Kart', 'type': 'credit_card', 'is_default': False},
+    ]
+    parsed = parse_assistant_command(text=text, accounts=demo_accounts)
+    if parsed['mode'] == 'query':
+        q = parsed.get('query') or {}
+        metric = q.get('metric', 'summary')
+        if metric == 'balance':
+            reply = '💰 Demo Bakiyen: 26.150,00 ₺ (Ziraat: 28.500 ₺ · Nakit: 1.850 ₺ · Bonus Kart: -4.200 ₺)\n💎 Portföy: 48.200,00 ₺ (Net Servet: 74.350,00 ₺)'
+        elif metric == 'expense':
+            reply = '💸 Demo Bu Ay Giderin: 18.450,00 ₺. En yüksek kategori: Market (6.200,00 ₺).'
+        else:
+            reply = '📊 Demo Aylık Özeti:\n• Gelir: 42.000,00 ₺\n• Gider: 18.450,00 ₺\n• Net: +23.550,00 ₺\n• Günlük Güvenli Pay: 840,00 ₺'
+        return jsonify(ok=True, mode='query', reply=reply, items=[], demo=True), 200
+    return jsonify(
+        ok=True,
+        mode=parsed['mode'],
+        reply=parsed['reply'],
+        items=parsed['items'],
+        demo=True,
     ), 200
 
 
@@ -1012,6 +1173,10 @@ def api_dashboard():
     """Unified single-request mobile home payload."""
     from routes.assets import compute_portfolio_summary
     from routes.reports import compute_cashflow_forecast
+    from services.finance_insights import (
+        compute_cards_and_installment_load,
+        compute_daily_safe_spend,
+    )
 
     uid, err, code = _require_login()
     if err:
@@ -1053,6 +1218,8 @@ def api_dashboard():
     portfolio = compute_portfolio_summary(uid)
     fc = compute_cashflow_forecast(uid, days=30)
     budgets = _compute_month_budgets(uid, month_start)
+    daily_safe_spend = compute_daily_safe_spend(uid, today)
+    cards_summary = compute_cards_and_installment_load(uid, today)
 
     # Current-month expense breakdown by category (for mobile donut chart)
     cat_rows = db.session.query(
@@ -1131,6 +1298,8 @@ def api_dashboard():
         month_net=float(month_income - month_expense),
         pending_payments_count=pending_payments_count,
         pending_sms_count=pending_sms_count,
+        daily_safe_spend=daily_safe_spend,
+        cards_summary=cards_summary,
         category_breakdown=category_breakdown,
         monthly_trend=monthly_trend,
         portfolio={
@@ -1154,6 +1323,8 @@ def api_dashboard():
                 'initial_balance': float(a.initial_balance),
                 'current_balance': float(a.current_balance),
                 'credit_limit': float(a.credit_limit) if a.credit_limit is not None else None,
+                'statement_day': a.statement_day,
+                'due_day': a.due_day,
             }
             for a in accounts
         ],
@@ -1163,13 +1334,17 @@ def api_dashboard():
                 'account_name': t.account.name if t.account else '',
                 'type': t.type, 'amount': float(t.amount),
                 'category': t.category, 'description': t.description,
-                'person_name': t.person_name, 'date': t.date.isoformat(),
+                'person_name': t.person_name,
+                'scope': getattr(t, 'scope', None) or 'personal',
+                'date': t.date.isoformat(),
             }
             for t in recent_txns
         ],
         upcoming_payments=[
             {
                 'id': p.id, 'title': p.title, 'amount': float(p.amount),
+                'paid_amount': float(to_money(p.paid_amount or 0)),
+                'remaining_amount': float(p.remaining_amount),
                 'due_date': p.due_date.isoformat(), 'status': p.status,
                 'category': p.category, 'direction': p.direction,
                 'counterparty': p.counterparty, 'is_recurring': bool(p.is_recurring),
@@ -1503,7 +1678,9 @@ def api_list_assets():
             'quantity': float(a.quantity), 'unit_cost': float(a.unit_cost),
             'current_price': float(a.current_price),
             'total_cost': float(a.total_cost), 'current_value': float(a.current_value),
-            'profit_loss': float(a.profit_loss), 'notes': a.notes,
+            'profit_loss': float(a.profit_loss),
+            'storage_type': getattr(a, 'storage_type', None) or 'bank',
+            'notes': a.notes,
         }
         for a in items
     ])
@@ -1525,6 +1702,9 @@ def api_create_asset():
     current_price = parse_money(data.get('current_price', 0), allow_zero=True)
     if not name or qty is None or unit_cost is None or current_price is None:
         return jsonify(error='name, positive quantity, unit_cost and current_price are required'), 400
+    storage_type = (data.get('storage_type') or 'bank').strip().lower()
+    if storage_type not in ('bank', 'physical'):
+        storage_type = 'bank'
     asset = Asset(
         user_id=uid,
         name=name[:120],
@@ -1533,6 +1713,7 @@ def api_create_asset():
         quantity=qty,
         unit_cost=unit_cost,
         current_price=current_price,
+        storage_type=storage_type,
         notes=((data.get('notes') or '').strip()[:240] or None),
     )
     db.session.add(asset)
@@ -1575,6 +1756,10 @@ def api_update_asset(asset_id):
         if cp is None:
             return jsonify(error='invalid current_price'), 400
         asset.current_price = cp
+    if 'storage_type' in data:
+        st = (data.get('storage_type') or '').strip().lower()
+        if st in ('bank', 'physical'):
+            asset.storage_type = st
     if 'notes' in data:
         asset.notes = (data.get('notes') or '').strip()[:240] or None
     db.session.commit()
@@ -1802,14 +1987,17 @@ def api_register():
     device_name = (data.get('device_name') or 'Mobil Uygulama').strip()[:80] or 'Mobil Uygulama'
     create_default = bool(data.get('create_default_account', True))
 
-    if not username or not email or not password:
-        return jsonify(error='username, email and password are required'), 400
-    from app import validate_username
-    uname_err = validate_username(username)
-    if uname_err:
-        return jsonify(error=uname_err), 400
+    if not email or not password:
+        return jsonify(error='email and password are required'), 400
     if '@' not in email or '.' not in email.split('@')[-1]:
         return jsonify(error='valid email is required'), 400
+    from app import generate_username_from_email, validate_username
+    if not username:
+        username = generate_username_from_email(email)
+    else:
+        uname_err = validate_username(username)
+        if uname_err:
+            return jsonify(error=uname_err), 400
     if len(password) < 6:
         return jsonify(error='password must be at least 6 characters'), 400
     if User.query.filter(db.func.lower(User.username) == username.lower()).first():

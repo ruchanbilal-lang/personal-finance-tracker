@@ -30,6 +30,18 @@
                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
         <p class="text-xs text-gray-400 mt-1">Kredi kartı veya KMH için limit girerseniz kullanım oranı takip edilir.</p>
     </div>
+    <div class="grid grid-cols-2 gap-3">
+        <div>
+            <label for="acc-stmt" class="block text-gray-300 text-xs mb-1">Hesap Kesim Günü (1–31)</label>
+            <input id="acc-stmt" type="number" min="1" max="31" name="statement_day" placeholder="Örn: 15"
+                   class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+        </div>
+        <div>
+            <label for="acc-due" class="block text-gray-300 text-xs mb-1">Son Ödeme Günü (1–31)</label>
+            <input id="acc-due" type="number" min="1" max="31" name="due_day" placeholder="Örn: 25"
+                   class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+        </div>
+    </div>
     <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
         <input type="checkbox" name="is_default" value="1" class="rounded bg-gray-700 border-gray-600 text-green-500">
         <span>Varsayılan hesap olarak ayarla</span>

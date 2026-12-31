@@ -37,6 +37,12 @@
             Hesabın yok mu?
             <a href="{{ url_for('auth.register') }}" class="text-green-400 hover:text-green-300 font-semibold">Kayıt Ol</a>
         </p>
+        <div class="mt-4 pt-4 border-t border-gray-700">
+            <a href="{{ url_for('automation.demo_preview') }}"
+               class="block w-full text-center px-4 py-2 rounded-lg bg-gray-700/80 hover:bg-gray-600 text-gray-100 text-xs font-semibold border border-gray-600 transition">
+                👀 Kayıt Olmadan 30 Sn Canlı Demo İncele
+            </a>
+        </div>
         <p class="text-center text-xs text-gray-500 mt-4">
             <a href="{{ url_for('automation.download_app') }}" class="text-green-400 hover:text-green-300 font-medium transition">Uygulamayı İndir</a>
             <span class="mx-1.5">·</span>

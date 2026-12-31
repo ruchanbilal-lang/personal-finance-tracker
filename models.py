@@ -104,6 +104,8 @@ class Account(db.Model):
     initial_balance = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
     current_balance = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
     credit_limit = db.Column(MoneyType, nullable=True)
+    statement_day = db.Column(db.Integer, nullable=True)  # 1-31 credit card statement cut-off day
+    due_day = db.Column(db.Integer, nullable=True)        # 1-31 credit card payment due day
     transactions = db.relationship('Transaction', backref='account', lazy=True, cascade='all, delete-orphan')
     recurring_transactions = db.relationship('RecurringTransaction', backref='account', lazy=True, cascade='all, delete-orphan')
 
@@ -122,6 +124,7 @@ class Transaction(db.Model):
     category = db.Column(db.String(50), nullable=False)
     description = db.Column(db.String(200))
     person_name = db.Column(db.String(100))
+    scope = db.Column(db.String(16), default='personal', nullable=False)  # 'personal' | 'business'
     date = db.Column(db.Date, nullable=False)
 
 
@@ -134,12 +137,18 @@ class UpcomingPayment(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
     title = db.Column(db.String(100), nullable=False)
     amount = db.Column(MoneyType, nullable=False)
+    paid_amount = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
     due_date = db.Column(db.Date, nullable=False)
     status = db.Column(db.String(10), default='pending')  # 'pending' or 'paid'
     category = db.Column(db.String(50), nullable=False)
     direction = db.Column(db.String(12), default='payable', nullable=False)  # 'payable' | 'receivable'
     counterparty = db.Column(db.String(100), nullable=True)
     is_recurring = db.Column(db.Boolean, default=False, nullable=False)
+
+    @property
+    def remaining_amount(self) -> Decimal:
+        rem = to_money(self.amount) - to_money(self.paid_amount or 0)
+        return rem if rem > Decimal('0.00') else Decimal('0.00')
 
 
 class Budget(db.Model):
@@ -202,6 +211,7 @@ class Asset(db.Model):
     quantity = db.Column(QuantityType, default=Decimal('0.0000'), nullable=False)
     unit_cost = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
     current_price = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
+    storage_type = db.Column(db.String(20), default='bank', nullable=False)  # 'bank' | 'physical'
     notes = db.Column(db.String(240), nullable=True)
     updated_at = db.Column(db.DateTime, default=_utcnow_naive, onupdate=_utcnow_naive)
 

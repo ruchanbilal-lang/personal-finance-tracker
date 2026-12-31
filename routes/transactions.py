@@ -38,6 +38,7 @@ def _filtered_base_query():
     filter_category = request.args.get('category')
     filter_account = request.args.get('account_id')
     filter_type = (request.args.get('type') or '').strip()
+    filter_scope = (request.args.get('scope') or '').strip().lower()
     search_q = (request.args.get('q') or '').strip()
 
     query = Transaction.query.filter(Transaction.user_id == uid)
@@ -49,6 +50,8 @@ def _filtered_base_query():
         query = query.filter(Transaction.category == filter_category)
     if filter_type in ('income', 'expense'):
         query = query.filter(Transaction.type == filter_type)
+    if filter_scope in ('personal', 'business'):
+        query = query.filter(Transaction.scope == filter_scope)
     if filter_account:
         try:
             query = query.filter(Transaction.account_id == int(filter_account))
@@ -239,6 +242,9 @@ def edit_transaction(id):
         txn.category = ((request.form.get('category') or '').strip() or 'Genel')[:50]
         txn.description = (request.form.get('description') or '').strip()[:200]
         txn.person_name = (request.form.get('person_name') or '').strip()[:100]
+        sc = (request.form.get('scope') or txn.scope or 'personal').strip().lower()
+        if sc in ('personal', 'business'):
+            txn.scope = sc
         txn.date = new_date
 
         # Apply new balance impact
@@ -394,6 +400,9 @@ def add_transaction():
                 return redirect(url_for('transactions.add_transaction', account_id=account.id, date=date_obj.isoformat()))
             return redirect(url_for('transactions.list_transactions'))
 
+        scope = (request.form.get('scope') or 'personal').strip().lower()
+        if scope not in ('personal', 'business'):
+            scope = 'personal'
         transaction = Transaction(
             user_id=uid,
             account_id=account.id,
@@ -402,6 +411,7 @@ def add_transaction():
             category=category[:50],
             description=description,
             person_name=person_name,
+            scope=scope,
             date=date_obj
         )
         db.session.add(transaction)

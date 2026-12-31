@@ -54,10 +54,13 @@ def list_accounts():
         share = float(entry['positive'] / total_assets * 100) if total_assets > 0 else 0.0
         entry['share'] = share
         type_breakdown.append(entry)
+    from services.finance_insights import compute_cards_and_installment_load
+    cards_summary = compute_cards_and_installment_load(uid)
     return render_template(
         'accounts.html',
         accounts=accounts,
         credit_map=credit_map,
+        cards_summary=cards_summary,
         total_assets=total_assets,
         total_liabilities=total_liabilities,
         net_worth=net_worth,
@@ -174,9 +177,13 @@ def add_account():
         acc_type = (request.form.get('type') or '').strip()
         raw_bal = request.form.get('initial_balance', '0')
         raw_limit = (request.form.get('credit_limit') or '').strip()
+        raw_stmt = (request.form.get('statement_day') or '').strip()
+        raw_due = (request.form.get('due_day') or '').strip()
         is_default = bool(request.form.get('is_default'))
         initial_balance = parse_money(raw_bal, allow_zero=True, allow_negative=True)
         credit_limit = parse_money(raw_limit) if raw_limit else None
+        statement_day = int(raw_stmt) if raw_stmt.isdigit() and 1 <= int(raw_stmt) <= 31 else None
+        due_day = int(raw_due) if raw_due.isdigit() and 1 <= int(raw_due) <= 31 else None
         if not name or not acc_type:
             flash('Hesap adı ve türü zorunludur.', 'error')
             return render_template('add_account.html'), 400
@@ -196,6 +203,8 @@ def add_account():
             initial_balance=initial_balance,
             current_balance=initial_balance,
             credit_limit=credit_limit,
+            statement_day=statement_day,
+            due_day=due_day,
         )
         db.session.add(account)
         db.session.commit()
@@ -215,7 +224,11 @@ def edit_account(id):
         name = (request.form.get('name') or '').strip()
         acc_type = (request.form.get('type') or '').strip()
         raw_limit = (request.form.get('credit_limit') or '').strip()
+        raw_stmt = (request.form.get('statement_day') or '').strip()
+        raw_due = (request.form.get('due_day') or '').strip()
         credit_limit = parse_money(raw_limit) if raw_limit else None
+        statement_day = int(raw_stmt) if raw_stmt.isdigit() and 1 <= int(raw_stmt) <= 31 else None
+        due_day = int(raw_due) if raw_due.isdigit() and 1 <= int(raw_due) <= 31 else None
         is_default = bool(request.form.get('is_default'))
         if not name or not acc_type:
             flash('Hesap adı ve türü zorunludur.', 'error')
@@ -230,6 +243,8 @@ def edit_account(id):
         account.name = name[:100]
         account.type = acc_type[:50]
         account.credit_limit = credit_limit
+        account.statement_day = statement_day
+        account.due_day = due_day
         account.is_default = is_default
         db.session.commit()
         flash('Hesap güncellendi.', 'success')

@@ -15,7 +15,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <!-- Self-hosted compiled Tailwind CSS & Chart.js (zero external CDN dependency — reliable on iPhone Safari / WhatsApp WebView) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20261231d">
+    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20270101a">
     <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
     <!-- Theme & Privacy initialization (no flash of wrong theme or balances) -->
     <script>
@@ -27,6 +27,9 @@
           }
           if (localStorage.getItem('fpu_privacy') === '1') {
             document.documentElement.classList.add('privacy-mode');
+          }
+          if (localStorage.getItem('fpu_simple_mode') === '1') {
+            document.documentElement.classList.add('simple-mode');
           }
         } catch(e){}
       })();
@@ -45,6 +48,7 @@
         @media (min-width: 768px) { .footer-mobile-clear { margin-bottom: 0; } }
         .fpu-sensitive { transition: filter .15s ease; }
         html.privacy-mode .fpu-sensitive, html.privacy-mode main canvas { filter: blur(6px); user-select: none; }
+        html.simple-mode [data-advanced-nav="1"] { display: none !important; }
         /* Clean high-contrast Light Mode overrides */
         html.light body { background-color: #f3f4f6 !important; color: #111827 !important; }
         html.light nav, html.light footer { background-color: #ffffff !important; border-color: #e5e7eb !important; color: #111827 !important; }
@@ -89,13 +93,13 @@
                 <li><a href="{{ url_for('dashboard.dashboard') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path == '/' else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Ana Sayfa</a></li>
                 <li><a href="{{ url_for('accounts.list_accounts') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/accounts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Hesaplar</a></li>
                 <li><a href="{{ url_for('transactions.list_transactions') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/transactions') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Hareketler</a></li>
-                <li><a href="{{ url_for('payments.list_payments') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/payments') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Ödemeler</a></li>
-                <li><a href="{{ url_for('debts.list_debts') }}" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/debts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Borçlar</a></li>
+                <li><a href="{{ url_for('payments.list_payments') }}" data-advanced-nav="1" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/payments') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Ödemeler</a></li>
+                <li><a href="{{ url_for('debts.list_debts') }}" data-advanced-nav="1" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/debts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Borçlar</a></li>
                 <li><a href="{{ url_for('budgets.list_budgets') }}" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/budgets') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Bütçeler</a></li>
-                <li><a href="{{ url_for('goals.list_goals') }}" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/goals') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Hedefler</a></li>
-                <li><a href="{{ url_for('reports.index') }}" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/reports') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Raporlar</a></li>
-                <li><a href="{{ url_for('discounts.discounts') }}" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/discounts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">İndirimler</a></li>
-                <li><a href="{{ url_for('receipt.receipts_page') }}" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-purple-600 text-white font-medium ring-2 ring-purple-400/50' if request.path.startswith('/receipts') else 'bg-purple-700/90 text-white hover:bg-purple-600' }}">Akıllı Giriş</a></li>
+                <li><a href="{{ url_for('goals.list_goals') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/goals') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Hedefler</a></li>
+                <li><a href="{{ url_for('reports.index') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/reports') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Raporlar</a></li>
+                <li><a href="{{ url_for('discounts.discounts') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/discounts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">İndirimler</a></li>
+                <li><a href="{{ url_for('receipt.receipts_page') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-purple-600 text-white font-medium ring-2 ring-purple-400/50' if request.path.startswith('/receipts') else 'bg-purple-700/90 text-white hover:bg-purple-600' }}">Akıllı Giriş</a></li>
                 <li><a href="{{ url_for('assistant.assistant_page') }}" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-emerald-500 text-white font-medium ring-2 ring-emerald-400/50' if request.path.startswith('/asistan') or request.path.startswith('/assistant') else 'bg-emerald-600 text-white hover:bg-emerald-500' }}">🎙️ Asistan</a></li>
                 {% endif %}
             </ul>
@@ -103,6 +107,9 @@
             <!-- User & Auth (desktop) -->
             <div class="hidden md:flex items-center gap-2 ml-auto shrink-0">
                 {% if is_logged_in %}
+                <button type="button" data-simple-toggle onclick="window.toggleSimpleMode && window.toggleSimpleMode()"
+                        class="text-xs px-2.5 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
+                        title="Sade / Gelişmiş Menü Görünümü">Sade</button>
                 <button type="button" id="privacy-toggle-btn" data-privacy-toggle onclick="window.togglePrivacy && window.togglePrivacy()"
                         class="text-xs px-2.5 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
                         title="Gizlilik Modu: Tutarları Gizle/Göster (Alt+P)" aria-label="Tutarları gizle veya göster" aria-pressed="false">👁</button>
@@ -170,6 +177,7 @@
                 <li><a href="{{ url_for('discounts.discounts') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/discounts') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">İndirimler</a></li>
                 <li><a href="{{ url_for('receipt.receipts_page') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-purple-600 text-white' if request.path.startswith('/receipts') else 'bg-purple-700/80 hover:bg-purple-600 text-white' }}">Akıllı Giriş</a></li>
                 <li><a href="{{ url_for('automation.guide') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-emerald-600 text-white' if request.path.startswith('/automation') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">📱 Otomatik SMS &amp; Mobil Kurulum</a></li>
+                <li><button type="button" data-simple-toggle onclick="window.toggleSimpleMode && window.toggleSimpleMode()" class="w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium bg-gray-700/70 hover:bg-gray-600 text-gray-100 transition">✨ Sade Menü Modu</button></li>
                 <li><button type="button" onclick="document.getElementById('mobile-menu').classList.add('hidden'); window.openCmdPalette && window.openCmdPalette();" class="w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium bg-gray-700/70 hover:bg-gray-600 text-gray-100 transition">⌘ Hızlı Arama</button></li>
                 <li id="pwa-install-item" class="hidden"><button id="pwa-install-btn" type="button" class="w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium bg-emerald-700 hover:bg-emerald-600 text-white transition">📱 Uygulamayı Ana Ekrana Ekle</button></li>
                 <li id="ios-install-item" class="hidden"><div class="px-4 py-2.5 rounded-lg text-xs bg-emerald-700 text-white leading-relaxed">📱 <strong>iPhone Ana Ekrana Ekle:</strong> Safari'de alttaki <strong>Paylaş (↑)</strong> butonuna basıp <strong>"Ana Ekrana Ekle"</strong> deyin.</div></li>
@@ -369,6 +377,16 @@
           }
         }
       }
+      window.toggleSimpleMode = function(){
+        var active = document.documentElement.classList.toggle('simple-mode');
+        try { localStorage.setItem('fpu_simple_mode', active ? '1' : '0'); } catch(e){}
+        document.querySelectorAll('[data-simple-toggle]').forEach(function(btn){
+          btn.textContent = active ? 'Tüm Menü' : 'Sade';
+        });
+        if (window.showToast) {
+          window.showToast(active ? 'Sade mod açık: yalnız temel ekranlar gösteriliyor.' : 'Gelişmiş mod açık: tüm araçlar görünür.', 'success', 2400);
+        }
+      };
       window.togglePrivacy = function(){
         var active = document.documentElement.classList.toggle('privacy-mode');
         try { localStorage.setItem('fpu_privacy', active ? '1' : '0'); } catch(e){}
@@ -385,6 +403,11 @@
         }
         markSensitiveAmounts();
         syncPrivacyButtons(document.documentElement.classList.contains('privacy-mode'));
+        if (document.documentElement.classList.contains('simple-mode')) {
+          document.querySelectorAll('[data-simple-toggle]').forEach(function(btn){
+            btn.textContent = 'Tüm Menü';
+          });
+        }
         document.addEventListener('keydown', function(e){
           if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'p') {
             var tag = (document.activeElement && document.activeElement.tagName) || '';

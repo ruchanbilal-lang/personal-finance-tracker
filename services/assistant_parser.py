@@ -759,6 +759,16 @@ def _split_clauses(text: str) -> List[str]:
     return [raw]
 
 
+_BUSINESS_SCOPE_RE = re.compile(
+    r'\b(?:isten|isden|musteri\w*|dukkan\w*|ofis\w*|proje\w*|cekim\w*|satis\w*|sattim|'
+    r'tedarik\w*|sirket\w*|esnaf\w*|ek\s+is|tamir\s+isi|freelance|is\s+gider|is\s+gelir|ticari)\b'
+)
+
+
+def _detect_scope(folded: str) -> str:
+    return 'business' if _BUSINESS_SCOPE_RE.search(folded) else 'personal'
+
+
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
@@ -838,12 +848,14 @@ def parse_assistant_command(
         matched_acc = _match_account(folded_no_date, accounts)
         acc_name = matched_acc['name'] if matched_acc else ''
         desc = _build_description(clause, category, txn_type, account_name=acc_name)
+        scope = _detect_scope(folded_no_date)
 
         parsed_items.append({
             'type': txn_type,
             'amount': float(amount),
             'category': category,
             'description': desc,
+            'scope': scope,
             'date': eff_date.isoformat(),
             'account_id': matched_acc['id'] if matched_acc else None,
             'account_name': acc_name,

@@ -30,8 +30,8 @@
 {% endif %}
 
 {% if not ocr_available %}
-<div class="bg-yellow-900/40 border border-yellow-600 text-yellow-200 rounded-xl p-3 mb-4 text-sm">
-    OCR servisi aktif değil. <code>pip install pytesseract pillow</code> kurarak fiş fotoğrafı taramasını etkinleştirebilirsiniz.
+<div class="bg-blue-900/30 border border-blue-600/50 text-blue-200 rounded-xl p-3 mb-4 text-xs sm:text-sm">
+    💡 <strong>İpucu:</strong> PDF e-faturaları otomatik okunur; fotoğraf fişler için Android uygulamamızda <strong>cihaz içi 0 ₺ canlı kamera OCR</strong> veya burada <a href="{{ url_for('assistant.assistant_page') }}" class="underline font-semibold text-white">🎙️ Sesli Asistan</a> kullanabilirsiniz.
 </div>
 {% endif %}
 

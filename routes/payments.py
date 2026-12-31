@@ -185,16 +185,18 @@ def mark_payment_paid(id):
     else:
         acct = default_account(uid)
 
+    pay_amt = payment.remaining_amount if payment.remaining_amount > 0 else payment.amount
+    payment.paid_amount = payment.amount
     payment.status = 'paid'
 
-    if acct is not None:
+    if acct is not None and pay_amt > 0:
         is_receivable = (payment.direction == 'receivable')
         txn_type = 'income' if is_receivable else 'expense'
         txn = Transaction(
             user_id=uid,
             account_id=acct.id,
             type=txn_type,
-            amount=payment.amount,
+            amount=pay_amt,
             category=payment.category or 'Faturalar',
             description=('Tahsilat: %s' if is_receivable else 'Ödeme: %s') % payment.title,
             person_name=payment.counterparty or '',

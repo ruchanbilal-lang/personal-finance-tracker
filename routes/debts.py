@@ -36,11 +36,11 @@ def list_debts():
 
     all_debts = _user_debts_query(uid).order_by(UpcomingPayment.due_date.asc()).all()
     payable_pending = sum(
-        (d.amount for d in all_debts if d.status == 'pending' and d.direction != 'receivable'),
+        (d.remaining_amount for d in all_debts if d.status == 'pending' and d.direction != 'receivable'),
         Decimal('0.00'),
     )
     receivable_pending = sum(
-        (d.amount for d in all_debts if d.status == 'pending' and d.direction == 'receivable'),
+        (d.remaining_amount for d in all_debts if d.status == 'pending' and d.direction == 'receivable'),
         Decimal('0.00'),
     )
     net_debt_position = receivable_pending - payable_pending
@@ -57,12 +57,13 @@ def list_debts():
             'payable': Decimal('0.00'), 'receivable': Decimal('0.00'),
         })
         entry['count'] += 1
+        rem = d.remaining_amount
         if d.direction == 'receivable':
-            entry['receivable'] += d.amount
-            entry['net'] += d.amount
+            entry['receivable'] += rem
+            entry['net'] += rem
         else:
-            entry['payable'] += d.amount
-            entry['net'] -= d.amount
+            entry['payable'] += rem
+            entry['net'] -= rem
     counterparty_summary = sorted(cp_map.values(), key=lambda x: abs(x['net']), reverse=True)
 
     if status_filter == 'pending':
@@ -82,9 +83,12 @@ def list_debts():
     accounts = Account.query.filter_by(user_id=uid).order_by(
         Account.is_default.desc(), Account.id.asc()
     ).all()
+    from services.finance_insights import build_whatsapp_debt_url
+    wa_links = {d.id: build_whatsapp_debt_url(d) for d in debts if d.status == 'pending'}
     return render_template(
         'debts.html',
         debts=debts,
+        wa_links=wa_links,
         accounts=accounts,
         status_filter=status_filter,
         cp_filter=cp_filter,
@@ -230,15 +234,17 @@ def mark_debt_paid(id):
     else:
         acct = default_account(uid)
 
+    pay_amt = debt.remaining_amount if debt.remaining_amount > 0 else to_money(debt.amount)
+    debt.paid_amount = to_money(debt.amount)
     debt.status = 'paid'
     is_receivable = (debt.direction == 'receivable')
 
-    if acct is not None:
+    if acct is not None and pay_amt > 0:
         txn = Transaction(
             user_id=uid,
             account_id=acct.id,
             type='income' if is_receivable else 'expense',
-            amount=debt.amount,
+            amount=pay_amt,
             category=debt.category or ('Alacak' if is_receivable else 'Borç'),
             description=('Alacak tahsilatı: %s' if is_receivable else 'Borç ödemesi: %s') % debt.title,
             person_name=debt.counterparty or '',
@@ -246,12 +252,70 @@ def mark_debt_paid(id):
         )
         db.session.add(txn)
         if is_receivable:
-            acct.current_balance += debt.amount
+            acct.current_balance += pay_amt
         else:
-            acct.current_balance -= debt.amount
+            acct.current_balance -= pay_amt
 
     db.session.commit()
     flash('Alacak tahsil edildi olarak işaretlendi.' if is_receivable else 'Borç ödendi olarak işaretlendi.', 'success')
+    return redirect(safe_referrer(url_for('debts.list_debts')))
+
+
+@debts_bp.route('/partial-pay/<int:id>', methods=['POST'])
+def partial_pay_debt(id):
+    uid = session['user_id']
+    debt = UpcomingPayment.query.filter_by(id=id, user_id=uid).first()
+    if debt is None:
+        flash('Kayıt bulunamadı.', 'error')
+        return redirect(url_for('debts.list_debts'))
+    if debt.status == 'paid' or debt.remaining_amount <= 0:
+        flash('Bu kayıt zaten tamamen kapanmış.', 'warning')
+        return redirect(safe_referrer(url_for('debts.list_debts')))
+
+    part_amt = parse_money(request.form.get('partial_amount'))
+    if part_amt is None or part_amt <= 0:
+        flash('Geçerli bir kısmi ödeme tutarı girin.', 'error')
+        return redirect(safe_referrer(url_for('debts.list_debts')))
+    if part_amt > debt.remaining_amount:
+        part_amt = debt.remaining_amount
+
+    raw_acc_id = request.form.get('account_id')
+    if raw_acc_id:
+        try:
+            acct = Account.query.filter_by(id=int(raw_acc_id), user_id=uid).first()
+        except (TypeError, ValueError):
+            acct = None
+    else:
+        acct = default_account(uid)
+
+    debt.paid_amount = to_money((debt.paid_amount or Decimal('0.00')) + part_amt)
+    if debt.remaining_amount <= Decimal('0.00'):
+        debt.paid_amount = to_money(debt.amount)
+        debt.status = 'paid'
+
+    is_receivable = (debt.direction == 'receivable')
+    if acct is not None:
+        prefix = 'Kısmi Tahsilat' if is_receivable else 'Kısmi Ödeme'
+        db.session.add(Transaction(
+            user_id=uid,
+            account_id=acct.id,
+            type='income' if is_receivable else 'expense',
+            amount=part_amt,
+            category=debt.category or ('Alacak' if is_receivable else 'Borç'),
+            description=f'{prefix}: {debt.title}'[:200],
+            person_name=debt.counterparty or '',
+            date=date.today(),
+        ))
+        if is_receivable:
+            acct.current_balance += part_amt
+        else:
+            acct.current_balance -= part_amt
+
+    db.session.commit()
+    flash(
+        f'Kısmi {"tahsilat" if is_receivable else "ödeme"} kaydedildi. Kalan: {float(debt.remaining_amount):,.2f} ₺',
+        'success',
+    )
     return redirect(safe_referrer(url_for('debts.list_debts')))
 
 

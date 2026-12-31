@@ -88,10 +88,13 @@ def compute_gold_rates_try(xau_usd: Decimal, usd_try: Decimal) -> Dict[str, Deci
     return {
         'GAU': to_money(gram_24k),
         'XAU': to_money(gram_24k),
+        'BILEZIK22': to_money(gram_24k * Decimal('0.9160')),
         'CEYREK': to_money(gram_24k * Decimal('1.6065')),
         'YARIM': to_money(gram_24k * Decimal('3.2130')),
         'TAM': to_money(gram_24k * Decimal('6.4260')),
         'ATA': to_money(gram_24k * Decimal('6.6080')),
+        'CUMHURIYET': to_money(gram_24k * Decimal('6.6080')),
+        'RESAT': to_money(gram_24k * Decimal('6.6080')),
     }
 
 
@@ -172,6 +175,11 @@ _SYMBOL_ALIASES = {
     'YARIM': 'YARIM',
     'TAM': 'TAM',
     'ATA': 'ATA',
+    'CUMHURIYET': 'CUMHURIYET',
+    'RESAT': 'RESAT',
+    'BILEZIK': 'BILEZIK22',
+    'BILEZIK22': 'BILEZIK22',
+    '22AYAR': 'BILEZIK22',
     'DOLAR': 'USD',
     'EURO': 'EUR',
     'STERLIN': 'GBP',
@@ -191,10 +199,14 @@ def resolve_asset_rate(asset, rates: Dict[str, Decimal]) -> Optional[Decimal]:
     name = _fold(getattr(asset, 'name', None))
     if not name:
         return None
+    if 'bilezik' in name or '22 ayar' in name or '22a' in name:
+        return rates.get('BILEZIK22')
     if 'ceyrek' in name:
         return rates.get('CEYREK')
     if 'yarim' in name:
         return rates.get('YARIM')
+    if 'resat' in name:
+        return rates.get('RESAT')
     if 'ata altin' in name or 'ata lira' in name:
         return rates.get('ATA')
     if 'tam altin' in name or 'cumhuriyet' in name:

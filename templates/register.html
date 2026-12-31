@@ -4,8 +4,8 @@
 {% block content %}
 <div class="flex items-center justify-center min-h-[70vh]">
     <div class="bg-gray-800 border border-gray-700 p-8 rounded-xl shadow-2xl w-full max-w-md">
-        <h1 class="text-3xl font-bold text-center text-white mb-2">Hesap Oluştur</h1>
-        <p class="text-gray-400 text-center mb-6">Kişisel finans uygulamamıza hoş geldiniz</p>
+        <h1 class="text-3xl font-bold text-center text-white mb-2">10 Saniyede Hesap Oluştur</h1>
+        <p class="text-gray-400 text-center text-sm mb-6">Sadece e-posta ve şifre yeterli — banka şifresi istemez</p>
 
         {% if errors %}
         <div class="bg-red-900/40 border border-red-600 text-red-200 text-sm rounded-lg p-3 mb-4">
@@ -19,23 +19,15 @@
 
         <form method="POST" action="{{ url_for('auth.register') }}" class="space-y-4">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="auto_login" value="1">
             <div>
-                <label for="reg-username" class="block text-gray-300 text-sm mb-1">Kullanıcı Adı</label>
-                <input id="reg-username" type="text" name="username" value="{{ form_username|default('') }}" required minlength="3" maxlength="30"
-                       pattern="[a-zA-Z0-9._-]{3,30}"
-                       title="Sadece İngilizce harf (a-z), rakam, nokta (.), tire (-) ve alt çizgi (_) kullanın"
-                       autofocus autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"
-                       placeholder="ornek_kullanici"
-                       class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
-                <p class="text-xs text-gray-400 mt-1">3–30 karakter; yalnızca İngilizce harf (a-z), rakam, <code>.</code> <code>-</code> <code>_</code> (Türkçe harf ve boşluk yok).</p>
-            </div>
-            <div>
-                <label for="reg-email" class="block text-gray-300 text-sm mb-1">E-posta</label>
-                <input id="reg-email" type="email" name="email" value="{{ form_email|default('') }}" required autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false"
+                <label for="reg-email" class="block text-gray-300 text-sm mb-1">E-posta *</label>
+                <input id="reg-email" type="email" name="email" value="{{ form_email|default('') }}" required autofocus autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false"
+                       placeholder="ornek@eposta.com"
                        class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
             </div>
             <div>
-                <label for="reg-password" class="block text-gray-300 text-sm mb-1">Şifre (en az 6 karakter)</label>
+                <label for="reg-password" class="block text-gray-300 text-sm mb-1">Şifre (en az 6 karakter) *</label>
                 <div class="relative">
                     <input id="reg-password" type="password" name="password" required minlength="6" autocomplete="new-password"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 pr-10 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
@@ -44,22 +36,30 @@
                             class="absolute inset-y-0 right-0 px-3 text-gray-400 hover:text-white text-sm">👁</button>
                 </div>
             </div>
-            <div>
-                <label for="reg-confirm" class="block text-gray-300 text-sm mb-1">Şifre (Tekrar)</label>
-                <div class="relative">
-                    <input id="reg-confirm" type="password" name="confirm" required minlength="6" autocomplete="new-password"
-                           class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 pr-10 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
-                    <button type="button" aria-label="Şifreyi göster/gizle"
-                            onclick="(function(b){var i=document.getElementById('reg-confirm'); i.type=i.type==='password'?'text':'password'; b.textContent=i.type==='password'?'👁':'🙈';})(this)"
-                            class="absolute inset-y-0 right-0 px-3 text-gray-400 hover:text-white text-sm">👁</button>
+            <details class="bg-gray-900/50 border border-gray-700 rounded-lg p-2.5 text-xs" {% if form_username %}open{% endif %}>
+                <summary class="cursor-pointer text-gray-400 hover:text-gray-200 select-none">İsteğe bağlı: özel kullanıcı adı belirle</summary>
+                <div class="mt-2">
+                    <label for="reg-username" class="block text-gray-300 text-xs mb-1">Kullanıcı Adı (boş bırakılırsa otomatik oluşturulur)</label>
+                    <input id="reg-username" type="text" name="username" value="{{ form_username|default('') }}" minlength="3" maxlength="30"
+                           pattern="[a-zA-Z0-9._-]{3,30}"
+                           title="Sadece İngilizce harf (a-z), rakam, nokta (.), tire (-) ve alt çizgi (_) kullanın"
+                           autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"
+                           placeholder="ornek_kullanici"
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
                 </div>
-            </div>
-            <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-semibold transition">Hesap Oluştur</button>
+            </details>
+            <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg font-semibold transition">Ücretsiz Başla</button>
         </form>
         <p class="text-center text-sm text-gray-400 mt-4">
             Zaten hesabınız var mı?
             <a href="{{ url_for('auth.login') }}" class="text-green-400 hover:text-green-300 font-semibold">Giriş Yap</a>
         </p>
+        <div class="mt-4 pt-4 border-t border-gray-700">
+            <a href="{{ url_for('automation.demo_preview') }}"
+               class="block w-full text-center px-4 py-2 rounded-lg bg-gray-700/80 hover:bg-gray-600 text-gray-100 text-xs font-semibold border border-gray-600 transition">
+                👀 Önce Kayıt Olmadan Canlı Demo İncele
+            </a>
+        </div>
         <p class="text-center text-xs text-gray-500 mt-4">
             <a href="{{ url_for('automation.download_app') }}" class="text-green-400 hover:text-green-300 font-medium transition">Uygulamayı İndir</a>
             <span class="mx-1.5">·</span>

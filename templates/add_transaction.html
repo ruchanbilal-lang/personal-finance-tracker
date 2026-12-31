@@ -79,6 +79,13 @@
         <textarea name="description" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">{{ request.args.get('description') or (receipt_data.description|default('', true) if receipt_data else '') }}</textarea>
     </div>
     <div class="mb-4">
+        <label class="block text-gray-300 mb-1">Alan (Kişisel / İş)</label>
+        <select name="scope" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+            <option value="personal" selected>🏠 Kişisel / Ev</option>
+            <option value="business">💼 İş / Esnaf / Ek İş</option>
+        </select>
+    </div>
+    <div class="mb-4">
         <label class="block text-gray-300 mb-1">Kişi (Borç/Alacak için)</label>
         <input type="text" name="person_name" value="{{ request.args.get('person_name', '') }}"
                class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">

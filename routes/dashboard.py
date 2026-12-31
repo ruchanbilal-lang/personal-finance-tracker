@@ -350,9 +350,15 @@ def dashboard():
 
     from routes.reports import compute_cashflow_forecast
     from routes.assets import compute_portfolio_summary
+    from services.finance_insights import (
+        compute_cards_and_installment_load,
+        compute_daily_safe_spend,
+    )
     cashflow_forecast = compute_cashflow_forecast(uid, days=30, today=today)
     cashflow_alert = cashflow_forecast if cashflow_forecast['cash_crunch'] else None
     portfolio_summary = compute_portfolio_summary(uid)
+    daily_safe_spend = compute_daily_safe_spend(uid, today=today)
+    cards_summary = compute_cards_and_installment_load(uid, today=today)
 
     return render_template(
         'dashboard.html',
@@ -381,6 +387,8 @@ def dashboard():
         cashflow_alert=cashflow_alert,
         spending_pace=spending_pace,
         portfolio_summary=portfolio_summary,
+        daily_safe_spend=daily_safe_spend,
+        cards_summary=cards_summary,
         month_options=month_options,
         selected_month_value=selected_month_value,
         selected_month_label=selected_month_label,

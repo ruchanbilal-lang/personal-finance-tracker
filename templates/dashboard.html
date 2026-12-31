@@ -38,6 +38,24 @@
     </form>
 </div>
 
+<!-- Positive Daily Safe-to-Spend Counter -->
+{% if daily_safe_spend and daily_safe_spend.remaining_pool > 0 %}
+<div class="{{ 'bg-green-900/30 border-green-500/50' if daily_safe_spend.on_track else 'bg-yellow-900/30 border-yellow-600/60' }} border rounded-xl p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <p class="text-xs font-semibold uppercase tracking-wider {{ 'text-green-300' if daily_safe_spend.on_track else 'text-yellow-300' }}">
+            {{ '✨ Günlük Güvenli Harcama Payın' if daily_safe_spend.on_track else '☀️ Günlük Harcama Dengesi' }}
+            · Ay sonuna {{ daily_safe_spend.days_left }} gün
+        </p>
+        <p class="text-base sm:text-lg font-bold text-white mt-0.5">{{ daily_safe_spend.headline }}</p>
+        <p class="text-xs text-gray-400 mt-0.5">
+            Günlük pay: {{ daily_safe_spend.daily_allowance|tl }} · Bugün harcanan: {{ daily_safe_spend.today_spent|tl }}
+            ({{ 'Bütçe limitine göre' if daily_safe_spend.basis == 'budget' else 'Mevcut bakiye ve bekleyen ödemelere göre' }})
+        </p>
+    </div>
+    <a href="{{ url_for('assistant.assistant_page') }}" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition shrink-0">🎙️ Sesle Ekle</a>
+</div>
+{% endif %}
+
 <!-- Proactive 30-Day Cashflow Crunch Warning -->
 {% if cashflow_alert %}
 <div class="bg-red-900/30 border border-red-500/70 rounded-xl p-4 mb-6 flex flex-wrap items-center justify-between gap-3">

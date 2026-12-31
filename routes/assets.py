@@ -87,6 +87,9 @@ def add_asset():
         qty = parse_quantity(request.form.get('quantity'))
         unit_cost = parse_money(request.form.get('unit_cost'), allow_zero=True)
         current_price = parse_money(request.form.get('current_price'), allow_zero=True)
+        storage_type = (request.form.get('storage_type') or 'bank').strip().lower()
+        if storage_type not in ('bank', 'physical'):
+            storage_type = 'bank'
         notes = (request.form.get('notes') or '').strip()[:240] or None
 
         if asset_type not in VALID_ASSET_TYPES:
@@ -109,6 +112,7 @@ def add_asset():
             quantity=qty,
             unit_cost=unit_cost,
             current_price=current_price,
+            storage_type=storage_type,
             notes=notes,
         )
         db.session.add(asset)
@@ -133,6 +137,9 @@ def edit_asset(id):
         qty = parse_quantity(request.form.get('quantity'))
         unit_cost = parse_money(request.form.get('unit_cost'), allow_zero=True)
         current_price = parse_money(request.form.get('current_price'), allow_zero=True)
+        storage_type = (request.form.get('storage_type') or 'bank').strip().lower()
+        if storage_type not in ('bank', 'physical'):
+            storage_type = 'bank'
         notes = (request.form.get('notes') or '').strip()[:240] or None
 
         if asset_type not in VALID_ASSET_TYPES:
@@ -147,6 +154,9 @@ def edit_asset(id):
         asset.quantity = qty
         asset.unit_cost = unit_cost
         asset.current_price = current_price
+        storage_type = (request.form.get('storage_type') or asset.storage_type or 'bank').strip().lower()
+        if storage_type in ('bank', 'physical'):
+            asset.storage_type = storage_type
         asset.notes = notes
         asset.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.session.commit()

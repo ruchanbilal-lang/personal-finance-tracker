@@ -279,6 +279,9 @@ def _commit_items_for_user(uid: int, raw_items: List[Dict[str, Any]]) -> Dict[st
 
             category = (str(item.get('category') or '').strip() or ('Ek Gelir' if item_type == 'income' else 'Genel'))[:50]
             description = (str(item.get('description') or '').strip() or f"{category} hareketi")[:200]
+            scope = str(item.get('scope') or 'personal').strip().lower()
+            if scope not in ('personal', 'business'):
+                scope = 'personal'
 
             txn = Transaction(
                 user_id=uid,
@@ -287,6 +290,7 @@ def _commit_items_for_user(uid: int, raw_items: List[Dict[str, Any]]) -> Dict[st
                 amount=amt,
                 category=category,
                 description=description,
+                scope=scope,
                 date=txn_date,
             )
             db.session.add(txn)

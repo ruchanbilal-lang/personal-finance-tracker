@@ -34,7 +34,7 @@
     </div>
 </div>
 
-{% set has_filters = request.args.get('start_date') or request.args.get('end_date') or request.args.get('category') or request.args.get('account_id') or request.args.get('type') or request.args.get('q') %}
+{% set has_filters = request.args.get('start_date') or request.args.get('end_date') or request.args.get('category') or request.args.get('account_id') or request.args.get('type') or request.args.get('scope') or request.args.get('q') %}
 
 <!-- Quick 1-click Filter Chips -->
 {% if quick_dates %}
@@ -53,6 +53,10 @@
        class="px-2.5 py-1 rounded-full border transition {{ 'bg-blue-600 border-blue-500 text-white font-medium' if request.args.get('type') == 'income' else 'bg-gray-800 border-gray-700 text-green-300 hover:bg-gray-700' }}">Sadece Gelirler</a>
     <a href="{{ url_for('transactions.list_transactions', start_date=request.args.get('start_date') or None, end_date=request.args.get('end_date') or None, category=request.args.get('category') or None, account_id=request.args.get('account_id') or None, type='expense') }}"
        class="px-2.5 py-1 rounded-full border transition {{ 'bg-red-600 border-red-500 text-white font-medium' if request.args.get('type') == 'expense' else 'bg-gray-800 border-gray-700 text-red-300 hover:bg-gray-700' }}">Sadece Giderler</a>
+    <a href="{{ url_for('transactions.list_transactions', scope='personal', start_date=request.args.get('start_date') or None, end_date=request.args.get('end_date') or None) }}"
+       class="px-2.5 py-1 rounded-full border transition {{ 'bg-emerald-600 border-emerald-500 text-white font-medium' if request.args.get('scope') == 'personal' else 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700' }}">🏠 Kişisel</a>
+    <a href="{{ url_for('transactions.list_transactions', scope='business', start_date=request.args.get('start_date') or None, end_date=request.args.get('end_date') or None) }}"
+       class="px-2.5 py-1 rounded-full border transition {{ 'bg-purple-600 border-purple-500 text-white font-medium' if request.args.get('scope') == 'business' else 'bg-gray-800 border-gray-700 text-purple-300 hover:bg-gray-700' }}">💼 İş / Esnaf</a>
     {% if has_filters %}
     <a href="{{ url_for('transactions.list_transactions') }}"
        class="px-2.5 py-1 rounded-full bg-gray-700 hover:bg-gray-600 text-gray-200 transition">× Sıfırla</a>
