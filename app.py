@@ -640,7 +640,7 @@ def create_app(database_uri=None, engine_options=None):
                 bool(request.headers.get('Authorization'))
                 or bool(request.headers.get('X-API-Key'))
                 or (
-                    request.path in ('/api/auth/token', '/api/auth/register')
+                    request.path in ('/api/auth/token', '/api/auth/register', '/api/auth/forgot-password')
                     and not session.get('user_id')
                 )
             )

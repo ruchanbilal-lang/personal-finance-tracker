@@ -350,8 +350,8 @@ def test_app_version_manifest_public_and_env_override(app, monkeypatch):
     assert r.status_code == 200
     body = r.get_json()
     assert body['platform'] == 'android'
-    assert body['latest_version'] == '1.1.1'
-    assert body['latest_build'] == 3
+    assert body['latest_version'] == '1.1.2'
+    assert body['latest_build'] == 4
     assert body['apk_url'].startswith('https://')
 
     monkeypatch.setenv('FPU_MOBILE_VERSION', '1.2.5')
@@ -491,6 +491,36 @@ def test_username_validation_rejects_turkish_and_spaces_and_allows_flexible_logi
 
     web_email = c.post('/login', data={'username': 'hakki@example.com', 'password': 'password123'})
     assert web_email.status_code == 302
+
+
+def test_api_auth_forgot_password_stateless_mobile(app, user, monkeypatch):
+    """Mobile /api/auth/forgot-password works statelessly without CSRF and triggers mail webhook."""
+    app.config['WTF_CSRF_ENABLED'] = True
+    sent = {}
+
+    class _FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {'ok': True}
+
+    import requests
+    monkeypatch.setattr(requests, 'post', lambda url, json=None, **kw: (sent.update({'url': url, 'json': json}) or _FakeResp()))
+    monkeypatch.setenv('FPU_MAIL_WEBHOOK_URL', 'https://script.google.com/macros/s/mobile-test/exec')
+    monkeypatch.setenv('FPU_MAIL_WEBHOOK_SECRET', 'mobile-sec')
+
+    c = app.test_client()
+    bad = c.post('/api/auth/forgot-password', json={'email': 'not-an-email'})
+    assert bad.status_code == 400
+
+    ok = c.post('/api/auth/forgot-password', json={'email': user.email.upper()})
+    assert ok.status_code == 200
+    body = ok.get_json()
+    assert body['ok'] is True
+    assert body['mail_configured'] is True
+    assert sent['json']['to'] == user.email
+    assert '/reset-password/' in sent['json']['text']
+
 
 
 

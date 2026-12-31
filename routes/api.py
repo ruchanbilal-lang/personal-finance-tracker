@@ -27,7 +27,7 @@ import hashlib
 import io
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_DOWN
-from flask import Blueprint, request, session, Response, jsonify
+from flask import Blueprint, current_app, request, session, Response, jsonify
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 from models import (
@@ -70,11 +70,11 @@ def health():
 def api_app_version():
     """Public mobile app version manifest for in-app update checks."""
     import os
-    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.1.1').strip() or '1.1.1'
+    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.1.2').strip() or '1.1.2'
     try:
-        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '3'))
+        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '4'))
     except ValueError:
-        latest_build = 3
+        latest_build = 4
     try:
         min_build = int(os.environ.get('FPU_MOBILE_MIN_BUILD', '1'))
     except ValueError:
@@ -86,7 +86,7 @@ def api_app_version():
     ).strip()
     release_notes = os.environ.get(
         'FPU_MOBILE_RELEASE_NOTES',
-        'Kalıcı özel Release imzası, Play Protect uyumlu sadeleştirilmiş izinler, harcama grafikleri ve kredi kartı taksit bölme.',
+        'Android giriş ekranına Şifremi Unuttum, kullanıcı adı veya e-posta ile giriş ve Türkçe karakter doğrulaması eklendi.',
     ).strip()
     return jsonify(
         platform='android',
@@ -1697,6 +1697,48 @@ def api_register():
         prefix=prefix,
         user={'id': user.id, 'username': user.username, 'email': user.email},
     ), 201
+
+
+@api_bp.route('/auth/forgot-password', methods=['POST'])
+def api_forgot_password():
+    """Stateless mobile password-reset request endpoint."""
+    import secrets
+    from app import (
+        _client_ip,
+        _mail_transport_configured,
+        _rate_limit_active,
+        _rate_limited,
+        _send_reset_email,
+        _utcnow_naive,
+    )
+    if _rate_limit_active() and _rate_limited(f"fp_api:{_client_ip()}"):
+        return jsonify(error='Çok fazla deneme. Lütfen 5 dakika sonra tekrar deneyin.'), 429
+
+    data = request.get_json(silent=True) or {}
+    email = (data.get('email') or '').strip()
+    if not email or '@' not in email or '.' not in email.split('@')[-1]:
+        return jsonify(error='Lütfen geçerli bir e-posta adresi girin.'), 400
+
+    mail_ready = _mail_transport_configured()
+    user = User.query.filter(db.func.lower(User.email) == email.lower()).first()
+    if user:
+        token = secrets.token_urlsafe(32)
+        user.password_reset_token = token
+        user.password_reset_sent_at = _utcnow_naive()
+        db.session.commit()
+        _send_reset_email(user.email, token)
+
+    if mail_ready or not current_app.config.get('IS_PRODUCTION'):
+        msg = (
+            'Eğer bu e-posta adresi kayıtlıysa, şifre sıfırlama bağlantısı gönderildi. '
+            'Gelen kutunuzu ve Spam klasörünüzü kontrol edin.'
+        )
+    else:
+        msg = (
+            'E-posta gönderim servisi şu an yapılandırılıyor. '
+            'Acil destek için ruchanbilal@gmail.com adresine yazabilirsiniz.'
+        )
+    return jsonify(ok=True, mail_configured=mail_ready, message=msg), 200
 
 
 @api_bp.route('/auth/me', methods=['GET'])
