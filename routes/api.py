@@ -66,6 +66,39 @@ def health():
     return jsonify(status='ok'), 200
 
 
+@api_bp.route('/app-version', methods=['GET'])
+def api_app_version():
+    """Public mobile app version manifest for in-app update checks."""
+    import os
+    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.1.0').strip() or '1.1.0'
+    try:
+        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '2'))
+    except ValueError:
+        latest_build = 2
+    try:
+        min_build = int(os.environ.get('FPU_MOBILE_MIN_BUILD', '1'))
+    except ValueError:
+        min_build = 1
+    force_update = os.environ.get('FPU_MOBILE_FORCE_UPDATE', '').strip().lower() in ('1', 'true', 'yes')
+    apk_url = os.environ.get(
+        'FPU_MOBILE_APK_URL',
+        'https://github.com/ruchanbilal-lang/personal-finance-tracker/releases/latest/download/FinansTakip-Android-arm64.apk',
+    ).strip()
+    release_notes = os.environ.get(
+        'FPU_MOBILE_RELEASE_NOTES',
+        'İlk giriş sihirbazı, harcama grafikleri, kredi kartı taksit bölme, önbellekli hızlı açılış ve uygulama içi güncelleme.',
+    ).strip()
+    return jsonify(
+        platform='android',
+        latest_version=latest_version,
+        latest_build=latest_build,
+        min_supported_build=min_build,
+        force_update=force_update,
+        apk_url=apk_url,
+        release_notes=release_notes,
+    ), 200
+
+
 # --- Accounts ---
 @api_bp.route('/accounts', methods=['GET'])
 def list_accounts():

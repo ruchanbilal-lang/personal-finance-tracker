@@ -342,3 +342,26 @@ def test_mobile_installments_penny_exact_and_dashboard_charts(app):
     assert len(trend) == 6
     assert trend[-1]['expense'] == 1000.0
 
+
+def test_app_version_manifest_public_and_env_override(app, monkeypatch):
+    """Phase 36: Public /api/app-version endpoint for mobile self-update checks."""
+    c = app.test_client()
+    r = c.get('/api/app-version')
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body['platform'] == 'android'
+    assert body['latest_version'] == '1.1.0'
+    assert body['latest_build'] == 2
+    assert body['apk_url'].startswith('https://')
+
+    monkeypatch.setenv('FPU_MOBILE_VERSION', '1.2.5')
+    monkeypatch.setenv('FPU_MOBILE_BUILD', '7')
+    monkeypatch.setenv('FPU_MOBILE_FORCE_UPDATE', '1')
+    r2 = c.get('/api/app-version')
+    assert r2.status_code == 200
+    b2 = r2.get_json()
+    assert b2['latest_version'] == '1.2.5'
+    assert b2['latest_build'] == 7
+    assert b2['force_update'] is True
+
+
