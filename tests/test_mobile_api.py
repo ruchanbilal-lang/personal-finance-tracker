@@ -350,8 +350,8 @@ def test_app_version_manifest_public_and_env_override(app, monkeypatch):
     assert r.status_code == 200
     body = r.get_json()
     assert body['platform'] == 'android'
-    assert body['latest_version'] == '1.1.0'
-    assert body['latest_build'] == 2
+    assert body['latest_version'] == '1.1.1'
+    assert body['latest_build'] == 3
     assert body['apk_url'].startswith('https://')
 
     monkeypatch.setenv('FPU_MOBILE_VERSION', '1.2.5')

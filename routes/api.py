@@ -70,11 +70,11 @@ def health():
 def api_app_version():
     """Public mobile app version manifest for in-app update checks."""
     import os
-    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.1.0').strip() or '1.1.0'
+    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.1.1').strip() or '1.1.1'
     try:
-        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '2'))
+        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '3'))
     except ValueError:
-        latest_build = 2
+        latest_build = 3
     try:
         min_build = int(os.environ.get('FPU_MOBILE_MIN_BUILD', '1'))
     except ValueError:
@@ -86,7 +86,7 @@ def api_app_version():
     ).strip()
     release_notes = os.environ.get(
         'FPU_MOBILE_RELEASE_NOTES',
-        'İlk giriş sihirbazı, harcama grafikleri, kredi kartı taksit bölme, önbellekli hızlı açılış ve uygulama içi güncelleme.',
+        'Kalıcı özel Release imzası, Play Protect uyumlu sadeleştirilmiş izinler, harcama grafikleri ve kredi kartı taksit bölme.',
     ).strip()
     return jsonify(
         platform='android',
