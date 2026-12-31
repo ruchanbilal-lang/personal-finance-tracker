@@ -2,7 +2,7 @@
 <html lang="tr" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{% block title %}Kişisel Finans Takip{% endblock %}</title>
     <!-- PWA manifest + theme -->
     <link rel="manifest" href="{{ url_for('manifest_json') }}">
@@ -15,7 +15,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <!-- Self-hosted compiled Tailwind CSS & Chart.js (zero external CDN dependency — reliable on iPhone Safari / WhatsApp WebView) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20261231">
+    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20261231b">
     <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
     <!-- Theme & Privacy initialization (no flash of wrong theme or balances) -->
     <script>
@@ -39,14 +39,17 @@
         .toast { transition: opacity .25s, transform .25s; }
         .toast.hide { opacity: 0; transform: translateY(-8px); }
         canvas { max-height: 100% !important; }
-        .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 0); }
+        .safe-area-top { padding-top: env(safe-area-inset-top, 0px); }
+        .safe-area-bottom { padding-bottom: calc(0.375rem + env(safe-area-inset-bottom, 0px)) !important; }
+        .footer-mobile-clear { margin-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px)); }
+        @media (min-width: 768px) { .footer-mobile-clear { margin-bottom: 0; } }
         .fpu-sensitive { transition: filter .15s ease; }
         html.privacy-mode .fpu-sensitive, html.privacy-mode main canvas { filter: blur(6px); user-select: none; }
         /* Clean high-contrast Light Mode overrides */
         html.light body { background-color: #f3f4f6 !important; color: #111827 !important; }
         html.light nav, html.light footer { background-color: #ffffff !important; border-color: #e5e7eb !important; color: #111827 !important; }
         html.light .bg-gray-800 { background-color: #ffffff !important; color: #111827 !important; }
-        html.light .bg-gray-900, html.light .bg-gray-900\/60, html.light .bg-gray-900\/50, html.light .bg-gray-900\/40 { background-color: #f9fafb !important; color: #111827 !important; }
+        html.light .bg-gray-900, html.light .bg-gray-900\/70, html.light .bg-gray-900\/60, html.light .bg-gray-900\/50, html.light .bg-gray-900\/40 { background-color: #f9fafb !important; color: #111827 !important; }
         html.light .bg-gray-700, html.light .bg-gray-700\/80, html.light .bg-gray-700\/70, html.light .bg-gray-700\/60 { background-color: #f3f4f6 !important; color: #1f2937 !important; }
         html.light .border-gray-700, html.light .border-gray-700\/70, html.light .border-gray-600 { border-color: #d1d5db !important; }
         html.light .divide-gray-700 > :not([hidden]) ~ :not([hidden]) { border-color: #e5e7eb !important; }
@@ -54,17 +57,18 @@
         html.light .text-gray-100, html.light .text-gray-200 { color: #1f2937 !important; }
         html.light .text-gray-300 { color: #374151 !important; }
         html.light .text-gray-400, html.light .text-gray-500 { color: #4b5563 !important; }
-        html.light .bg-green-600, html.light .bg-blue-600, html.light .bg-red-600, html.light .bg-purple-700, html.light .bg-emerald-700, html.light .bg-yellow-600 { color: #ffffff !important; }
-        html.light .bg-green-600 *, html.light .bg-blue-600 *, html.light .bg-red-600 * { color: #ffffff !important; }
-        html.light .text-green-400, html.light .text-green-300, html.light .text-green-200 { color: #15803d !important; }
+        html.light .bg-green-600, html.light .bg-green-700\/80, html.light .bg-blue-600, html.light .bg-red-600, html.light .bg-red-600\/90, html.light .bg-red-600\/80, html.light .bg-purple-600, html.light .bg-purple-700, html.light .bg-purple-700\/90, html.light .bg-purple-700\/80, html.light .bg-emerald-600, html.light .bg-emerald-700, html.light .bg-yellow-600 { color: #ffffff !important; }
+        html.light .bg-green-600 *, html.light .bg-green-700\/80 *, html.light .bg-blue-600 *, html.light .bg-red-600 *, html.light .bg-red-600\/90 *, html.light .bg-red-600\/80 *, html.light .bg-purple-600 *, html.light .bg-purple-700 *, html.light .bg-purple-700\/90 *, html.light .bg-purple-700\/80 *, html.light .bg-emerald-600 *, html.light .bg-emerald-700 *, html.light .bg-yellow-600 * { color: #ffffff !important; }
+        html.light .text-green-400, html.light .text-green-300, html.light .text-green-200, html.light .text-emerald-400, html.light .text-emerald-300 { color: #047857 !important; }
         html.light .text-blue-400, html.light .text-blue-300, html.light .text-blue-200 { color: #1d4ed8 !important; }
         html.light .text-red-400, html.light .text-red-300, html.light .text-red-200 { color: #b91c1c !important; }
         html.light .text-yellow-400, html.light .text-yellow-300, html.light .text-yellow-200 { color: #854d0e !important; }
         html.light .text-purple-400, html.light .text-purple-300 { color: #6d28d9 !important; }
-        html.light .bg-yellow-900\/30, html.light .bg-yellow-900\/40 { background-color: #fefce8 !important; border-color: #eab308 !important; }
-        html.light .bg-red-900\/30, html.light .bg-red-900\/40, html.light .bg-red-900\/60, html.light .bg-red-950\/20 { background-color: #fef2f2 !important; border-color: #f87171 !important; }
-        html.light .bg-blue-900\/30, html.light .bg-blue-900\/40, html.light .bg-blue-950\/25 { background-color: #eff6ff !important; border-color: #60a5fa !important; }
-        html.light .bg-green-900\/30, html.light .bg-green-900\/40, html.light .bg-green-900\/60 { background-color: #f0fdf4 !important; border-color: #4ade80 !important; }
+        html.light .bg-yellow-900\/30, html.light .bg-yellow-900\/40, html.light .bg-yellow-900\/50, html.light .bg-yellow-900\/60 { background-color: #fefce8 !important; border-color: #eab308 !important; }
+        html.light .bg-red-900\/30, html.light .bg-red-900\/40, html.light .bg-red-900\/60, html.light .bg-red-900\/70, html.light .bg-red-950\/20 { background-color: #fef2f2 !important; border-color: #f87171 !important; }
+        html.light .bg-blue-900\/30, html.light .bg-blue-900\/40, html.light .bg-blue-900\/60, html.light .bg-blue-950\/25 { background-color: #eff6ff !important; border-color: #60a5fa !important; }
+        html.light .bg-green-900\/30, html.light .bg-green-900\/40, html.light .bg-green-900\/50, html.light .bg-green-900\/60 { background-color: #f0fdf4 !important; border-color: #4ade80 !important; }
+        html.light .from-green-900\/40 { --tw-gradient-from: #ecfdf5 !important; --tw-gradient-to: #eff6ff !important; }
     </style>
 </head>
 <body class="bg-gray-900 text-gray-100 min-h-screen flex flex-col">
@@ -72,7 +76,7 @@
     <div id="toast-container"
          class="fixed bottom-20 md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:w-96 z-50 space-y-2 pointer-events-none"></div>
 
-    <nav class="bg-gray-800 border-b border-gray-700/70 sticky top-0 z-40">
+    <nav class="bg-gray-800 border-b border-gray-700/70 sticky top-0 z-40 safe-area-top">
         <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
             <!-- Brand -->
             <a href="{{ url_for('dashboard.dashboard') }}" class="font-bold text-green-400 text-lg shrink-0 flex items-center gap-1.5">
@@ -163,6 +167,7 @@
                 <li><a href="{{ url_for('automation.guide') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-emerald-600 text-white' if request.path.startswith('/automation') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">📱 Otomatik SMS &amp; Mobil Kurulum</a></li>
                 <li><button type="button" onclick="document.getElementById('mobile-menu').classList.add('hidden'); window.openCmdPalette && window.openCmdPalette();" class="w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium bg-gray-700/70 hover:bg-gray-600 text-gray-100 transition">⌘ Hızlı Arama</button></li>
                 <li id="pwa-install-item" class="hidden"><button id="pwa-install-btn" type="button" class="w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium bg-emerald-700 hover:bg-emerald-600 text-white transition">📱 Uygulamayı Ana Ekrana Ekle</button></li>
+                <li id="ios-install-item" class="hidden"><div class="px-4 py-2.5 rounded-lg text-xs bg-emerald-700 text-white leading-relaxed">📱 <strong>iPhone Ana Ekrana Ekle:</strong> Safari'de alttaki <strong>Paylaş (↑)</strong> butonuna basıp <strong>"Ana Ekrana Ekle"</strong> deyin.</div></li>
                 <li class="border-t border-gray-700 my-1"></li>
                 <li><a href="{{ url_for('auth.logout') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium bg-red-600/90 hover:bg-red-600 text-white transition">Çıkış</a></li>
                 {% else %}
@@ -221,11 +226,13 @@
         {% block content %}{% endblock %}
     </main>
 
-    <!-- Footer clears mobile bottom nav cleanly -->
-    <footer class="bg-gray-800 border-t border-gray-700/60 text-center text-gray-400 py-3 {{ 'mb-16 md:mb-0' if is_logged_in else '' }}">
+    <!-- Footer clears mobile bottom nav + iPhone home indicator cleanly -->
+    <footer class="bg-gray-800 border-t border-gray-700/60 text-center text-gray-400 py-3 {{ 'footer-mobile-clear' if is_logged_in else '' }}">
         <small>© 2026 Kişisel Finans Takip</small>
         <span class="mx-2 text-gray-600">·</span>
         <small><a href="{{ url_for('automation.privacy') }}" class="hover:text-white transition">Gizlilik &amp; KVKK</a></small>
+        <span class="mx-2 text-gray-600">·</span>
+        <small><a href="{{ url_for('automation.account_deletion') }}" class="hover:text-white transition">Hesap Silme</a></small>
     </footer>
 
     {% if is_logged_in %}
@@ -327,6 +334,8 @@
         var isLight = root.classList.toggle('light');
         root.classList.toggle('dark', !isLight);
         try { localStorage.setItem('fpu_theme', isLight ? 'light' : 'dark'); } catch(e){}
+        var tc = document.querySelector('meta[name="theme-color"]');
+        if (tc) tc.setAttribute('content', isLight ? '#ffffff' : '#1f2937');
         document.querySelectorAll('[data-theme-toggle]').forEach(function(btn){
           btn.textContent = isLight ? '🌙' : '☀️';
         });
@@ -404,8 +413,9 @@
           window.showToast(el.getAttribute('data-msg'), el.getAttribute('data-flash'), 4000);
           el.remove();
         });
-        // Prevent accidental double-submits on POST forms without stripping submitter name/value
+        // Prevent accidental double-submits on POST forms without locking cancelled confirm() dialogs
         document.addEventListener('submit', function(e){
+          if (e.defaultPrevented) return;
           var form = e.target;
           if (!form || form.id === 'receipt-form') return;
           if ((form.method || '').toUpperCase() !== 'POST') return;
@@ -416,6 +426,23 @@
             setTimeout(function(){ btn.disabled = true; btn.classList.add('opacity-60'); }, 0);
           }
         });
+        // Reset submitting state when returning via iOS Safari back/forward cache (bfcache)
+        window.addEventListener('pageshow', function(){
+          document.querySelectorAll('form[data-submitting="1"]').forEach(function(f){
+            delete f.dataset.submitting;
+            f.querySelectorAll('button[type="submit"]').forEach(function(b){
+              b.disabled = false;
+              b.classList.remove('opacity-60');
+            });
+          });
+        });
+        // Show iOS Safari "Add to Home Screen" tip when running in mobile Safari browser
+        var iosInstallItem = document.getElementById('ios-install-item');
+        if (iosInstallItem) {
+          var isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+          var isStandalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+          if (isIos && !isStandalone) iosInstallItem.classList.remove('hidden');
+        }
         if ('serviceWorker' in navigator) {
           window.addEventListener('load', function(){
             navigator.serviceWorker.register('/sw.js').catch(function(){});

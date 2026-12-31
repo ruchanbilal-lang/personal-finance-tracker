@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Yeni Varlık Ekle - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
@@ -40,19 +40,19 @@
             </div>
             <div>
                 <label for="asset-qty" class="block text-xs text-gray-400 mb-1">Miktar / Adet *</label>
-                <input id="asset-qty" type="number" step="0.0001" min="0.0001" name="quantity" required placeholder="Örn: 12.5"
+                <input id="asset-qty" type="number" inputmode="decimal" step="0.0001" min="0.0001" name="quantity" required placeholder="Örn: 12.5"
                        class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
             </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label for="asset-cost" class="block text-xs text-gray-400 mb-1">Ortalama Alış Birim Fiyatı (₺) *</label>
-                <input id="asset-cost" type="number" step="0.01" min="0" name="unit_cost" required placeholder="Örn: 2850.00"
+                <input id="asset-cost" type="number" inputmode="decimal" step="0.01" min="0" name="unit_cost" required placeholder="Örn: 2850.00"
                        class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
             </div>
             <div>
                 <label for="asset-price" class="block text-xs text-gray-400 mb-1">Güncel Birim Fiyatı (₺) *</label>
-                <input id="asset-price" type="number" step="0.01" min="0" name="current_price" required placeholder="Örn: 3250.00"
+                <input id="asset-price" type="number" inputmode="decimal" step="0.01" min="0" name="current_price" required placeholder="Örn: 3250.00"
                        class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
             </div>
         </div>

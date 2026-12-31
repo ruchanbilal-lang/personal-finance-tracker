@@ -350,9 +350,11 @@ def test_app_version_manifest_public_and_env_override(app, monkeypatch):
     assert r.status_code == 200
     body = r.get_json()
     assert body['platform'] == 'android'
-    assert body['latest_version'] == '1.1.2'
-    assert body['latest_build'] == 4
+    assert body['latest_version'] == '1.2.0'
+    assert body['latest_build'] == 5
     assert body['apk_url'].startswith('https://')
+    assert body['apk_url_armv7'].startswith('https://')
+    assert body['releases_url'].startswith('https://')
 
     monkeypatch.setenv('FPU_MOBILE_VERSION', '1.2.5')
     monkeypatch.setenv('FPU_MOBILE_BUILD', '7')
@@ -520,6 +522,85 @@ def test_api_auth_forgot_password_stateless_mobile(app, user, monkeypatch):
     assert body['mail_configured'] is True
     assert sent['json']['to'] == user.email
     assert '/reset-password/' in sent['json']['text']
+
+
+def test_sms_parser_ignores_credit_limit_and_bonus_amounts():
+    """Real Turkish bank SMS with kalan limit and bonus must extract transaction amount, not limit."""
+    from services.sms_parser import parse_bank_sms
+
+    msg = (
+        "Garanti BBVA: 4215 nolu kartınızdan 185,50 TL MIGROS harcaması yapılmıştır. "
+        "4,50 TL bonus kazandınız. Kalan limitiniz: 48.200,00 TL."
+    )
+    parsed = parse_bank_sms(msg)
+    assert parsed['amount'] == 185.50
+    assert parsed['direction'] == 'expense'
+    assert parsed['is_transaction'] is True
+
+    msg2 = "İş Bankası: Hesabınızdan 1.250,00 TL FAST transferi yapılmıştır. Güncel bakiye: 92.400,00 TL"
+    p2 = parse_bank_sms(msg2)
+    assert p2['amount'] == 1250.0
+
+    msg3 = "Akbank: 249,90 TL İade hesabınıza geçmiştir. Kullanılabilir limitiniz: 35.000,00 TL"
+    p3 = parse_bank_sms(msg3)
+    assert p3['amount'] == 249.90
+    assert p3['direction'] == 'income'
+
+
+def test_mobile_account_management_delete_password_email_export_and_root_assets(app):
+    """Paket 1 & 2: mobile delete-account, password/email update, JSON export, recurring toggle, root icons."""
+    c = app.test_client()
+
+    # Root icons & robots return 200 (zero 404 noise)
+    assert c.get('/favicon.ico').status_code == 200
+    assert c.get('/apple-touch-icon.png').status_code == 200
+    assert c.get('/robots.txt').status_code == 200
+
+    # Register fresh user
+    reg = c.post('/api/auth/register', json={
+        'username': 'paket1_user',
+        'email': 'paket1@example.com',
+        'password': 'oldpassword',
+    })
+    assert reg.status_code == 201
+    tok = reg.get_json()['token']
+    headers = {'Authorization': f'Bearer {tok}'}
+
+    # Email update normalizes lowercase
+    r_em = c.put('/api/auth/email', headers=headers, json={'email': 'Paket1New@Example.com'})
+    assert r_em.status_code == 200
+    assert r_em.get_json()['user']['email'] == 'paket1new@example.com'
+
+    # Password change rejects wrong current password, accepts valid
+    assert c.post('/api/auth/password', headers=headers, json={
+        'current_password': 'wrong', 'new_password': 'newpassword1',
+    }).status_code == 400
+    assert c.post('/api/auth/password', headers=headers, json={
+        'current_password': 'oldpassword', 'new_password': 'newpassword1',
+    }).status_code == 200
+
+    # JSON backup export works and excludes secrets
+    r_exp = c.get('/api/export/json', headers=headers)
+    assert r_exp.status_code == 200
+    exp_body = r_exp.get_json()
+    assert exp_body['user']['username'] == 'paket1_user'
+    assert 'password_hash' not in str(exp_body)
+
+    # SmsInbox duplicate webhook within 10 min returns same inbox_id
+    sms_payload = {'message': 'Garanti BBVA: 99,50 TL kahve harcaması. Kalan limitiniz: 15.000 TL', 'auto_commit': False}
+    w1 = c.post('/api/sms-webhook', headers=headers, json=sms_payload)
+    w2 = c.post('/api/sms-webhook', headers=headers, json=sms_payload)
+    assert w1.status_code == 202 and w2.status_code == 202
+    assert w1.get_json()['inbox_id'] == w2.get_json()['inbox_id']
+
+    # Delete account rejects wrong password, permanently deletes with correct password
+    assert c.post('/api/auth/delete-account', headers=headers, json={'password': 'wrong'}).status_code == 400
+    r_del = c.post('/api/auth/delete-account', headers=headers, json={'password': 'newpassword1'})
+    assert r_del.status_code == 200
+    assert r_del.get_json()['deleted'] is True
+    # Token is now permanently invalid
+    assert c.get('/api/auth/me', headers=headers).status_code == 401
+
 
 
 

@@ -70,11 +70,11 @@ def health():
 def api_app_version():
     """Public mobile app version manifest for in-app update checks."""
     import os
-    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.1.2').strip() or '1.1.2'
+    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.2.0').strip() or '1.2.0'
     try:
-        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '4'))
+        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '5'))
     except ValueError:
-        latest_build = 4
+        latest_build = 5
     try:
         min_build = int(os.environ.get('FPU_MOBILE_MIN_BUILD', '1'))
     except ValueError:
@@ -84,9 +84,17 @@ def api_app_version():
         'FPU_MOBILE_APK_URL',
         'https://github.com/ruchanbilal-lang/personal-finance-tracker/releases/latest/download/FinansTakip-Android-arm64.apk',
     ).strip()
+    apk_url_armv7 = os.environ.get(
+        'FPU_MOBILE_APK_URL_ARMV7',
+        'https://github.com/ruchanbilal-lang/personal-finance-tracker/releases/latest/download/FinansTakip-Android-armv7.apk',
+    ).strip()
+    releases_url = os.environ.get(
+        'FPU_MOBILE_RELEASES_URL',
+        'https://github.com/ruchanbilal-lang/personal-finance-tracker/releases/latest',
+    ).strip()
     release_notes = os.environ.get(
         'FPU_MOBILE_RELEASE_NOTES',
-        'Android giriş ekranına Şifremi Unuttum, kullanıcı adı veya e-posta ile giriş ve Türkçe karakter doğrulaması eklendi.',
+        'Uygulama içi hesap silme & şifre/e-posta yönetimi, Birikim Hedefleri, Düzenli İşlemler, geliştirilmiş banka bildirim ayrıştırıcı, 32-bit/64-bit akıllı güncelleme ve güvenlik iyileştirmeleri.',
     ).strip()
     return jsonify(
         platform='android',
@@ -95,6 +103,8 @@ def api_app_version():
         min_supported_build=min_build,
         force_update=force_update,
         apk_url=apk_url,
+        apk_url_armv7=apk_url_armv7,
+        releases_url=releases_url,
         release_notes=release_notes,
     ), 200
 
@@ -781,10 +791,90 @@ def export_csv():
             t.date.isoformat(),
         ])
     return Response(
-        out.getvalue(),
-        mimetype='text/csv',
+        '\ufeff' + out.getvalue(),
+        mimetype='text/csv; charset=utf-8',
         headers={'Content-Disposition': 'attachment; filename=transactions.csv'},
     )
+
+
+@api_bp.route('/export/json', methods=['GET'])
+def export_json_api():
+    """Authenticated portable JSON backup for mobile & API clients (excludes secrets)."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    user = db.session.get(User, uid)
+    accounts = Account.query.filter_by(user_id=uid).order_by(Account.id.asc()).all()
+    txns = Transaction.query.filter_by(user_id=uid).order_by(Transaction.date.desc(), Transaction.id.desc()).all()
+    payments = UpcomingPayment.query.filter_by(user_id=uid).order_by(UpcomingPayment.due_date.asc()).all()
+    budgets = Budget.query.filter_by(user_id=uid).order_by(Budget.month.desc()).all()
+    goals = SavingsGoal.query.filter_by(user_id=uid).order_by(SavingsGoal.id.asc()).all()
+    recurring = RecurringTransaction.query.filter_by(user_id=uid).order_by(RecurringTransaction.id.asc()).all()
+    assets = Asset.query.filter_by(user_id=uid).order_by(Asset.id.asc()).all()
+    return jsonify(
+        exported_at=datetime.now(timezone.utc).isoformat(),
+        version=2,
+        user={
+            'username': user.username,
+            'email': user.email,
+            'created_at': user.created_at.isoformat() if user.created_at else None,
+        },
+        accounts=[
+            {
+                'id': a.id, 'name': a.name, 'type': a.type, 'is_default': bool(a.is_default),
+                'initial_balance': str(a.initial_balance), 'current_balance': str(a.current_balance),
+                'credit_limit': str(a.credit_limit) if a.credit_limit is not None else None,
+            }
+            for a in accounts
+        ],
+        transactions=[
+            {
+                'id': t.id, 'account_id': t.account_id, 'type': t.type,
+                'amount': str(t.amount), 'category': t.category,
+                'description': t.description, 'person_name': t.person_name,
+                'date': t.date.isoformat(),
+            }
+            for t in txns
+        ],
+        payments_and_debts=[
+            {
+                'id': p.id, 'title': p.title, 'amount': str(p.amount),
+                'due_date': p.due_date.isoformat(), 'status': p.status,
+                'category': p.category, 'direction': p.direction,
+                'counterparty': p.counterparty, 'is_recurring': bool(p.is_recurring),
+            }
+            for p in payments
+        ],
+        budgets=[
+            {'id': b.id, 'category': b.category, 'limit_amount': str(b.limit_amount), 'month': b.month.isoformat()}
+            for b in budgets
+        ],
+        savings_goals=[
+            {
+                'id': g.id, 'name': g.name, 'target_amount': str(g.target_amount),
+                'current_amount': str(g.current_amount), 'category': g.category,
+                'target_date': g.target_date.isoformat() if g.target_date else None,
+            }
+            for g in goals
+        ],
+        recurring_transactions=[
+            {
+                'id': r.id, 'account_id': r.account_id, 'name': r.name, 'type': r.type,
+                'amount': str(r.amount), 'category': r.category, 'description': r.description,
+                'day_of_month': r.day_of_month, 'next_run_date': r.next_run_date.isoformat(),
+                'active': bool(r.active),
+            }
+            for r in recurring
+        ],
+        assets=[
+            {
+                'id': a.id, 'name': a.name, 'asset_type': a.asset_type, 'symbol': a.symbol,
+                'quantity': str(a.quantity), 'unit_cost': str(a.unit_cost),
+                'current_price': str(a.current_price), 'notes': a.notes,
+            }
+            for a in assets
+        ],
+    ), 200
 
 
 # --- Savings Goals & Summary API ---
@@ -1333,6 +1423,44 @@ def api_create_recurring():
     return jsonify(id=rule.id), 201
 
 
+@api_bp.route('/recurring/<int:rule_id>', methods=['PUT', 'PATCH'])
+def api_update_recurring(rule_id):
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    rule = RecurringTransaction.query.filter_by(id=rule_id, user_id=uid).first()
+    if rule is None:
+        return jsonify(error='recurring rule not found'), 404
+    data = request.get_json(silent=True) or {}
+    if 'active' in data:
+        rule.active = bool(data['active'])
+    if 'name' in data:
+        name = (data.get('name') or '').strip()
+        if name:
+            rule.name = name[:100]
+    if 'amount' in data:
+        amt = parse_money(data.get('amount'))
+        if amt is None:
+            return jsonify(error='positive amount is required'), 400
+        rule.amount = amt
+    if 'category' in data:
+        cat = (data.get('category') or '').strip()
+        if cat:
+            rule.category = cat[:50]
+    if 'next_run_date' in data:
+        nrd = _parse_date(data.get('next_run_date'))
+        if nrd:
+            rule.next_run_date = nrd
+            rule.day_of_month = nrd.day
+    db.session.commit()
+    return jsonify(
+        id=rule.id, account_id=rule.account_id, name=rule.name, type=rule.type,
+        amount=float(rule.amount), category=rule.category, description=rule.description,
+        day_of_month=rule.day_of_month, next_run_date=rule.next_run_date.isoformat(),
+        active=bool(rule.active),
+    ), 200
+
+
 @api_bp.route('/recurring/<int:rule_id>', methods=['DELETE'])
 def api_delete_recurring(rule_id):
     uid, err, code = _require_login()
@@ -1630,7 +1758,23 @@ def api_sms_webhook():
             category=txn.category,
         ), 201
 
-    inbox = SmsInbox(user_id=uid, raw_text=message[:2000], source=source, status='pending')
+    raw_trimmed = message[:2000]
+    recent_cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=10)
+    existing_inbox = SmsInbox.query.filter(
+        SmsInbox.user_id == uid,
+        SmsInbox.status == 'pending',
+        SmsInbox.raw_text == raw_trimmed,
+        SmsInbox.received_at >= recent_cutoff,
+    ).first()
+    if existing_inbox is not None:
+        return jsonify(
+            ok=True,
+            committed=False,
+            inbox_id=existing_inbox.id,
+            duplicate=True,
+        ), 202
+
+    inbox = SmsInbox(user_id=uid, raw_text=raw_trimmed, source=source, status='pending')
     db.session.add(inbox)
     db.session.commit()
     return jsonify(
@@ -1780,6 +1924,80 @@ def api_auth_logout():
     else:
         session.clear()
     return jsonify(ok=True, revoked=revoked), 200
+
+
+@api_bp.route('/auth/password', methods=['POST', 'PUT'])
+def api_auth_change_password():
+    """Authenticated password change for mobile & API clients."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    user = db.session.get(User, uid)
+    if user is None:
+        return jsonify(error='Kullanıcı bulunamadı'), 404
+    data = request.get_json(silent=True) or {}
+    current_pw = data.get('current_password') or ''
+    new_pw = data.get('new_password') or ''
+    if not user.check_password(current_pw):
+        return jsonify(error='Mevcut şifreniz hatalı.'), 400
+    if len(new_pw) < 6:
+        return jsonify(error='Yeni şifre en az 6 karakter olmalıdır.'), 400
+    user.set_password(new_pw)
+    db.session.commit()
+    return jsonify(ok=True, message='Şifreniz başarıyla güncellendi.'), 200
+
+
+@api_bp.route('/auth/email', methods=['PUT', 'POST'])
+def api_auth_update_email():
+    """Authenticated email update (case-insensitive unique) for mobile & API clients."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    user = db.session.get(User, uid)
+    if user is None:
+        return jsonify(error='Kullanıcı bulunamadı'), 404
+    data = request.get_json(silent=True) or {}
+    new_email = (data.get('email') or '').strip().lower()
+    if (
+        not new_email
+        or len(new_email) > 120
+        or ' ' in new_email
+        or '@' not in new_email
+        or '.' not in new_email.split('@')[-1]
+    ):
+        return jsonify(error='Lütfen geçerli bir e-posta adresi girin.'), 400
+    conflict = User.query.filter(
+        db.func.lower(User.email) == new_email,
+        User.id != uid,
+    ).first()
+    if conflict is not None:
+        return jsonify(error='Bu e-posta adresi başka bir hesapta kullanılıyor.'), 409
+    user.email = new_email
+    db.session.commit()
+    return jsonify(
+        ok=True,
+        message='E-posta adresiniz güncellendi.',
+        user={'id': user.id, 'username': user.username, 'email': user.email},
+    ), 200
+
+
+@api_bp.route('/auth/delete-account', methods=['POST', 'DELETE'])
+def api_auth_delete_account():
+    """Permanently delete the authenticated user and all cascaded data (Google Play policy)."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    user = db.session.get(User, uid)
+    if user is None:
+        return jsonify(error='Kullanıcı bulunamadı'), 404
+    data = request.get_json(silent=True) or {}
+    password = data.get('password') or data.get('confirm_password') or ''
+    if not password or not user.check_password(password):
+        return jsonify(error='Hesap silinemedi: mevcut şifreniz hatalı.'), 400
+    db.session.delete(user)
+    db.session.commit()
+    session.clear()
+    return jsonify(ok=True, deleted=True, message='Hesabınız ve tüm verileriniz kalıcı olarak silindi.'), 200
 
 
 @api_bp.route('/assets/sync-rates', methods=['POST'])

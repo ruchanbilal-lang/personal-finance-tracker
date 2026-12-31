@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Yeni Ödeme - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
@@ -17,7 +17,7 @@
     </div>
     <div>
         <label for="ap-amount" class="block text-gray-300 text-sm mb-1">Tutar (₺)</label>
-        <input id="ap-amount" type="number" step="0.01" min="0.01" name="amount" required
+        <input id="ap-amount" type="number" inputmode="decimal" step="0.01" min="0.01" name="amount" required
                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
     <div>

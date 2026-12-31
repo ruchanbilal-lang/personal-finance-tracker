@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Hesap Ekle - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
@@ -21,12 +21,12 @@
     </div>
     <div>
         <label for="acc-bal" class="block text-gray-300 text-sm mb-1">Başlangıç Bakiyesi (₺)</label>
-        <input id="acc-bal" type="number" step="0.01" name="initial_balance" value="0"
+        <input id="acc-bal" type="number" inputmode="decimal" step="0.01" name="initial_balance" value="0"
                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
     </div>
     <div>
         <label for="acc-limit" class="block text-gray-300 text-sm mb-1">Kart / Kredi Limiti (₺) <span class="text-xs text-gray-400">(İsteğe bağlı)</span></label>
-        <input id="acc-limit" type="number" step="0.01" min="0.01" name="credit_limit" placeholder="Örn: 50000"
+        <input id="acc-limit" type="number" inputmode="decimal" step="0.01" min="0.01" name="credit_limit" placeholder="Örn: 50000"
                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
         <p class="text-xs text-gray-400 mt-1">Kredi kartı veya KMH için limit girerseniz kullanım oranı takip edilir.</p>
     </div>

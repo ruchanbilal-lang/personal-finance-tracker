@@ -7,7 +7,7 @@ import time
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 from flask import (
-    Flask, Blueprint, abort, current_app, flash, jsonify,
+    Flask, Blueprint, Response, abort, current_app, flash, jsonify,
     redirect, render_template, request, send_from_directory, session, url_for,
 )
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -191,7 +191,7 @@ def login():
                     return redirect(next_url)
                 return redirect(url_for('dashboard.dashboard'))
             error = 'Kullanıcı adı veya şifre hatalı'
-    return render_template('login.html', error=error)
+    return render_template('login.html', error=error, username=(request.form.get('username', '').strip() if request.method == 'POST' else ''))
 
 
 @auth_bp.route('/register', methods=['GET', 'POST'])
@@ -199,15 +199,19 @@ def register():
     if session.get('user_id'):
         if request.method == 'POST':
             # Reject POSTs from already-authenticated users explicitly.
-            return jsonify(error='you are already logged in; use /logout first'), 403
+            return jsonify(error='Zaten giriş yaptınız; önce çıkış yapın.'), 403
         return redirect(url_for('dashboard.dashboard'))
     errors = []
+    form_username = ''
+    form_email = ''
     if request.method == 'POST':
+        form_username = request.form.get('username', '').strip()
+        form_email = request.form.get('email', '').strip().lower()
         if _rate_limit_active() and _rate_limited(f"reg:{_client_ip()}"):
             errors.append('Çok fazla deneme. Lütfen 5 dakika sonra tekrar deneyin.')
-            return render_template('register.html', errors=errors), 429
-        username = request.form.get('username', '').strip()
-        email = request.form.get('email', '').strip().lower()
+            return render_template('register.html', errors=errors, form_username=form_username, form_email=form_email), 429
+        username = form_username
+        email = form_email
         password = request.form.get('password', '')
         confirm = request.form.get('confirm', '')
 
@@ -233,7 +237,7 @@ def register():
             db.session.commit()
             flash('Hesabınız oluşturuldu. Şimdi giriş yapabilirsiniz.', 'success')
             return redirect(url_for('auth.login'))
-    return render_template('register.html', errors=errors)
+    return render_template('register.html', errors=errors, form_username=form_username, form_email=form_email)
 
 
 def _mail_transport_configured() -> bool:
@@ -410,6 +414,9 @@ def forgot_password():
 @auth_bp.route('/reset-password/<token>', methods=['GET', 'POST'])
 def reset_password(token):
     """Consume a valid, non-expired reset token and set a new password."""
+    if _rate_limit_active() and _rate_limited(f"rp:{_client_ip()}"):
+        flash('Çok fazla deneme. Lütfen 5 dakika sonra tekrar deneyin.', 'error')
+        return redirect(url_for('auth.forgot_password'))
     user = User.query.filter_by(password_reset_token=token).first()
     if user is None:
         flash('Sıfırlama bağlantısı geçersiz veya süresi dolmuş.', 'error')
@@ -563,6 +570,7 @@ def create_app(database_uri=None, engine_options=None):
                 "connect-src 'self'; "
                 "object-src 'none'; frame-ancestors 'self'; base-uri 'self'"
             )
+            resp.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
         resp.headers['X-Content-Type-Options'] = 'nosniff'
         resp.headers['X-Frame-Options'] = 'SAMEORIGIN'
         resp.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
@@ -666,7 +674,8 @@ def create_app(database_uri=None, engine_options=None):
         if not _is_protected(request.path):
             return None
         if not session.get('user_id'):
-            return redirect(url_for('auth.login', next=request.full_path))
+            next_target = request.full_path.rstrip('?') or '/'
+            return redirect(url_for('auth.login', next=next_target))
 
     # Inject current_user and csrf_token into every template context
     @app.context_processor
@@ -674,7 +683,11 @@ def create_app(database_uri=None, engine_options=None):
         user = None
         uid = session.get('user_id')
         if uid:
-            user = db.session.get(User, uid)
+            try:
+                user = db.session.get(User, uid)
+            except Exception:
+                db.session.rollback()
+                user = None
         return {
             'current_user': user,
             'is_logged_in': bool(user),
@@ -734,9 +747,10 @@ def create_app(database_uri=None, engine_options=None):
 
     @app.context_processor
     def inject_globals():
-        return {'today': date.today()}
+        tr_today = (datetime.now(timezone.utc) + timedelta(hours=3)).date()
+        return {'today': tr_today}
 
-    # PWA assets served at root
+    # PWA & browser root assets (eliminates 404 noise in Render logs)
     @app.route('/manifest.json')
     def manifest_json():
         return send_from_directory(os.path.dirname(__file__), 'manifest.json')
@@ -744,6 +758,22 @@ def create_app(database_uri=None, engine_options=None):
     @app.route('/sw.js')
     def service_worker():
         return send_from_directory(os.path.dirname(__file__), 'sw.js')
+
+    @app.route('/favicon.ico')
+    def favicon_ico():
+        return send_from_directory(os.path.join(os.path.dirname(__file__), 'static'), 'favicon.ico')
+
+    @app.route('/apple-touch-icon.png')
+    @app.route('/apple-touch-icon-precomposed.png')
+    def apple_touch_icon_root():
+        return send_from_directory(os.path.join(os.path.dirname(__file__), 'static'), 'apple-touch-icon.png')
+
+    @app.route('/robots.txt')
+    def robots_txt():
+        return Response(
+            "User-agent: *\nAllow: /login\nAllow: /register\nAllow: /privacy\nAllow: /account-deletion\nDisallow: /api/\n",
+            mimetype='text/plain; charset=utf-8',
+        )
 
     with app.app_context():
         db.create_all()

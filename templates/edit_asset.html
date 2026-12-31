@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Varlığı Düzenle - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
@@ -31,7 +31,7 @@
             </div>
             <div>
                 <label for="asset-qty" class="block text-xs text-gray-400 mb-1">Miktar / Adet *</label>
-                <input id="asset-qty" type="number" step="0.0001" min="0.0001" name="quantity" required
+                <input id="asset-qty" type="number" inputmode="decimal" step="0.0001" min="0.0001" name="quantity" required
                        value="{{ ('%.4f'|format(asset.quantity)).rstrip('0').rstrip('.') }}"
                        class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
             </div>
@@ -39,12 +39,12 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label for="asset-cost" class="block text-xs text-gray-400 mb-1">Ortalama Alış Birim Fiyatı (₺) *</label>
-                <input id="asset-cost" type="number" step="0.01" min="0" name="unit_cost" required value="{{ '%.2f'|format(asset.unit_cost) }}"
+                <input id="asset-cost" type="number" inputmode="decimal" step="0.01" min="0" name="unit_cost" required value="{{ '%.2f'|format(asset.unit_cost) }}"
                        class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
             </div>
             <div>
                 <label for="asset-price" class="block text-xs text-gray-400 mb-1">Güncel Birim Fiyatı (₺) *</label>
-                <input id="asset-price" type="number" step="0.01" min="0" name="current_price" required value="{{ '%.2f'|format(asset.current_price) }}"
+                <input id="asset-price" type="number" inputmode="decimal" step="0.01" min="0" name="current_price" required value="{{ '%.2f'|format(asset.current_price) }}"
                        class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
             </div>
         </div>

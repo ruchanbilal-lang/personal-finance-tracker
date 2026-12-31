@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Finansal Hesaplayıcılar - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
@@ -16,7 +16,7 @@
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label for="ln-amt" class="block text-xs text-gray-300 mb-1">Anapara (₺)</label>
-                    <input id="ln-amt" type="number" min="1" step="1000" value="100000" oninput="calcLoan()"
+                    <input id="ln-amt" type="number" inputmode="decimal" min="1" step="1000" value="100000" oninput="calcLoan()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
                 <div>
@@ -28,20 +28,20 @@
                     </select>
                 </div>
             </div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
                     <label for="ln-rate" class="block text-xs text-gray-300 mb-1">Aylık Faiz (%)</label>
-                    <input id="ln-rate" type="number" min="0" step="0.05" value="3.5" oninput="calcLoan()"
+                    <input id="ln-rate" type="number" inputmode="decimal" min="0" step="0.05" value="3.5" oninput="calcLoan()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
                 <div>
                     <label for="ln-months" class="block text-xs text-gray-300 mb-1">Vade (Ay)</label>
-                    <input id="ln-months" type="number" min="1" max="240" value="12" oninput="calcLoan()"
+                    <input id="ln-months" type="number" inputmode="decimal" min="1" max="240" value="12" oninput="calcLoan()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
                 <div>
                     <label for="ln-extra" class="block text-xs text-gray-300 mb-1">Ekstra Ödeme (₺/ay)</label>
-                    <input id="ln-extra" type="number" min="0" step="500" value="0" oninput="calcLoan()"
+                    <input id="ln-extra" type="number" inputmode="decimal" min="0" step="500" value="0" oninput="calcLoan()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
             </div>
@@ -67,24 +67,24 @@
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label for="sv-init" class="block text-xs text-gray-300 mb-1">Başlangıç (₺)</label>
-                    <input id="sv-init" type="number" min="0" step="500" value="20000" oninput="calcSavings()"
+                    <input id="sv-init" type="number" inputmode="decimal" min="0" step="500" value="20000" oninput="calcSavings()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
                 <div>
                     <label for="sv-monthly" class="block text-xs text-gray-300 mb-1">Aylık Katkı (₺)</label>
-                    <input id="sv-monthly" type="number" min="0" step="250" value="5000" oninput="calcSavings()"
+                    <input id="sv-monthly" type="number" inputmode="decimal" min="0" step="250" value="5000" oninput="calcSavings()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label for="sv-rate" class="block text-xs text-gray-300 mb-1">Yıllık Getiri (%)</label>
-                    <input id="sv-rate" type="number" min="0" step="0.5" value="35" oninput="calcSavings()"
+                    <input id="sv-rate" type="number" inputmode="decimal" min="0" step="0.5" value="35" oninput="calcSavings()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
                 <div>
                     <label for="sv-months" class="block text-xs text-gray-300 mb-1">Süre (Ay)</label>
-                    <input id="sv-months" type="number" min="1" max="360" value="24" oninput="calcSavings()"
+                    <input id="sv-months" type="number" inputmode="decimal" min="1" max="360" value="24" oninput="calcSavings()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
             </div>
@@ -104,24 +104,24 @@
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label for="inf-amt" class="block text-xs text-gray-300 mb-1">Tutar (₺)</label>
-                    <input id="inf-amt" type="number" min="1" step="1000" value="100000" oninput="calcInflation()"
+                    <input id="inf-amt" type="number" inputmode="decimal" min="1" step="1000" value="100000" oninput="calcInflation()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
                 <div>
                     <label for="inf-months" class="block text-xs text-gray-300 mb-1">Süre (Ay)</label>
-                    <input id="inf-months" type="number" min="1" max="240" value="12" oninput="calcInflation()"
+                    <input id="inf-months" type="number" inputmode="decimal" min="1" max="240" value="12" oninput="calcInflation()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label for="inf-yield" class="block text-xs text-gray-300 mb-1">Yıllık Getiri (%)</label>
-                    <input id="inf-yield" type="number" min="0" step="0.5" value="40" oninput="calcInflation()"
+                    <input id="inf-yield" type="number" inputmode="decimal" min="0" step="0.5" value="40" oninput="calcInflation()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
                 <div>
                     <label for="inf-rate" class="block text-xs text-gray-300 mb-1">Yıllık Enflasyon (%)</label>
-                    <input id="inf-rate" type="number" min="0" step="0.5" value="32" oninput="calcInflation()"
+                    <input id="inf-rate" type="number" inputmode="decimal" min="0" step="0.5" value="32" oninput="calcInflation()"
                            class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
                 </div>
             </div>
@@ -143,7 +143,7 @@
         <div class="space-y-3 text-sm">
             <div>
                 <label for="b-income" class="block text-xs text-gray-300 mb-1">Aylık Net Gelir (₺)</label>
-                <input id="b-income" type="number" min="0" step="500" value="{{ '%.0f'|format(prefilled_income|default(45000)) }}" oninput="calcRule()"
+                <input id="b-income" type="number" inputmode="decimal" min="0" step="500" value="{{ '%.0f'|format(prefilled_income|default(45000)) }}" oninput="calcRule()"
                        class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
             </div>
         </div>

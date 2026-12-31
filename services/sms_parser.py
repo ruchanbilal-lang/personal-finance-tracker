@@ -27,20 +27,32 @@ import datetime
 # Each entry: (compiled regex, bank name).  The regex may capture a named
 # "merchant" group; it will NOT capture the amount -- that's done separately.
 _BANK_PATTERNS = [
+    (re.compile(r"ziraat\s*kat[ıiİI]l[ıiİI]m", re.I), "Ziraat Katılım"),
     (re.compile(r"ziraat\s*banka", re.I), "Ziraat Bankası"),
     (re.compile(r"garanti\s*(?:banka|bbva|g\s*?b)", re.I), "Garanti Bankası"),
-    (re.compile(r"iş\s*banka|is\s*banka", re.I), "İş Bankası"),
-    (re.compile(r"yapı\s*kredi|yapi\s*kredi", re.I), "Yapı Kredi"),
-    (re.compile(r"akbank", re.I), "Akbank"),
+    (re.compile(r"[iİıI][sşŞ]\s*banka|[iİıI][sşŞ]cep|maximum", re.I), "İş Bankası"),
+    (re.compile(r"yap[ıiİI]\s*kredi", re.I), "Yapı Kredi"),
+    (re.compile(r"akbank|juzdan", re.I), "Akbank"),
     (re.compile(r"halk\s*banka|halkbank", re.I), "Halkbank"),
-    (re.compile(r"vakıf\s*bank|vakif\s*bank", re.I), "VakıfBank"),
-    (re.compile(r"qnb\s*finans|finansbank", re.I), "QNB Finansbank"),
-    (re.compile(r"deniz\s*bank", re.I), "DenizBank"),
+    (re.compile(r"vak[ıiİI]f\s*kat[ıiİI]l[ıiİI]m", re.I), "Vakıf Katılım"),
+    (re.compile(r"vak[ıiİI]f\s*bank", re.I), "VakıfBank"),
+    (re.compile(r"qnb\s*finans|finansbank|\bqnb\b", re.I), "QNB Finansbank"),
+    (re.compile(r"deniz\s*bank|mobildeniz", re.I), "DenizBank"),
     (re.compile(r"enpara", re.I), "Enpara"),
-    (re.compile(r"\bteb\b|türk\s*ekonomi\s*bank", re.I), "TEB"),
+    (re.compile(r"\bteb\b|cepteteb|t[üuÜU]rk\s*ekonomi\s*bank", re.I), "TEB"),
     (re.compile(r"\bing\s*bank|\bing\b", re.I), "ING"),
-    (re.compile(r"kuveyt\s*türk|kuveyt\s*turk", re.I), "Kuveyt Türk"),
+    (re.compile(r"kuveyt\s*t[üuÜU]rk", re.I), "Kuveyt Türk"),
+    (re.compile(r"t[üuÜU]rkiye\s*finans", re.I), "Türkiye Finans"),
+    (re.compile(r"fibabanka", re.I), "Fibabanka"),
+    (re.compile(r"albaraka", re.I), "Albaraka"),
+    (re.compile(r"odeabank", re.I), "Odeabank"),
     (re.compile(r"papara", re.I), "Papara"),
+    (re.compile(r"\bnays\b", re.I), "Nays"),
+    (re.compile(r"\btosla\b", re.I), "Tosla"),
+    (re.compile(r"paycell", re.I), "Paycell"),
+    (re.compile(r"\bparam\b", re.I), "Param"),
+    (re.compile(r"\bsipay\b", re.I), "Sipay"),
+    (re.compile(r"\bhadi\b", re.I), "Hadi"),
 ]
 
 # Amount regex -- captures Turkish-format numbers: 1.234,56 or 234,56 or 500
@@ -63,12 +75,20 @@ def _to_float(num: str) -> float:
     s = num.strip()
     has_mixed = '.' in s and ',' in s
     has_thousands_dot = bool(re.fullmatch(r"\d{1,3}(?:\.\d{3})+", s))
+    has_thousands_comma = bool(re.fullmatch(r"\d{1,3}(?:,\d{3})+", s))
     if has_mixed:
-        # e.g. 1.234,56 -> 1234.56
-        s = s.replace('.', '').replace(',', '.')
+        if s.rfind(',') > s.rfind('.'):
+            # Turkish format: 1.234,56 -> 1234.56
+            s = s.replace('.', '').replace(',', '.')
+        else:
+            # English format: 1,234.56 -> 1234.56
+            s = s.replace(',', '')
     elif has_thousands_dot:
         # e.g. 1.500 or 12.345.678 -> thousands separator
         s = s.replace('.', '')
+    elif has_thousands_comma:
+        # e.g. 1,500 -> thousands separator
+        s = s.replace(',', '')
     elif ',' in s:
         # e.g. 234,56 -> 234.56
         s = s.replace(',', '.')
@@ -140,20 +160,38 @@ def _find_last4(text: str) -> Optional[str]:
 
 
 _CURRENCY_AMOUNT_RE = re.compile(
-    r"(?:(?P<pre>\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:TL\b|TRY\b|₺))"
-    r"|(?:(?:TL|TRY|₺)\s*(?P<post>\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?))",
+    r"(?:(?P<pre>\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:TL\b|TRY\b|₺|USD\b|EUR\b|\$|€))"
+    r"|(?:(?:TL|TRY|₺|USD|EUR|\$|€)\s*(?P<post>\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?))",
+    re.I,
+)
+
+# Phrases immediately preceding/labeling balance, limit, or loyalty-bonus amounts
+# so we NEVER pick "Kalan limitiniz: 48.200,00 TL" or "4,50 TL bonus kazandınız"
+# instead of the actual transaction amount ("185,50 TL").
+_BALANCE_OR_LIMIT_PRE_RE = re.compile(
+    r"(?:kalan\s*(?:kart\s*|kullan[ıiİI]labilir\s*)?(?:limit(?:iniz)?|bakiye(?:niz)?|bor[çc](?:unuz)?)|"
+    r"kullan[ıiİI]labilir\s*(?:limit(?:iniz)?|bakiye(?:niz)?)|"
+    r"(?:g[üuÜU]ncel|hesap|yeni|son|toplam)\s*(?:bakiye(?:niz)?|limit(?:iniz)?|bor[çc](?:unuz)?)|"
+    r"d[öoÖO]nem\s*borcu|asgari\s*[öoÖO]deme|limit(?:iniz)?\s*[:=]|bakiye(?:niz)?\s*[:=])\s*[:=-]?\s*$",
+    re.I,
+)
+_BONUS_OR_LIMIT_POST_RE = re.compile(
+    r"^\s*(?:bonus|puan|chip-?para|worldpuan|maxipuan|parapuan|mil\s*puan|taksit\s*puan|"
+    r"kalan\s*limit|kullan[ıiİI]labilir\s*limit|bakiye)",
     re.I,
 )
 
 
 def _find_amount(text: str, card_last4: Optional[str] = None) -> Optional[float]:
-    """Find the transaction amount, preferring currency-tagged numbers and
-    excluding dates and card last-4 digits."""
+    """Find the transaction amount, preferring currency-tagged transaction amounts
+    and excluding dates, card last-4 digits, remaining credit limits, account
+    balances, and loyalty bonus/points mentions."""
     # Remove date tokens first so they can't be picked up as amounts.
     cleaned = re.sub(r"\d{2}[./]\d{2}[./]\d{4}|\d{4}-\d{2}-\d{2}", "", text)
 
-    # 1) Prefer numbers explicitly accompanied by TL / TRY / ₺.
-    currency_candidates = []
+    # 1) Prefer numbers explicitly accompanied by currency symbols/codes.
+    tx_candidates = []
+    fallback_currency = []
     for m in _CURRENCY_AMOUNT_RE.finditer(cleaned):
         raw = m.group("pre") or m.group("post")
         if not raw:
@@ -162,10 +200,19 @@ def _find_amount(text: str, card_last4: Optional[str] = None) -> Optional[float]
             val = _to_float(raw)
         except ValueError:
             continue
-        if 0 < val <= 10_000_000:
-            currency_candidates.append(val)
-    if currency_candidates:
-        return max(currency_candidates)
+        if not (0 < val <= 10_000_000):
+            continue
+        fallback_currency.append(val)
+        before_ctx = cleaned[max(0, m.start() - 55):m.start()]
+        after_ctx = cleaned[m.end():min(len(cleaned), m.end() + 35)]
+        if _BALANCE_OR_LIMIT_PRE_RE.search(before_ctx) or _BONUS_OR_LIMIT_POST_RE.search(after_ctx):
+            continue
+        tx_candidates.append(val)
+    if tx_candidates:
+        # First non-balance/non-bonus currency amount is the transaction itself
+        return tx_candidates[0]
+    if fallback_currency:
+        return fallback_currency[0]
 
     # 2) Fallback: scan remaining numeric tokens while skipping card last-4.
     cleaned_no_card = re.sub(
@@ -246,7 +293,7 @@ def detect_direction(message: str) -> str:
         return "expense"
     exp = _EXPENSE_RE.search(text)
     # 'iade' (refund) is always income even when the word 'harcama' appears nearby.
-    if re.search(r"\biade\b|iade\s*edil", text, re.I):
+    if re.search(r"\b[iİıI]ade\b|[iİıI]ade\s*edil", text, re.I):
         return "income"
     if exp and exp.start() < inc.start():
         return "expense"

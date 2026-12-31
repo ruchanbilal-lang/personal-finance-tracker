@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Birikim Hedefi Düzenle - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
@@ -18,12 +18,12 @@
     <div class="grid grid-cols-2 gap-3">
         <div>
             <label for="eg-target" class="block text-gray-300 text-sm mb-1">Hedef Tutar (₺)</label>
-            <input id="eg-target" type="number" step="0.01" min="0.01" name="target_amount" required value="{{ '%.2f'|format(goal.target_amount) }}"
+            <input id="eg-target" type="number" inputmode="decimal" step="0.01" min="0.01" name="target_amount" required value="{{ '%.2f'|format(goal.target_amount) }}"
                    class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
         </div>
         <div>
             <label for="eg-cur" class="block text-gray-300 text-sm mb-1">Mevcut Birikim (₺)</label>
-            <input id="eg-cur" type="number" step="0.01" min="0" name="current_amount" value="{{ '%.2f'|format(goal.current_amount) }}"
+            <input id="eg-cur" type="number" inputmode="decimal" step="0.01" min="0" name="current_amount" value="{{ '%.2f'|format(goal.current_amount) }}"
                    class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
         </div>
     </div>

@@ -15,7 +15,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div>
                 <label for="username" class="block text-gray-300 text-sm mb-1">Kullanıcı Adı veya E-posta</label>
-                <input id="username" type="text" name="username" required autofocus autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"
+                <input id="username" type="text" name="username" value="{{ username|default('') }}" required autofocus autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"
                        class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
             </div>
             <div>
@@ -39,6 +39,8 @@
         </p>
         <p class="text-center text-xs text-gray-500 mt-4">
             <a href="{{ url_for('automation.privacy') }}" class="hover:text-gray-300 transition">Gizlilik &amp; KVKK</a>
+            <span class="mx-1.5">·</span>
+            <a href="{{ url_for('automation.account_deletion') }}" class="hover:text-gray-300 transition">Hesap Silme</a>
         </p>
     </div>
 </div>

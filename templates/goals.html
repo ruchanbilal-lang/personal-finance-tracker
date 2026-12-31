@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Birikim Hedefleri - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
@@ -64,10 +64,10 @@
         <form method="POST" action="{{ url_for('goals.contribute', id=g.id) }}" class="mt-auto pt-3 border-t border-gray-700 space-y-2">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="flex gap-2">
-                <input type="number" name="amount" step="0.01" min="0.01" required placeholder="Katkı (₺)"
+                <input type="number" inputmode="decimal" name="amount" step="0.01" min="0.01" required placeholder="Katkı (₺)"
                        aria-label="Katkı tutarı"
                        class="w-28 bg-gray-700 border border-gray-600 rounded-lg px-2.5 py-1.5 text-xs text-white">
-                <select name="account_id" aria-label="Kaynak hesap" class="flex-1 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1.5 text-xs text-gray-200">
+                <select name="account_id" aria-label="Kaynak hesap" class="flex-1 min-w-0 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1.5 text-xs text-gray-200">
                     <option value="">Hesaptan düşmeden ekle</option>
                     {% for acc in accounts %}
                     <option value="{{ acc.id }}" {% if acc.is_default %}selected{% endif %}>{{ acc.name }}</option>
@@ -84,10 +84,10 @@
             <summary class="cursor-pointer text-gray-400 hover:text-yellow-300 select-none">Hedeften Çekim Yap ▾</summary>
             <form method="POST" action="{{ url_for('goals.withdraw', id=g.id) }}" class="mt-2 flex gap-2">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="number" name="amount" step="0.01" min="0.01" max="{{ '%.2f'|format(item.current) }}" required placeholder="Çekim (₺)"
+                <input type="number" inputmode="decimal" name="amount" step="0.01" min="0.01" max="{{ '%.2f'|format(item.current) }}" required placeholder="Çekim (₺)"
                        aria-label="Çekim tutarı"
                        class="w-28 bg-gray-700 border border-gray-600 rounded-lg px-2.5 py-1.5 text-xs text-white">
-                <select name="account_id" aria-label="Hedef hesap" class="flex-1 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1.5 text-xs text-gray-200">
+                <select name="account_id" aria-label="Hedef hesap" class="flex-1 min-w-0 bg-gray-700 border border-gray-600 rounded-lg px-2 py-1.5 text-xs text-gray-200">
                     <option value="">Hesaba aktarmadan düş</option>
                     {% for acc in accounts %}
                     <option value="{{ acc.id }}" {% if acc.is_default %}selected{% endif %}>{{ acc.name }}</option>

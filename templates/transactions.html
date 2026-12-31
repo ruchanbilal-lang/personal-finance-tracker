@@ -63,8 +63,14 @@
 <form method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 mb-4">
     <input type="search" name="q" value="{{ request.args.get('q', '') }}" aria-label="Tüm geçmişte ara"
            placeholder="Tüm geçmişte ara..." class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm placeholder-gray-400">
-    <input type="date" name="start_date" value="{{ request.args.get('start_date', '') }}" aria-label="Başlangıç tarihi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
-    <input type="date" name="end_date" value="{{ request.args.get('end_date', '') }}" aria-label="Bitiş tarihi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
+    <div class="flex flex-col">
+        <label for="f-start-date" class="text-[11px] text-gray-400 mb-0.5 sm:hidden">Başlangıç Tarihi</label>
+        <input id="f-start-date" type="date" name="start_date" value="{{ request.args.get('start_date', '') }}" aria-label="Başlangıç tarihi" class="w-full p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
+    </div>
+    <div class="flex flex-col">
+        <label for="f-end-date" class="text-[11px] text-gray-400 mb-0.5 sm:hidden">Bitiş Tarihi</label>
+        <input id="f-end-date" type="date" name="end_date" value="{{ request.args.get('end_date', '') }}" aria-label="Bitiş tarihi" class="w-full p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
+    </div>
     <select name="type" aria-label="Tür filtresi" class="p-2 bg-gray-800 border border-gray-700 rounded-lg text-white text-sm">
         <option value="">Tüm Türler</option>
         <option value="income" {% if request.args.get('type') == 'income' %}selected{% endif %}>Gelir</option>

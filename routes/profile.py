@@ -91,15 +91,24 @@ def reconcile_all():
 def update_email():
     uid = session['user_id']
     user = db.session.get(User, uid)
-    new_email = (request.form.get('email') or '').strip()
-    if not new_email or '@' not in new_email:
+    new_email = (request.form.get('email') or '').strip().lower()
+    if (
+        not new_email
+        or len(new_email) > 120
+        or ' ' in new_email
+        or '@' not in new_email
+        or '.' not in new_email.split('@')[-1]
+    ):
         flash('Geçerli bir e-posta adresi girin.', 'error')
         return redirect(url_for('profile.index'))
-    conflict = User.query.filter(User.email == new_email, User.id != uid).first()
+    conflict = User.query.filter(
+        db.func.lower(User.email) == new_email,
+        User.id != uid,
+    ).first()
     if conflict is not None:
         flash('Bu e-posta adresi başka bir hesapta kullanılıyor.', 'error')
         return redirect(url_for('profile.index'))
-    user.email = new_email[:120]
+    user.email = new_email
     db.session.commit()
     session['email'] = user.email
     flash('E-posta adresiniz güncellendi.', 'success')

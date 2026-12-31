@@ -1,11 +1,13 @@
 // PWA service worker: caches ONLY public static assets (never authenticated
 // financial pages, HTML documents, or /api/* responses).
-const CACHE_NAME = 'fpu-static-v3';
+const CACHE_NAME = 'fpu-static-v4';
 const STATIC_SHELL = [
-  '/static/tailwind.css?v=20261231',
+  '/static/tailwind.css?v=20261231b',
   '/static/chart.umd.min.js',
   '/static/icon.svg',
   '/static/apple-touch-icon.png',
+  '/static/icon-192.png',
+  '/static/icon-512.png',
 ];
 
 function isCacheableAsset(request) {
@@ -38,15 +40,20 @@ self.addEventListener('fetch', (event) => {
     // Always hit the network for authenticated HTML pages and API endpoints.
     return;
   }
+  // Stale-while-revalidate for static assets (instant CSS/JS even during Render cold start).
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response && response.ok) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(event.request).then((cached) => {
+        const netFetch = fetch(event.request)
+          .then((response) => {
+            if (response && response.ok) {
+              cache.put(event.request, response.clone());
+            }
+            return response;
+          })
+          .catch(() => cached || new Response('Offline', { status: 503 }));
+        return cached || netFetch;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || new Response('Offline', { status: 503 })))
+    )
   );
 });

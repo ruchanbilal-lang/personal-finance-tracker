@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Yeni Düzenli İşlem - Kişisel Finans Takip{% endblock %}
 
 {% block content %}
@@ -26,7 +26,7 @@
         </div>
         <div>
             <label for="rc-amt" class="block text-gray-300 text-sm mb-1">Tutar (₺)</label>
-            <input id="rc-amt" type="number" step="0.01" min="0.01" name="amount" required
+            <input id="rc-amt" type="number" inputmode="decimal" step="0.01" min="0.01" name="amount" required
                    class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
         </div>
     </div>
