@@ -50,6 +50,19 @@
         </div>
     </div>
     <div class="mb-4">
+        <label class="block text-gray-300 mb-1">Taksit Sayısı (Sadece Gider / Kredi Kartı)</label>
+        <select name="installments" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+            <option value="1" selected>Tek Çekim (Peşin)</option>
+            <option value="2">2 Taksit</option>
+            <option value="3">3 Taksit</option>
+            <option value="4">4 Taksit</option>
+            <option value="6">6 Taksit</option>
+            <option value="9">9 Taksit</option>
+            <option value="12">12 Taksit</option>
+        </select>
+        <p class="text-xs text-gray-400 mt-1">Taksit seçerseniz 1. taksit bugün işlenir, kalan taksitler gelecek aylara otomatik planlanır.</p>
+    </div>
+    <div class="mb-4">
         <label class="block text-gray-300 mb-1">Kategori</label>
         <input type="text" name="category" list="txn-cat-list" required
                value="{{ request.args.get('category') or (receipt_data.category|default('', true) if receipt_data else '') }}"

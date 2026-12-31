@@ -273,3 +273,72 @@ def test_mobile_sms_inbox_and_statement_preview_commit_and_sync_rates(app):
     assert sr_data['updated_names'] == ['Dolar']
     assets_after = c.get('/api/assets', headers=h1).get_json()
     assert assets_after[0]['current_price'] == 42.5
+
+
+def test_mobile_installments_penny_exact_and_dashboard_charts(app):
+    """Phase 35: Credit card installment split (penny-exact Decimal) + dashboard
+    category_breakdown & 6-month monthly_trend analytics."""
+    app.config['WTF_CSRF_ENABLED'] = True
+    c = app.test_client()
+
+    u1 = c.post('/api/auth/register', json={
+        'username': 'taksit_user',
+        'email': 'taksit@example.com',
+        'password': 'password123',
+    }).get_json()
+    h = _auth_header(u1['token'])
+
+    card = c.post('/api/accounts', headers=h, json={
+        'name': 'Bonus Kart',
+        'type': 'credit_card',
+        'initial_balance': 0,
+        'credit_limit': 50000,
+    }).get_json()
+    card_id = card['id']
+
+    # Split 1000.00 TL into 3 installments: 333.34 + 333.33 + 333.33 = 1000.00 exact!
+    inst = c.post('/api/installments', headers=h, json={
+        'account_id': card_id,
+        'total_amount': 1000,
+        'installments': 3,
+        'category': 'Alışveriş',
+        'description': 'Kulaklık',
+        'start_date': date.today().isoformat(),
+    })
+    assert inst.status_code == 201, inst.get_json()
+    body = inst.get_json()
+    assert body['first_installment_amount'] == 333.34
+    assert body['monthly_amount'] == 333.33
+    assert len(body['upcoming_payment_ids']) == 2
+
+    # Check account balance reflects 1st installment & upcoming payments have 2 future rows
+    accs = c.get('/api/accounts', headers=h).get_json()
+    card_row = [a for a in accs if a['id'] == card_id][0]
+    assert card_row['current_balance'] == -333.34
+
+    pays = c.get('/api/payments', headers=h).get_json()
+    assert len(pays) == 2
+    assert 'Taksit 2/3' in pays[0]['title']
+    assert 'Taksit 3/3' in pays[1]['title']
+    assert pays[0]['amount'] == 333.33
+
+    # Add a Market expense and check dashboard chart analytics
+    c.post('/api/transactions', headers=h, json={
+        'account_id': card_id,
+        'type': 'expense',
+        'amount': 666.66,
+        'category': 'Market',
+        'description': 'Migros',
+    })
+    dash = c.get('/api/dashboard', headers=h).get_json()
+    cats = dash['category_breakdown']
+    assert len(cats) == 2
+    assert cats[0]['category'] == 'Market'
+    assert cats[0]['share'] == 66.7
+    assert cats[1]['category'] == 'Alışveriş'
+    assert cats[1]['share'] == 33.3
+
+    trend = dash['monthly_trend']
+    assert len(trend) == 6
+    assert trend[-1]['expense'] == 1000.0
+

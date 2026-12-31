@@ -21,11 +21,12 @@ All responses are JSON. 401 → not logged in, 403 → not the owner,
 404 → not found, 400 → validation error.
 """
 import base64
+import calendar
 import csv
 import hashlib
 import io
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN
 from flask import Blueprint, request, session, Response, jsonify
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
@@ -930,6 +931,73 @@ def api_dashboard():
     fc = compute_cashflow_forecast(uid, days=30)
     budgets = _compute_month_budgets(uid, month_start)
 
+    # Current-month expense breakdown by category (for mobile donut chart)
+    cat_rows = db.session.query(
+        Transaction.category,
+        func.sum(Transaction.amount),
+    ).filter(
+        Transaction.user_id == uid,
+        Transaction.type == 'expense',
+        Transaction.category != 'Transfer',
+        Transaction.date >= month_start,
+        Transaction.date <= today,
+    ).group_by(Transaction.category).all()
+    cat_sorted = sorted(
+        [(c or 'Genel', to_money(tot or 0)) for c, tot in cat_rows if to_money(tot or 0) > 0],
+        key=lambda x: x[1],
+        reverse=True,
+    )
+    cat_total = sum((amt for _, amt in cat_sorted), Decimal('0.00'))
+    category_breakdown = [
+        {
+            'category': cat,
+            'amount': float(amt),
+            'share': round(float((amt / cat_total) * 100), 1) if cat_total > 0 else 0.0,
+        }
+        for cat, amt in cat_sorted
+    ]
+
+    # Last 6 calendar months income vs expense trend (for mobile bar chart)
+    _TR_SHORT = ['', 'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
+    month_starts = []
+    y, m = today.year, today.month
+    for _ in range(6):
+        month_starts.append(date(y, m, 1))
+        m -= 1
+        if m == 0:
+            m = 12
+            y -= 1
+    month_starts.reverse()
+    six_start = month_starts[0]
+    trend_txns = db.session.query(
+        Transaction.date, Transaction.type, Transaction.amount
+    ).filter(
+        Transaction.user_id == uid,
+        Transaction.category != 'Transfer',
+        Transaction.date >= six_start,
+        Transaction.date <= today,
+    ).all()
+    trend_map = {
+        ms.strftime('%Y-%m'): {'income': Decimal('0.00'), 'expense': Decimal('0.00')}
+        for ms in month_starts
+    }
+    for t_date, t_type, t_amt in trend_txns:
+        key = t_date.strftime('%Y-%m')
+        if key in trend_map and t_type in ('income', 'expense'):
+            trend_map[key][t_type] += to_money(t_amt)
+    monthly_trend = []
+    for ms in month_starts:
+        key = ms.strftime('%Y-%m')
+        inc = trend_map[key]['income']
+        exp = trend_map[key]['expense']
+        monthly_trend.append({
+            'month': key,
+            'label': _TR_SHORT[ms.month],
+            'income': float(inc),
+            'expense': float(exp),
+            'net': float(inc - exp),
+        })
+
     return jsonify(
         month=month_start.strftime('%Y-%m'),
         total_balance=float(total_balance),
@@ -940,6 +1008,8 @@ def api_dashboard():
         month_net=float(month_income - month_expense),
         pending_payments_count=pending_payments_count,
         pending_sms_count=pending_sms_count,
+        category_breakdown=category_breakdown,
+        monthly_trend=monthly_trend,
         portfolio={
             'count': portfolio['count'],
             'total_value': float(portfolio['total_value']),
@@ -1026,6 +1096,128 @@ def api_transfer():
     db.session.add_all([t_out, t_in, src, dst])
     db.session.commit()
     return jsonify(ok=True, out_id=t_out.id, in_id=t_in.id), 201
+
+
+def _add_months_safe(d: date, months: int) -> date:
+    """Shift a date forward by N months while clamping day to month length."""
+    total_m = (d.month - 1) + months
+    year = d.year + (total_m // 12)
+    month = (total_m % 12) + 1
+    day = min(d.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def split_installment_amounts(total_amount: Decimal, count: int) -> list:
+    """Split a positive Decimal into N penny-exact parts whose sum == total_amount."""
+    total = to_money(total_amount)
+    base = (total / Decimal(count)).quantize(Decimal('0.01'), rounding=ROUND_DOWN)
+    rem = to_money(total - (base * count))
+    parts = [base for _ in range(count)]
+    parts[0] = to_money(parts[0] + rem)
+    return parts
+
+
+def create_installment_plan(
+    uid: int,
+    account: Account,
+    total_amount: Decimal,
+    installments: int,
+    category: str,
+    description: str,
+    start_date: date,
+    person_name: str = '',
+):
+    """Create installment 1 as a live Transaction and installments 2..N as UpcomingPayments."""
+    parts = split_installment_amounts(total_amount, installments)
+    base_label = (description or category or 'Taksitli Harcama').strip()[:160]
+    cat_clean = (category or 'Alışveriş').strip()[:50]
+    person_clean = (person_name or '').strip()[:100]
+
+    first_txn = Transaction(
+        user_id=uid,
+        account_id=account.id,
+        type='expense',
+        amount=parts[0],
+        category=cat_clean,
+        description=f'{base_label} (Taksit 1/{installments})'[:200],
+        person_name=person_clean,
+        date=start_date,
+    )
+    account.current_balance -= parts[0]
+    db.session.add(first_txn)
+    db.session.add(account)
+
+    future_payments = []
+    for idx in range(2, installments + 1):
+        due = _add_months_safe(start_date, idx - 1)
+        p = UpcomingPayment(
+            user_id=uid,
+            title=f'{base_label} (Taksit {idx}/{installments})'[:100],
+            amount=parts[idx - 1],
+            due_date=due,
+            status='pending',
+            category=cat_clean,
+            direction='payable',
+            counterparty=(person_clean or account.name)[:100],
+            is_recurring=False,
+        )
+        db.session.add(p)
+        future_payments.append(p)
+
+    db.session.commit()
+    return first_txn, future_payments, parts
+
+
+@api_bp.route('/installments', methods=['POST'])
+def api_create_installments():
+    """Split a credit card / major expense across 2..36 monthly installments."""
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    raw_acc = data.get('account_id')
+    try:
+        acc_id = int(raw_acc)
+    except (TypeError, ValueError):
+        return jsonify(error='valid account_id is required'), 400
+    account = Account.query.filter_by(id=acc_id, user_id=uid).first()
+    if account is None:
+        return jsonify(error='account not found or not yours'), 403
+
+    total_amount = parse_money(data.get('total_amount') or data.get('amount'))
+    if total_amount is None:
+        return jsonify(error='total_amount must be a positive finite number'), 400
+    try:
+        count = int(data.get('installments') or 0)
+    except (TypeError, ValueError):
+        count = 0
+    if count < 2 or count > 36:
+        return jsonify(error='installments must be an integer between 2 and 36'), 400
+
+    raw_date = data.get('start_date') or data.get('date')
+    start_date = _parse_date(raw_date) if raw_date else date.today()
+    if start_date is None:
+        return jsonify(error='invalid start_date format (expected YYYY-MM-DD)'), 400
+
+    first_txn, future_payments, parts = create_installment_plan(
+        uid=uid,
+        account=account,
+        total_amount=total_amount,
+        installments=count,
+        category=(data.get('category') or 'Alışveriş').strip() or 'Alışveriş',
+        description=(data.get('description') or '').strip(),
+        start_date=start_date,
+        person_name=(data.get('person_name') or '').strip(),
+    )
+    return jsonify(
+        ok=True,
+        installments=count,
+        total_amount=float(total_amount),
+        first_installment_amount=float(parts[0]),
+        monthly_amount=float(parts[1]),
+        first_transaction_id=first_txn.id,
+        upcoming_payment_ids=[p.id for p in future_payments],
+    ), 201
 
 
 @api_bp.route('/forecast', methods=['GET'])

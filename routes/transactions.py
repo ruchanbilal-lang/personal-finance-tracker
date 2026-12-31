@@ -369,6 +369,31 @@ def add_transaction():
         else:
             date_obj = date.today()
 
+        try:
+            installments = int(request.form.get('installments') or 1)
+        except (TypeError, ValueError):
+            installments = 1
+
+        if trans_type == 'expense' and 2 <= installments <= 36:
+            from routes.api import create_installment_plan
+            _, _, parts = create_installment_plan(
+                uid=uid,
+                account=account,
+                total_amount=amount,
+                installments=installments,
+                category=category[:50],
+                description=description,
+                start_date=date_obj,
+                person_name=person_name,
+            )
+            flash(
+                f'{installments} taksitli harcama oluşturuldu: ilk taksit ({parts[0]} ₺) işlendi, kalan {installments - 1} taksit Yaklaşan Ödemelere eklendi.',
+                'success',
+            )
+            if request.form.get('save_and_new') == '1':
+                return redirect(url_for('transactions.add_transaction', account_id=account.id, date=date_obj.isoformat()))
+            return redirect(url_for('transactions.list_transactions'))
+
         transaction = Transaction(
             user_id=uid,
             account_id=account.id,
