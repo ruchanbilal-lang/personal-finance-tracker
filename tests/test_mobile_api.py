@@ -388,4 +388,29 @@ def test_public_play_store_privacy_and_account_deletion_pages(app):
     assert r_del_tr.status_code == 200
 
 
+def test_self_hosted_tailwind_and_ios_assets_zero_external_cdn(app):
+    """Web UI must serve self-hosted Tailwind CSS & Chart.js (reliable on iPhone Safari/WhatsApp)."""
+    c = app.test_client()
+
+    for path in ('/login', '/register'):
+        r = c.get(path)
+        assert r.status_code == 200
+        html = r.get_data(as_text=True)
+        assert '/static/tailwind.css' in html
+        assert '/static/chart.umd.min.js' in html
+        assert '/static/apple-touch-icon.png' in html
+        assert 'cdn.tailwindcss.com' not in html
+        assert 'cdn.jsdelivr.net' not in html
+
+    r_css = c.get('/static/tailwind.css')
+    assert r_css.status_code == 200
+    css = r_css.get_data(as_text=True)
+    assert '.hidden{display:none}' in css
+    assert '.bg-gray-900' in css
+
+    assert c.get('/static/chart.umd.min.js').status_code == 200
+    assert c.get('/static/apple-touch-icon.png').status_code == 200
+
+
+
 

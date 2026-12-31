@@ -9,11 +9,14 @@
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icon.svg') }}">
     <meta name="theme-color" content="#1f2937">
     <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Finans Takip">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <!-- Tailwind CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Chart.js CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Self-hosted compiled Tailwind CSS & Chart.js (zero external CDN dependency — reliable on iPhone Safari / WhatsApp WebView) -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20261231">
+    <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
     <!-- Theme & Privacy initialization (no flash of wrong theme or balances) -->
     <script>
       (function(){
@@ -29,6 +32,10 @@
       })();
     </script>
     <style>
+        html { -webkit-text-size-adjust: 100%; }
+        @media (max-width: 768px) {
+            input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
+        }
         .toast { transition: opacity .25s, transform .25s; }
         .toast.hide { opacity: 0; transform: translateY(-8px); }
         canvas { max-height: 100% !important; }

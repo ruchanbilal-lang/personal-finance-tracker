@@ -1,10 +1,11 @@
 // PWA service worker: caches ONLY public static assets (never authenticated
 // financial pages, HTML documents, or /api/* responses).
-const CACHE_NAME = 'fpu-static-v2';
+const CACHE_NAME = 'fpu-static-v3';
 const STATIC_SHELL = [
+  '/static/tailwind.css?v=20261231',
+  '/static/chart.umd.min.js',
   '/static/icon.svg',
-  'https://cdn.tailwindcss.com',
-  'https://cdn.jsdelivr.net/npm/chart.js',
+  '/static/apple-touch-icon.png',
 ];
 
 function isCacheableAsset(request) {
@@ -13,7 +14,7 @@ function isCacheableAsset(request) {
   if (url.origin === self.location.origin) {
     return url.pathname.startsWith('/static/') || url.pathname === '/manifest.json';
   }
-  return url.hostname === 'cdn.tailwindcss.com' || url.hostname === 'cdn.jsdelivr.net';
+  return false;
 }
 
 self.addEventListener('install', (event) => {
