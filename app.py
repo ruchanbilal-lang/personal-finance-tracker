@@ -207,36 +207,134 @@ def register():
     return render_template('register.html', errors=errors)
 
 
-def _send_reset_email(to_email: str, token: str) -> bool:
-    """Attempt to send a password-reset email via Flask-Mail.
+def _mail_transport_configured() -> bool:
+    """Return True if at least one outbound email transport is configured."""
+    if os.environ.get('FPU_MAIL_WEBHOOK_URL', '').strip():
+        return True
+    if os.environ.get('FPU_RESEND_API_KEY', '').strip():
+        return True
+    if MAIL_SUPPORTED and current_app.config.get('MAIL_USERNAME'):
+        return True
+    return False
 
-    Returns True on success, False if mail is not configured or sending failed.
-    In all error cases logs the exception but never raises so the reset flow
-    continues (token is still stored in DB).
+
+def _build_reset_email_content(link: str) -> tuple[str, str, str]:
+    """Return (subject, plain_text, html_body) for password reset emails."""
+    subject = "[Finans Takip] Şifre Sıfırlama Bağlantınız"
+    text_body = (
+        "Merhaba,\n\n"
+        "Finans Takip hesabınız için şifre sıfırlama talebi aldık.\n"
+        "Yeni şifrenizi belirlemek için aşağıdaki bağlantıya dokunun:\n\n"
+        f"{link}\n\n"
+        "Bu bağlantı 1 saat boyunca geçerlidir.\n"
+        "Eğer bu talebi siz oluşturmadıysanız bu e-postayı güvenle yok sayabilirsiniz.\n\n"
+        "— Finans Takip"
+    )
+    html_body = (
+        '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;'
+        'max-width:520px;margin:0 auto;padding:24px;background:#111827;color:#f3f4f6;border-radius:14px;">'
+        '<h2 style="margin:0 0 12px;color:#10b981;font-size:20px;">₺ Finans Takip</h2>'
+        '<p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#e5e7eb;">'
+        'Hesabınız için şifre sıfırlama talebi aldık. Yeni şifrenizi belirlemek için aşağıdaki butona dokunun:</p>'
+        f'<p style="margin:22px 0;text-align:center;">'
+        f'<a href="{link}" style="display:inline-block;background:#10b981;color:#ffffff;font-weight:700;'
+        f'text-decoration:none;padding:12px 26px;border-radius:10px;font-size:15px;">Şifremi Sıfırla</a></p>'
+        '<p style="margin:0 0 10px;font-size:12px;color:#9ca3af;word-break:break-all;">'
+        f'Buton çalışmazsa bu bağlantıyı tarayıcıya yapıştırın:<br><a href="{link}" style="color:#34d399;">{link}</a></p>'
+        '<p style="margin:16px 0 0;font-size:12px;color:#6b7280;border-top:1px solid #374151;padding-top:12px;">'
+        'Bu bağlantı 1 saat geçerlidir. Talebi siz yapmadıysanız bu e-postayı dikkate almayın.</p>'
+        '</div>'
+    )
+    return subject, text_body, html_body
+
+
+def _send_reset_email(to_email: str, token: str) -> bool:
+    """Attempt to send a password-reset email using the first configured transport:
+      1. HTTPS Mail Webhook (FPU_MAIL_WEBHOOK_URL + FPU_MAIL_WEBHOOK_SECRET) — works on Render Free port 443 (e.g. Google Apps Script)
+      2. Resend HTTPS API (FPU_RESEND_API_KEY + FPU_EMAIL_FROM)
+      3. SMTP via Flask-Mail (FPU_SMTP_USER + FPU_SMTP_PASS)
+
+    Returns True on success, False otherwise. Never raises so the reset flow continues cleanly.
     """
+    log = logging.getLogger(__name__)
+    base_url = (os.environ.get('FPU_PUBLIC_URL') or request.host_url).rstrip('/')
+    link = f"{base_url}{url_for('auth.reset_password', token=token, _external=False)}"
+    subject, text_body, html_body = _build_reset_email_content(link)
+
+    # 1. HTTPS Mail Webhook (Render Free friendly — Port 443, e.g. Google Apps Script MailApp)
+    webhook_url = os.environ.get('FPU_MAIL_WEBHOOK_URL', '').strip()
+    if webhook_url:
+        try:
+            import requests as _requests
+            payload = {
+                'secret': os.environ.get('FPU_MAIL_WEBHOOK_SECRET', ''),
+                'to': to_email,
+                'subject': subject,
+                'text': text_body,
+                'html': html_body,
+                'name': os.environ.get('FPU_EMAIL_SENDER_NAME', 'Finans Takip'),
+            }
+            resp = _requests.post(webhook_url, json=payload, timeout=15, allow_redirects=True)
+            if resp.status_code == 200:
+                try:
+                    data = resp.json()
+                    if data.get('ok') is True:
+                        log.info("Reset email sent via HTTPS mail webhook to %s", to_email)
+                        return True
+                    log.warning("HTTPS mail webhook returned error for %s: %s", to_email, data.get('error'))
+                    return False
+                except ValueError:
+                    log.warning("HTTPS mail webhook returned non-JSON response (status 200) for %s", to_email)
+                    return False
+            log.warning("HTTPS mail webhook HTTP %s for %s", resp.status_code, to_email)
+            return False
+        except Exception:
+            log.exception("Failed to send reset email via HTTPS mail webhook to %s", to_email)
+            return False
+
+    # 2. Resend HTTPS API (Port 443 — for custom domain deployments)
+    resend_key = os.environ.get('FPU_RESEND_API_KEY', '').strip()
+    if resend_key:
+        try:
+            import requests as _requests
+            sender = os.environ.get('FPU_EMAIL_FROM', 'Finans Takip <onboarding@resend.dev>').strip()
+            resp = _requests.post(
+                'https://api.resend.com/emails',
+                headers={
+                    'Authorization': f'Bearer {resend_key}',
+                    'Content-Type': 'application/json',
+                },
+                json={
+                    'from': sender,
+                    'to': [to_email],
+                    'subject': subject,
+                    'text': text_body,
+                    'html': html_body,
+                },
+                timeout=15,
+            )
+            if 200 <= resp.status_code < 300:
+                log.info("Reset email sent via Resend API to %s", to_email)
+                return True
+            log.warning("Resend API HTTP %s for %s", resp.status_code, to_email)
+            return False
+        except Exception:
+            log.exception("Failed to send reset email via Resend API to %s", to_email)
+            return False
+
+    # 3. Direct SMTP fallback (Flask-Mail)
     if not MAIL_SUPPORTED:
         return False
     try:
         mail = getattr(current_app._get_current_object(), '_mail', None)
         if mail is None or not current_app.config.get('MAIL_USERNAME'):
             return False
-        base_url = request.host_url.rstrip('/')
-        link = f"{base_url}{url_for('auth.reset_password', token=token, _external=False)}"
-        subject = "[Kişisel Finans Takip] Şifre Sıfırlama Talebi"
-        body = (
-            f"Merhaba,\n\n"
-            f"Şifrenizi sıfırlamak için aşağıdaki bağlantıyı kullanın:\n"
-            f"{link}\n\n"
-            f"Bu bağlantı 1 saat geçerlidir. Eğer bu talebi siz yapmadıysanız "
-            f"bu e-postayı görmezden gelebilirsiniz.\n\n"
-            f"--\nKişisel Finans Takip"
-        )
-        msg = Message(subject=subject, recipients=[to_email], body=body)
+        msg = Message(subject=subject, recipients=[to_email], body=text_body, html=html_body)
         mail.send(msg)
-        logging.getLogger(__name__).info("Reset email sent to %s", to_email)
+        log.info("Reset email sent via SMTP to %s", to_email)
         return True
     except Exception:
-        logging.getLogger(__name__).exception("Failed to send reset email to %s", to_email)
+        log.exception("Failed to send reset email via SMTP to %s", to_email)
         return False
 
 
@@ -251,12 +349,13 @@ def forgot_password():
     reset_token = None
     email = None
     submitted = False
+    mail_ready = _mail_transport_configured()
     if request.method == 'POST':
         if _rate_limit_active() and _rate_limited(f"fp:{_client_ip()}"):
             error = 'Çok fazla deneme. Lütfen 5 dakika sonra tekrar deneyin.'
-            return render_template('forgot_password.html', error=error), 429
+            return render_template('forgot_password.html', error=error, mail_ready=mail_ready), 429
         email = request.form.get('email', '').strip()
-        user = User.query.filter_by(email=email).first()
+        user = User.query.filter(db.func.lower(User.email) == email.lower()).first() if email else None
         submitted = True
         if user:
             token = secrets.token_urlsafe(32)
@@ -269,11 +368,14 @@ def forgot_password():
                     and not current_app.config.get('IS_PRODUCTION')
                     and os.environ.get('FPU_EXPOSE_RESET_TOKEN') == '1'):
                 reset_token = token
-        flash('Eğer bu e-posta kayıtlıysa, sıfırlama bağlantısı gönderildi.', 'success')
+        if mail_ready or not current_app.config.get('IS_PRODUCTION'):
+            flash('Eğer bu e-posta kayıtlıysa, sıfırlama bağlantısı gönderildi. Gelen kutunuzu ve spam klasörünüzü kontrol edin.', 'success')
+        else:
+            flash('E-posta gönderim servisi şu an yapılandırılıyor. Acil destek için ruchanbilal@gmail.com adresine yazabilirsiniz.', 'warning')
         return render_template('forgot_password.html', email=email,
-                               reset_token=reset_token, submitted=submitted)
+                               reset_token=reset_token, submitted=submitted, mail_ready=mail_ready)
 
-    return render_template('forgot_password.html', error=error, submitted=False)
+    return render_template('forgot_password.html', error=error, submitted=False, mail_ready=mail_ready)
 
 
 @auth_bp.route('/reset-password/<token>', methods=['GET', 'POST'])

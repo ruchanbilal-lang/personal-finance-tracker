@@ -412,5 +412,40 @@ def test_self_hosted_tailwind_and_ios_assets_zero_external_cdn(app):
     assert c.get('/static/apple-touch-icon.png').status_code == 200
 
 
+def test_forgot_password_https_webhook_and_case_insensitive_email(app, user, monkeypatch):
+    """Forgot-password sends HTML reset link via HTTPS mail webhook & matches case-insensitively."""
+    sent = {}
+
+    class _FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {'ok': True}
+
+    def _fake_post(url, json=None, timeout=None, allow_redirects=None, headers=None):
+        sent['url'] = url
+        sent['json'] = json
+        sent['timeout'] = timeout
+        return _FakeResp()
+
+    import requests
+    monkeypatch.setattr(requests, 'post', _fake_post)
+    monkeypatch.setenv('FPU_MAIL_WEBHOOK_URL', 'https://script.google.com/macros/s/test/exec')
+    monkeypatch.setenv('FPU_MAIL_WEBHOOK_SECRET', 'test-secret-123')
+    monkeypatch.setenv('FPU_PUBLIC_URL', 'https://personal-finance-tracker-gro3.onrender.com')
+
+    c = app.test_client()
+    # Submit uppercase variant (mimics iPhone auto-capitalization)
+    r = c.post('/forgot-password', data={'email': user.email.upper()})
+    assert r.status_code == 200
+    assert sent.get('url') == 'https://script.google.com/macros/s/test/exec'
+    payload = sent['json']
+    assert payload['secret'] == 'test-secret-123'
+    assert payload['to'] == user.email
+    assert 'https://personal-finance-tracker-gro3.onrender.com/reset-password/' in payload['text']
+    assert 'Şifremi Sıfırla' in payload['html']
+
+
+
 
 
