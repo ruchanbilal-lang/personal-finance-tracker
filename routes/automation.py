@@ -49,5 +49,12 @@ def revoke_token(id):
 @automation_bp.route('/privacy')
 @automation_bp.route('/kvkk')
 def privacy():
-    """Public Privacy Policy & KVKK Clarification Notice (draft)."""
+    """Public Privacy Policy & KVKK Clarification Notice (Web + Android Play Store)."""
     return render_template('legal_privacy.html')
+
+
+@automation_bp.route('/account-deletion')
+@automation_bp.route('/hesap-silme')
+def account_deletion():
+    """Public Account & Data Deletion instructions (Google Play Data Deletion Policy)."""
+    return render_template('legal_account_deletion.html')

@@ -1,62 +1,62 @@
 {% extends "base.html" %}
-{% block title %}Gizlilik & KVKK - Kişisel Finans Takip{% endblock %}
+{% block title %}Gizlilik Politikası & KVKK - Finans Takip{% endblock %}
 
 {% block content %}
 <div class="max-w-3xl mx-auto bg-gray-800 border border-gray-700 rounded-xl shadow p-6 sm:p-8 text-sm text-gray-300 leading-relaxed space-y-6">
     <div class="text-center mb-2">
-        <h1 class="text-2xl font-bold text-white">Gizlilik Politikası & KVKK Aydınlatma Metni</h1>
-        <p class="text-xs text-gray-400 mt-1">Son güncelleme: 12/2026 — Taslak metindir; hukuki bağlayıcılık için hukuk müşavirinizle teyit edin.</p>
+        <h1 class="text-2xl font-bold text-white">Gizlilik Politikası &amp; KVKK Aydınlatma Metni</h1>
+        <p class="text-xs text-gray-400 mt-1">Uygulama: <strong>Finans Takip</strong> (Web &amp; Android — <code>com.bilal.finanstakip.finans_mobile</code>) &bull; Son güncelleme: 31.12.2026</p>
     </div>
 
     <section>
-        <h2 class="text-lg font-semibold text-white mb-2">1. Genel İlkeler</h2>
-        <p>Bu uygulama, kişisel finansal verilerinizi yalnızca sizlerin talimatıyla işlemektedir. Verileriniz üçüncü taraflarla pazarlama, reklam veya profil oluşturma amacıyla paylaşılmaz. Uygulama, banka hesap şifrenizi, kart şifrenizi veya herhangi bir şifrelenmemiş hassas kimlik bilgisi toplamaz.</p>
+        <h2 class="text-lg font-semibold text-white mb-2">1. Genel İlkeler ve Geliştirici Bilgisi</h2>
+        <p><strong>Finans Takip</strong>, kişisel gelir-gider, bütçe, kredi kartı taksit ve varlık portföyü verilerinizi yalnızca sizin talimatınızla işleyen bir kişisel finans uygulamasıdır. Verileriniz üçüncü taraf reklam ağları, veri komisyoncuları veya analitik takipçilerle <strong>kesinlikle paylaşılmaz ve satılmaz</strong>. Uygulama; banka giriş şifrenizi, kart PIN/CVC kodunuzu veya tek kullanımlık doğrulama (OTP / 3D Secure) şifrelerinizi hiçbir hâlde toplamaz ve depolamaz.</p>
     </section>
 
     <section>
-        <h2 class="text-lg font-semibold text-white mb-2">2. Toplanan Veriler</h2>
-        <ul class="list-disc list-inside space-y-1">
-            <li>Hesap bilgileri: kullanıcı adı, e-posta adresi ve şifrenin tuzlu, hash'lenmiş formu (Werkzeug security).</li>
-            <li>Finansal veriler: hesap, hareket, bütçe, ödeme, borç, hedef, düzenli işlem ve portföy kayıtları.</li>
-            <li>Otomasyon anahtarları: yalnızca SHA-256 hash'i saklanır; düz API anahtarı bir kez gösterilir, asla depolanmaz.</li>
-        </ul>
-        <p class="text-xs text-gray-400 mt-2">Banka hesap şifreleri, kart CVC kodları ve <strong>OTP / tek kullanımlık doğrulama kodları</strong> hiçbir hâlde depolanmaz. Banka SMS'leri yalnızca otomatik aktarım yapıldığında işlem edilir; güvenlik kodu içeren mesajlar anında reddedilir ve tutulmaz.</p>
-    </section>
-
-    <section>
-        <h2 class="text-lg font-semibold text-white mb-2">3. Veri İşleme Amaçları (KVKK m.5, m.10, m.11)</h2>
-        <p>Verileriniz, hesabın çalışması, bakiye ve raporlamaların üretimi, otomatik SMS / webhook entegrasyonları ve yedekleme amaçlarıyla sınırlı olarak işlenir. Veri işleyen taraf yalnızca siz (verilene sahip) ve uygulama sunucusudur.</p>
-    </section>
-
-    <section>
-        <h2 class="text-lg font-semibold text-white mb-2">4. Haklarınız</h2>
-        <ul class="list-disc list-inside space-y-1">
-            <li><strong>JSON dışa aktarma:</strong> Profil sayfasından tüm hesap, hareket, bütçe, hedef, ödeme ve düzenli işlem verilerinizi tek dosya halinde dilediğiniz zaman indirip başka bir sisteme götürebilirsiniz.</li>
-            <li><strong>Şifre onaylı hesap silme:</strong> Profil → Tehlikeli Bölge'den mevcut şifrenizi girerek hesabınızı ve tüm verilerinizi geri döndürülemez biçimde sildirirsiniz. Silme işlemi veritabanından ilişkisel olarak tamamen kaldırır.</li>
-            <li>Verilerinizin düzeltilmesi, işlenmesinin durdurulması veya anonimleştirilmesi taleplerini destek ekibinize iletebilirsiniz.</li>
+        <h2 class="text-lg font-semibold text-white mb-2">2. Toplanan Veriler ve Kullanım Amaçları (KVKK m.5, m.10)</h2>
+        <ul class="list-disc list-inside space-y-1.5">
+            <li><strong>Hesap bilgileri:</strong> Kullanıcı adı, e-posta adresi ve PBKDF2 + salt ile tek yönlü özetlenmiş (hash) şifre. Düz metin şifre asla saklanmaz.</li>
+            <li><strong>Finansal kayıtlar:</strong> Yalnızca sizin girdiğiniz veya açık rızanızla içe aktardığınız hesaplar, gelir/gider hareketleri, kredi kartı taksitleri, bütçeler, ödeme/borç kayıtları, birikim hedefleri, düzenli işlemler ve portföy varlıkları.</li>
+            <li><strong>Kişisel API anahtarları:</strong> Yalnızca SHA-256 özeti saklanır; ham anahtar oluşturulurken tek sefer gösterilir ve depolanmaz.</li>
         </ul>
     </section>
 
     <section>
-        <h2 class="text-lg font-semibold text-white mb-2">5. Güvenlik Önlemleri</h2>
-        <ul class="list-disc list-inside space-y-1">
-            <li>Tüm şifreler PBKDF2 + salt ile hash'lenir; düz metin asla tutulmaz.</li>
-            <li>Her POST işlemi CSRF token doğrulamasından geçer; API anahtarları yalnızca hash olarak depolanır.</li>
-            <li>Veritabanı erişimleri yalnızca oturumunuza veya sizin API anahtarınıza bağlı kullanıcı kayıtlarına kısıtlıdır (IDOR koruması).</li>
-            <li>CSV dışa aktarımları formül enjeksiyonuna karşı nötralize edilir.</li>
+        <h2 class="text-lg font-semibold text-white mb-2">3. Android Mobil Uygulama İzinleri ve Banka Bildirimi Ayrıştırma</h2>
+        <ul class="list-disc list-inside space-y-1.5">
+            <li><strong><code>INTERNET</code>:</strong> Yalnızca kendi hesabınızla şifreli HTTPS (TLS) üzerinden veri senkronizasyonu ve güncel döviz/altın kuru sorgusu için kullanılır.</li>
+            <li><strong><code>READ_SMS</code> / <code>RECEIVE_SMS</code> / <code>REQUEST_INSTALL_PACKAGES</code> izinleri YOKTUR:</strong> Uygulama SMS gelen kutunuzu okumaz ve arka planda paket kurulumu istemez.</li>
+            <li><strong>İsteğe Bağlı Banka Bildirimi Dinleme (<code>BIND_NOTIFICATION_LISTENER_SERVICE</code>):</strong> Varsayılan olarak kapalıdır. Yalnızca kullanıcının uygulamada açık onay verip Android Bildirim Erişimi ayarını açması ve izin verdiği bankaları seçmesi hâlinde çalışır. <strong>OTP, 3D Secure, doğrulama kodu ve tek kullanımlık şifre içeren her bildirim cihaz içinde anında reddedilir</strong>; sunucuya gönderilmez, kaydedilmez.</li>
+            <li><strong>Ekstre Yükleme ve Paylaşım:</strong> Kullanıcının manuel olarak seçtiği PDF/CSV/Excel ekstreleri veya paylaştığı harcama metinleri yalnızca tutar, tarih ve açıklama çıkarmak için işlenir; ham belge üçüncü taraflarla paylaşılmaz.</li>
         </ul>
     </section>
 
     <section>
-        <h2 class="text-lg font-semibold text-white mb-2">6. Veri Saklama</h2>
-        <p>Veriler yalnızca hesabınız varken saklanır. Hesabı sildiğinizde veya 30 gün içinde yeniden giriş yapmadığınızda (geçici bir politika olarak) oturum çerezleri iptal edilir.</p>
+        <h2 class="text-lg font-semibold text-white mb-2">4. Veri Güvenliği</h2>
+        <ul class="list-disc list-inside space-y-1.5">
+            <li>Tüm veri aktarımı HTTPS (TLS 1.2/1.3) ile şifrelenir; veritabanı bağlantıları TLS zorunludur (Neon PostgreSQL).</li>
+            <li>Mobil cihazda oturum belirteci Android Keystore tabanlı şifreli depolamada (<code>FlutterSecureStorage</code>) saklanır.</li>
+            <li>Tüm veritabanı sorguları yalnızca oturum sahibinin kimliğine kısıtlıdır (IDOR koruması); web formlarında CSRF koruması aktiftir.</li>
+        </ul>
     </section>
 
     <section>
-        <h2 class="text-lg font-semibold text-white mb-2">7. İletişim</h2>
-        <p>Gizlilik ve KVKK başvurularınız için destek kanalımızı kullanın. İlgili talepler en geç 30 gün içinde sonuçlandırılır.</p>
+        <h2 class="text-lg font-semibold text-white mb-2">5. Haklarınız, Veri Taşınabilirliği ve Hesap Silme (KVKK m.11)</h2>
+        <ul class="list-disc list-inside space-y-1.5">
+            <li><strong>Tam JSON Yedek İndirme:</strong> <a href="{{ url_for('profile.index') }}" class="text-emerald-400 underline">Profil</a> sayfasından tüm finansal kayıtlarınızı tek tıkla JSON formatında indirebilirsiniz.</li>
+            <li><strong>Anında Kalıcı Hesap ve Veri Silme:</strong> Hesabınızı ve tüm ilişkili verilerinizi kalıcı olarak silmek için <a href="{{ url_for('automation.account_deletion') }}" class="text-emerald-400 underline font-semibold">Hesap ve Veri Silme</a> sayfasındaki adımları izleyin. Silme işlemi ilişkisel (cascade) olarak anında tamamlanır; hiçbir kişisel veri saklanmaz.</li>
+        </ul>
     </section>
 
-    <p class="text-xs text-gray-500 border-t border-gray-700 pt-4">Bu metin bilgilendirme amaçlı bir taslaktır. Hukuki bağlayıcılığı olması için bir hukuk müşaviri tarafından incelenmelidir.</p>
+    <section>
+        <h2 class="text-lg font-semibold text-white mb-2">6. İletişim</h2>
+        <p>Gizlilik politikası, KVKK başvuruları veya veri silme talepleri için geliştirici e-posta adresi: <a href="mailto:ruchanbilal@gmail.com" class="text-emerald-400 underline">ruchanbilal@gmail.com</a>. Talepler en geç 7 iş günü (yasal üst sınır 30 gün) içinde yanıtlanır.</p>
+    </section>
+
+    <section class="border-t border-gray-700 pt-5 text-xs text-gray-400 space-y-2">
+        <h2 class="text-sm font-semibold text-gray-200">English Summary (Google Play Privacy Policy)</h2>
+        <p><strong>Finans Takip</strong> (<code>com.bilal.finanstakip.finans_mobile</code>) processes personal finance records (accounts, transactions, installments, budgets, goals, portfolio assets) strictly to provide the app's core functionality to the signed-in user. We do <strong>not</strong> sell user data, show third-party ads, or share personal data with third parties. The Android app does <strong>not</strong> request <code>READ_SMS</code> or <code>RECEIVE_SMS</code>; optional bank notification capture is strictly opt-in and rejects all OTP / 3D Secure / verification codes strictly on-device. All traffic is encrypted in transit via HTTPS/TLS. Users may export all data as JSON or permanently delete their account and all associated records at any time via <a href="{{ url_for('automation.account_deletion') }}" class="text-emerald-400 underline">/account-deletion</a> or by emailing <a href="mailto:ruchanbilal@gmail.com" class="text-emerald-400 underline">ruchanbilal@gmail.com</a>.</p>
+    </section>
 </div>
 {% endblock %}

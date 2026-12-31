@@ -365,3 +365,27 @@ def test_app_version_manifest_public_and_env_override(app, monkeypatch):
     assert b2['force_update'] is True
 
 
+def test_public_play_store_privacy_and_account_deletion_pages(app):
+    """Play Store mandatory public unauthenticated /privacy and /account-deletion pages."""
+    c = app.test_client()
+
+    r_priv = c.get('/privacy')
+    assert r_priv.status_code == 200
+    html_priv = r_priv.get_data(as_text=True)
+    assert 'com.bilal.finanstakip.finans_mobile' in html_priv
+    assert 'READ_SMS' in html_priv
+    assert 'ruchanbilal@gmail.com' in html_priv
+    assert '/account-deletion' in html_priv
+
+    r_del = c.get('/account-deletion')
+    assert r_del.status_code == 200
+    html_del = r_del.get_data(as_text=True)
+    assert 'com.bilal.finanstakip.finans_mobile' in html_del
+    assert '/profile' in html_del
+    assert 'ruchanbilal@gmail.com' in html_del
+
+    r_del_tr = c.get('/hesap-silme')
+    assert r_del_tr.status_code == 200
+
+
+
