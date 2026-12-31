@@ -1502,7 +1502,10 @@ def api_issue_token():
     device_name = (data.get('device_name') or 'Mobil Uygulama').strip()[:80] or 'Mobil Uygulama'
     if not username or not password:
         return jsonify(error='username and password are required'), 400
-    user = User.query.filter_by(username=username).first()
+    ident = username.lower()
+    user = User.query.filter(
+        (db.func.lower(User.username) == ident) | (db.func.lower(User.email) == ident)
+    ).first()
     if not user or not user.check_password(password):
         return jsonify(error='invalid credentials'), 401
 
@@ -1650,22 +1653,24 @@ def api_register():
 
     data = request.get_json(silent=True) or {}
     username = (data.get('username') or '').strip()
-    email = (data.get('email') or '').strip()
+    email = (data.get('email') or '').strip().lower()
     password = data.get('password') or ''
     device_name = (data.get('device_name') or 'Mobil Uygulama').strip()[:80] or 'Mobil Uygulama'
     create_default = bool(data.get('create_default_account', True))
 
     if not username or not email or not password:
         return jsonify(error='username, email and password are required'), 400
-    if len(username) < 3 or len(username) > 80:
-        return jsonify(error='username must be between 3 and 80 characters'), 400
+    from app import validate_username
+    uname_err = validate_username(username)
+    if uname_err:
+        return jsonify(error=uname_err), 400
     if '@' not in email or '.' not in email.split('@')[-1]:
         return jsonify(error='valid email is required'), 400
     if len(password) < 6:
         return jsonify(error='password must be at least 6 characters'), 400
-    if User.query.filter_by(username=username).first():
+    if User.query.filter(db.func.lower(User.username) == username.lower()).first():
         return jsonify(error='Bu kullanıcı adı zaten alınmış'), 409
-    if User.query.filter_by(email=email).first():
+    if User.query.filter(db.func.lower(User.email) == email).first():
         return jsonify(error='Bu e-posta adresi zaten kayıtlı'), 409
 
     user = User(username=username, email=email)

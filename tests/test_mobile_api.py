@@ -446,6 +446,54 @@ def test_forgot_password_https_webhook_and_case_insensitive_email(app, user, mon
     assert 'Şifremi Sıfırla' in payload['html']
 
 
+def test_username_validation_rejects_turkish_and_spaces_and_allows_flexible_login(app):
+    """Reject non-ASCII usernames like 'Hakkı' on web & mobile; allow case-insensitive username/email login."""
+    c = app.test_client()
+
+    for bad_name in ('Hakkı', 'ali veli', 'şükrü', 'ab', 'user@name'):
+        r_web = c.post('/register', data={
+            'username': bad_name,
+            'email': 'bad@example.com',
+            'password': 'password123',
+            'confirm': 'password123',
+        })
+        assert r_web.status_code == 200
+        assert 'Türkçe karakter' in r_web.get_data(as_text=True) or '3 ile 30 karakter' in r_web.get_data(as_text=True)
+
+        r_api = c.post('/api/auth/register', json={
+            'username': bad_name,
+            'email': 'bad@example.com',
+            'password': 'password123',
+        })
+        assert r_api.status_code == 400
+
+    # Valid ASCII registration succeeds
+    ok_reg = c.post('/api/auth/register', json={
+        'username': 'hakki_34',
+        'email': 'Hakki@Example.com',
+        'password': 'password123',
+    })
+    assert ok_reg.status_code == 201
+
+    # Case-variant duplicate username rejected
+    dup_case = c.post('/api/auth/register', json={
+        'username': 'HAKKI_34',
+        'email': 'other_hakki@example.com',
+        'password': 'password123',
+    })
+    assert dup_case.status_code == 409
+
+    # Login works with uppercase username OR email (web & mobile API)
+    tok_upper = c.post('/api/auth/token', json={'username': 'HAKKI_34', 'password': 'password123'})
+    assert tok_upper.status_code == 201
+    tok_email = c.post('/api/auth/token', json={'username': 'hakki@example.com', 'password': 'password123'})
+    assert tok_email.status_code == 201
+
+    web_email = c.post('/login', data={'username': 'hakki@example.com', 'password': 'password123'})
+    assert web_email.status_code == 302
+
+
+
 
 
 

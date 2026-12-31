@@ -1,6 +1,7 @@
 import hmac
 import logging
 import os
+import re
 import secrets
 import time
 import urllib.parse
@@ -144,6 +145,21 @@ def _get_csrf_token():
     return token
 
 
+_USERNAME_RE = re.compile(r'^[a-zA-Z0-9._-]{3,30}$')
+
+
+def validate_username(username: str):
+    """Return a Turkish validation error string if username is invalid, else None."""
+    if not username or len(username) < 3 or len(username) > 30:
+        return 'Kullanıcı adı 3 ile 30 karakter arasında olmalıdır.'
+    if not _USERNAME_RE.match(username):
+        return (
+            'Kullanıcı adı yalnızca İngilizce harf (a-z), rakam (0-9), nokta (.), '
+            'tire (-) ve alt çizgi (_) içerebilir; Türkçe karakter ve boşluk kullanılamaz.'
+        )
+    return None
+
+
 @auth_bp.route('/login', methods=['GET', 'POST'])
 def login():
     if session.get('user_id'):
@@ -153,9 +169,17 @@ def login():
         if _rate_limit_active() and _rate_limited(_client_ip()):
             error = 'Çok fazla deneme. Lütfen 5 dakika sonra tekrar deneyin.'
         else:
-            username = request.form.get('username', '').strip()
+            raw_ident = request.form.get('username', '').strip()
             password = request.form.get('password', '')
-            user = User.query.filter_by(username=username).first()
+            ident = raw_ident.lower()
+            user = (
+                User.query.filter(
+                    (db.func.lower(User.username) == ident)
+                    | (db.func.lower(User.email) == ident)
+                ).first()
+                if ident
+                else None
+            )
             if user and user.check_password(password):
                 session.clear()
                 session.permanent = True
@@ -183,19 +207,24 @@ def register():
             errors.append('Çok fazla deneme. Lütfen 5 dakika sonra tekrar deneyin.')
             return render_template('register.html', errors=errors), 429
         username = request.form.get('username', '').strip()
-        email = request.form.get('email', '').strip()
+        email = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '')
         confirm = request.form.get('confirm', '')
 
+        uname_err = validate_username(username) if username else None
         if not username or not email or not password:
             errors.append('Tüm alanlar zorunludur')
+        elif uname_err:
+            errors.append(uname_err)
+        elif '@' not in email or '.' not in email.split('@')[-1]:
+            errors.append('Geçerli bir e-posta adresi girin')
         elif len(password) < 6:
             errors.append('Şifre en az 6 karakter olmalı')
         elif password != confirm:
             errors.append('Şifreler eşleşmiyor')
-        elif User.query.filter_by(username=username).first():
+        elif User.query.filter(db.func.lower(User.username) == username.lower()).first():
             errors.append('Bu kullanıcı adı zaten alınmış')
-        elif User.query.filter_by(email=email).first():
+        elif User.query.filter(db.func.lower(User.email) == email).first():
             errors.append('Bu e-posta adresi zaten kayıtlı')
         else:
             new_user = User(username=username, email=email)
