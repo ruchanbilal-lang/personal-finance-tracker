@@ -1,0 +1,21 @@
+name: Keep Render Warm (7/24)
+
+on:
+  schedule:
+    # Ping every 10 minutes so Render Free tier stays warm for mobile & iPhone users
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    name: Health Check Ping
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Wake / Keep-Alive Render API
+        run: |
+          status=$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 65 --retry 2 https://personal-finance-tracker-gro3.onrender.com/api/health)
+          echo "HTTP $status — $(cat /tmp/health.json)"
+          test "$status" -eq 200
