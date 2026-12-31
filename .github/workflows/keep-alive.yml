@@ -2,8 +2,8 @@ name: Keep Render Warm (7/24)
 
 on:
   schedule:
-    # Ping every 10 minutes so Render Free tier stays warm for mobile & iPhone users
-    - cron: '*/10 * * * *'
+    # Ping every 5 minutes so Render Free tier stays warm even with GitHub cron jitter
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 permissions: {}
