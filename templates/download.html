@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}İndir &amp; Başla — Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto py-4 space-y-6">
+    <!-- Hero -->
+    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 md:p-8 text-center shadow-xl">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-green-900/40 border border-green-600/50 text-green-300 text-xs font-semibold mb-3">
+            <span>₺ Finans Takip</span>
+            <span>·</span>
+            <span>v{{ app_version }} · Ücretsiz &amp; Reklamsız</span>
+        </div>
+        <h1 class="text-2xl md:text-4xl font-bold text-white mb-3">
+            Gelir, Gider, Kart Taksiti ve Altın/Döviz Portföyün Tek Yerde
+        </h1>
+        <p class="text-gray-400 text-sm md:text-base max-w-2xl mx-auto">
+            Android, iPhone ve bilgisayardan <strong>aynı hesapla</strong> anında eşzamanlı kullanın.
+            Banka şifresi istemez, reklam göstermez, verileriniz yalnızca size aittir.
+        </p>
+
+        <!-- Device auto-detection pill -->
+        <p id="device-hint" class="hidden mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-900/40 border border-blue-600/50 text-blue-200 text-xs font-medium"></p>
+
+        <div class="mt-5 flex flex-wrap items-center justify-center gap-3">
+            <a href="{{ url_for('auth.register') }}"
+               class="px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-semibold text-sm transition shadow">
+                Ücretsiz Hesap Oluştur
+            </a>
+            <a href="{{ url_for('auth.login') }}"
+               class="px-5 py-2.5 rounded-xl bg-gray-700 hover:bg-gray-600 text-white font-semibold text-sm border border-gray-600 transition">
+                Giriş Yap
+            </a>
+        </div>
+    </div>
+
+    <!-- Platform Cards (reordered automatically by JS for Android / iPhone) -->
+    <div id="platform-cards" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Android Card -->
+        <section id="dl-android-card" class="bg-gray-800 border border-gray-700 rounded-2xl p-6 flex flex-col justify-between shadow-lg">
+            <div>
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                        <span>🤖</span><span>Android Uygulaması</span>
+                    </h2>
+                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-semibold">v{{ app_version }}</span>
+                </div>
+                <p class="text-gray-400 text-sm mb-4">
+                    Çevrimdışı önbellekle anında açılış, 27 Türk bankası &amp; fintek bildirim ayrıştırma (isteğe bağlı, SMS izni yok) ve tek dokunuşla güncelleme.
+                </p>
+
+                <a href="{{ apk_url }}"
+                   class="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-semibold text-sm transition shadow">
+                    <span>⬇ Android İndir (Önerilen · 18,4 MB)</span>
+                </a>
+
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
+                    <a href="{{ apk_url_armv7 }}" class="text-blue-400 hover:text-blue-300 underline">
+                        Eski 32-bit Android (armv7 · 16,3 MB)
+                    </a>
+                    <a href="{{ releases_url }}" target="_blank" rel="noopener" class="hover:text-gray-200 underline">
+                        Tüm sürümler
+                    </a>
+                </div>
+
+                <details class="mt-4 bg-gray-900/60 border border-gray-700 rounded-xl p-3 text-xs text-gray-300">
+                    <summary class="cursor-pointer font-semibold text-white">İlk kurulum ipucu (3 adım)</summary>
+                    <ol class="list-decimal list-inside mt-2 space-y-1 text-gray-400">
+                        <li>İnen <code class="text-gray-200">FinansTakip-Android-arm64.apk</code> dosyasına dokunun.</li>
+                        <li>Telefon sorarsa <strong>"Bu kaynaktan izin ver"</strong> seçeneğini açın.</li>
+                        <li>Play Protect uyarısı çıkarsa <strong>"Diğer ayrıntılar → Yine de yükle"</strong> deyin (kalıcı imzalıdır, yalnızca <code>INTERNET</code> izni ister).</li>
+                    </ol>
+                </details>
+            </div>
+        </section>
+
+        <!-- iPhone / iPad & Web Card -->
+        <section id="dl-ios-card" class="bg-gray-800 border border-gray-700 rounded-2xl p-6 flex flex-col justify-between shadow-lg">
+            <div>
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                        <span>📱</span><span>iPhone / iPad &amp; Web</span>
+                    </h2>
+                    <span class="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-xs font-semibold">Kurulumsuz</span>
+                </div>
+                <p class="text-gray-400 text-sm mb-4">
+                    iPhone'da App Store beklemeden Safari üzerinden ana ekranınıza ekleyip gerçek uygulama gibi tam ekran kullanabilirsiniz.
+                </p>
+
+                <a href="{{ url_for('auth.login') }}"
+                   class="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition shadow">
+                    <span>🚀 iPhone / Web Uygulamasını Aç</span>
+                </a>
+
+                <div class="mt-4 bg-gray-900/60 border border-gray-700 rounded-xl p-3.5 text-xs space-y-1.5">
+                    <p class="font-semibold text-white">iPhone'da Ana Ekrana Ekleme (2 adım):</p>
+                    <ol class="list-decimal list-inside space-y-1 text-gray-400">
+                        <li>Bu sayfayı <strong>Safari</strong> ile açın ve alttaki <strong>Paylaş (↑)</strong> butonuna dokunun.</li>
+                        <li><strong>"Ana Ekrana Ekle"</strong> → <strong>"Ekle"</strong> deyin; uygulama simgesi ana ekranınıza gelir.</li>
+                    </ol>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Why Finans Takip? 6 Feature Cards -->
+    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-6 shadow-lg">
+        <h2 class="text-lg font-bold text-white mb-4">Neler Yapabilirsiniz?</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
+            <div class="bg-gray-900/50 border border-gray-700/70 rounded-xl p-4">
+                <p class="font-semibold text-white mb-1">💳 2–24 Taksit &amp; Kart Limiti</p>
+                <p class="text-xs text-gray-400">Taksitli alışverişleri kuruşu kuruşuna aylara bölün, kart limit kullanımınızı canlı izleyin.</p>
+            </div>
+            <div class="bg-gray-900/50 border border-gray-700/70 rounded-xl p-4">
+                <p class="font-semibold text-white mb-1">🪙 Canlı Altın &amp; Döviz Portföyü</p>
+                <p class="text-xs text-gray-400">Gram altın, çeyrek altın, USD, EUR ve hisselerinizi tek tıkla güncel kurlarla senkronize edin.</p>
+            </div>
+            <div class="bg-gray-900/50 border border-gray-700/70 rounded-xl p-4">
+                <p class="font-semibold text-white mb-1">⚡ 27 Banka &amp; Ekstre Aktarımı</p>
+                <p class="text-xs text-gray-400">PDF/Excel/CSV banka ekstrelerini veya banka bildirimlerini otomatik ayrıştırın (OTP kodları cihazda engellenir).</p>
+            </div>
+            <div class="bg-gray-900/50 border border-gray-700/70 rounded-xl p-4">
+                <p class="font-semibold text-white mb-1">🎯 Hedefler &amp; Düzenli İşlemler</p>
+                <p class="text-xs text-gray-400">Birikim hedeflerinize katkı ekleyin; maaş, kira ve aboneliklerinizi düzenli kurallarla otomatik yönetin.</p>
+            </div>
+            <div class="bg-gray-900/50 border border-gray-700/70 rounded-xl p-4">
+                <p class="font-semibold text-white mb-1">📈 Nakit Akışı &amp; Kredi Hesaplama</p>
+                <p class="text-xs text-gray-400">30/60/90 günlük nakit sıkışıklığı tahmini ve KKDF + BSMV dahil Türkiye kredi/erken ödeme hesaplayıcı.</p>
+            </div>
+            <div class="bg-gray-900/50 border border-gray-700/70 rounded-xl p-4">
+                <p class="font-semibold text-white mb-1">🔒 Reklamsız &amp; KVKK Uyumlu</p>
+                <p class="text-xs text-gray-400">Üçüncü taraf takipçi yok; tüm verilerinizi tek tıkla JSON/CSV yedekleyebilir veya hesabınızı kalıcı silebilirsiniz.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+  (function () {
+    var ua = navigator.userAgent || '';
+    var isAndroid = /Android/i.test(ua);
+    var isIos = /iPad|iPhone|iPod/i.test(ua) && !window.MSStream;
+    var hint = document.getElementById('device-hint');
+    var grid = document.getElementById('platform-cards');
+    var androidCard = document.getElementById('dl-android-card');
+    var iosCard = document.getElementById('dl-ios-card');
+    if (isAndroid && hint && androidCard) {
+      hint.textContent = '✓ Cihazınız Android olarak algılandı — aşağıdaki yeşil butondan hemen indirebilirsiniz.';
+      hint.classList.remove('hidden');
+      androidCard.classList.add('ring-2', 'ring-green-500');
+    } else if (isIos && hint && iosCard && grid) {
+      hint.textContent = '✓ Cihazınız iPhone / iPad olarak algılandı — kurulum dosyası gerekmez, Safari üzerinden hemen kullanabilirsiniz.';
+      hint.classList.remove('hidden');
+      iosCard.classList.add('ring-2', 'ring-blue-500');
+      grid.insertBefore(iosCard, androidCard);
+    }
+  })();
+</script>
+{% endblock %}

@@ -602,6 +602,20 @@ def test_mobile_account_management_delete_password_email_export_and_root_assets(
     assert c.get('/api/auth/me', headers=headers).status_code == 401
 
 
+def test_public_unified_download_landing_page(app):
+    """Unified /indir and /download page works publicly for Android, iPhone, and Desktop."""
+    c = app.test_client()
+    for path in ('/indir', '/download'):
+        r = c.get(path)
+        assert r.status_code == 200
+        html = r.get_data(as_text=True)
+        assert 'v1.2.0' in html
+        assert 'FinansTakip-Android-arm64.apk' in html
+        assert 'FinansTakip-Android-armv7.apk' in html
+        assert 'Ana Ekrana Ekle' in html
+        assert '/static/tailwind.css' in html
+
+
 
 
 

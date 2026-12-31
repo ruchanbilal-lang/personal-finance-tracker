@@ -58,3 +58,30 @@ def privacy():
 def account_deletion():
     """Public Account & Data Deletion instructions (Google Play Data Deletion Policy)."""
     return render_template('legal_account_deletion.html')
+
+
+@automation_bp.route('/indir')
+@automation_bp.route('/download')
+def download_app():
+    """Unified smart download & onboarding landing page for Android, iPhone (PWA), and Desktop."""
+    import os
+    app_version = os.environ.get('FPU_MOBILE_VERSION', '1.2.0').strip() or '1.2.0'
+    apk_url = os.environ.get(
+        'FPU_MOBILE_APK_URL',
+        'https://github.com/ruchanbilal-lang/personal-finance-tracker/releases/latest/download/FinansTakip-Android-arm64.apk',
+    ).strip()
+    apk_url_armv7 = os.environ.get(
+        'FPU_MOBILE_APK_URL_ARMV7',
+        'https://github.com/ruchanbilal-lang/personal-finance-tracker/releases/latest/download/FinansTakip-Android-armv7.apk',
+    ).strip()
+    releases_url = os.environ.get(
+        'FPU_MOBILE_RELEASES_URL',
+        'https://github.com/ruchanbilal-lang/personal-finance-tracker/releases/latest',
+    ).strip()
+    return render_template(
+        'download.html',
+        app_version=app_version,
+        apk_url=apk_url,
+        apk_url_armv7=apk_url_armv7,
+        releases_url=releases_url,
+    )

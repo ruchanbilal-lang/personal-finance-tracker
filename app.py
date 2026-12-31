@@ -771,7 +771,7 @@ def create_app(database_uri=None, engine_options=None):
     @app.route('/robots.txt')
     def robots_txt():
         return Response(
-            "User-agent: *\nAllow: /login\nAllow: /register\nAllow: /privacy\nAllow: /account-deletion\nDisallow: /api/\n",
+            "User-agent: *\nAllow: /indir\nAllow: /download\nAllow: /login\nAllow: /register\nAllow: /privacy\nAllow: /account-deletion\nDisallow: /api/\n",
             mimetype='text/plain; charset=utf-8',
         )
 
