@@ -29,6 +29,7 @@ from routes.categories import categories_bp
 from routes.calendar_view import calendar_bp
 from routes.assets import assets_bp
 from routes.automation import automation_bp
+from routes.assistant import assistant_bp
 
 try:
     from dotenv import load_dotenv
@@ -557,6 +558,7 @@ def create_app(database_uri=None, engine_options=None):
     app.register_blueprint(calendar_bp, url_prefix='/calendar')
     app.register_blueprint(assets_bp, url_prefix='/assets')
     app.register_blueprint(automation_bp)
+    app.register_blueprint(assistant_bp)
 
     # --- Content-Security-Policy header (production only, dev loosened) ---
     @app.after_request
@@ -626,7 +628,7 @@ def create_app(database_uri=None, engine_options=None):
     # Protect all data routes
     protected_prefixes = (
         '/accounts', '/transactions', '/payments', '/debts', '/budgets',
-        '/discounts', '/receipts', '/profile', '/goals', '/reports', '/recurring', '/tools', '/categories', '/calendar', '/assets', '/automation',
+        '/discounts', '/receipts', '/profile', '/goals', '/reports', '/recurring', '/tools', '/categories', '/calendar', '/assets', '/automation', '/asistan', '/assistant',
     )
     protected_rules = ['/']
 

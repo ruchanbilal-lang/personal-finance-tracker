@@ -16,6 +16,7 @@
 <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <div class="flex flex-wrap items-center gap-2">
         <a href="{{ url_for('transactions.add_transaction') }}" class="bg-green-600 hover:bg-green-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">+ Gelir / Gider</a>
+        <a href="{{ url_for('assistant.assistant_page') }}" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">🎙️ Sesli Asistan</a>
         {% if has_multiple_accounts %}
         <a href="{{ url_for('accounts.transfer') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">⇄ Transfer</a>
         {% endif %}

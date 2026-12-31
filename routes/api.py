@@ -70,11 +70,11 @@ def health():
 def api_app_version():
     """Public mobile app version manifest for in-app update checks."""
     import os
-    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.2.0').strip() or '1.2.0'
+    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.3.0').strip() or '1.3.0'
     try:
-        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '5'))
+        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '6'))
     except ValueError:
-        latest_build = 5
+        latest_build = 6
     try:
         min_build = int(os.environ.get('FPU_MOBILE_MIN_BUILD', '1'))
     except ValueError:
@@ -94,7 +94,7 @@ def api_app_version():
     ).strip()
     release_notes = os.environ.get(
         'FPU_MOBILE_RELEASE_NOTES',
-        'Uygulama içi hesap silme & şifre/e-posta yönetimi, Birikim Hedefleri, Düzenli İşlemler, geliştirilmiş banka bildirim ayrıştırıcı, 32-bit/64-bit akıllı güncelleme ve güvenlik iyileştirmeleri.',
+        'Yeni: Uygulama içi 0 ₺ Türkçe Sesli & Yazılı Akıllı Asistan! Söyle veya yaz, gelir/gider/transfer anında işlensin + canlı bakiye/harcama soruları ve tek tık Geri Al.',
     ).strip()
     return jsonify(
         platform='android',

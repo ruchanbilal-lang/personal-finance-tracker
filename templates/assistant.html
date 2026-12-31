@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Akıllı Asistan (Sesli &amp; Yazılı) — Kişisel Finans Takip{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-4">
+    <!-- Header Card -->
+    <div class="bg-gray-800 border border-gray-700/70 rounded-2xl p-4 sm:p-5 shadow">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-xl sm:text-2xl font-bold text-white">🎙️ Akıllı Finans Asistanı</h1>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-semibold">0 ₺ · Anlık</span>
+                </div>
+                <p class="text-xs sm:text-sm text-gray-400 mt-1">
+                    Mikrofona basıp söyle veya tek cümle yaz — tutar, kategori, tarih ve hesabını otomatik ayırsın.
+                </p>
+            </div>
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-gray-900/70 border border-gray-700 cursor-pointer select-none">
+                <input id="assistant-auto-commit" type="checkbox" class="w-4 h-4 accent-emerald-500 rounded">
+                <span class="text-xs font-medium text-gray-200">Otomatik Kaydet</span>
+            </label>
+        </div>
+
+        {% if not accounts %}
+        <div class="mt-3 p-3 rounded-xl bg-yellow-900/40 border border-yellow-600/60 text-xs text-yellow-200 flex flex-wrap items-center justify-between gap-2">
+            <span>⚠️ Kayıt ekleyebilmek için önce bir hesap oluşturmalısın.</span>
+            <a href="{{ url_for('accounts.add_account') }}" class="px-3 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white font-semibold">+ Hesap Ekle</a>
+        </div>
+        {% endif %}
+
+        <!-- Quick Example Chips -->
+        <div class="mt-3 flex flex-wrap gap-1.5" id="assistant-examples">
+            <button type="button" data-sample="Bugün markette 100 TL harcadım"
+                    class="assistant-chip text-xs px-2.5 py-1.5 rounded-full bg-gray-700/80 hover:bg-gray-600 text-gray-200 border border-gray-600/60 transition">
+                🛒 Markette 100 TL harcadım
+            </button>
+            <button type="button" data-sample="Bugün çekim işinden 10.000 TL kazandım"
+                    class="assistant-chip text-xs px-2.5 py-1.5 rounded-full bg-gray-700/80 hover:bg-gray-600 text-gray-200 border border-gray-600/60 transition">
+                💼 İşten 10.000 TL kazandım
+            </button>
+            <button type="button" data-sample="Dün 250 TL benzin aldım"
+                    class="assistant-chip text-xs px-2.5 py-1.5 rounded-full bg-gray-700/80 hover:bg-gray-600 text-gray-200 border border-gray-600/60 transition">
+                ⛽ Dün 250 TL benzin
+            </button>
+            <button type="button" data-sample="Bu ay ne kadar harcadım?"
+                    class="assistant-chip text-xs px-2.5 py-1.5 rounded-full bg-blue-900/40 hover:bg-blue-900/60 text-blue-200 border border-blue-600/50 transition">
+                📊 Bu ay ne kadar harcadım?
+            </button>
+            <button type="button" data-sample="Bakiyem ne kadar?"
+                    class="assistant-chip text-xs px-2.5 py-1.5 rounded-full bg-blue-900/40 hover:bg-blue-900/60 text-blue-200 border border-blue-600/50 transition">
+                💰 Bakiyem ne kadar?
+            </button>
+        </div>
+    </div>
+
+    <!-- Chat Stream -->
+    <div id="assistant-chat"
+         class="bg-gray-800 border border-gray-700/70 rounded-2xl p-4 space-y-3 min-h-[280px] max-h-[55vh] overflow-y-auto shadow">
+        <div class="flex items-start gap-2.5">
+            <div class="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center text-sm font-bold shrink-0">₺</div>
+            <div class="bg-gray-900/70 border border-gray-700 rounded-2xl px-3.5 py-2.5 text-sm text-gray-200 max-w-[90%] space-y-1">
+                <p class="font-semibold text-white">Merhaba! Ben Finans Asistanın.</p>
+                <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
+                    Alttaki <strong>Mikrofon</strong> butonuna basıp konuşabilir veya tek satır yazabilirsin.
+                    Birden fazla harcamayı tek cümlede de söyleyebilirsin:
+                    <em>"Markete 450 TL, kahveye 120 TL harcadım"</em>.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live Voice Status Bar -->
+    <div id="assistant-voice-status"
+         class="hidden bg-emerald-900/40 border border-emerald-600/60 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-emerald-200 flex items-center justify-between gap-2">
+        <span id="assistant-voice-text">🎙️ Dinliyorum… Konuşmayı bitirince otomatik işlenecek.</span>
+        <button type="button" id="assistant-voice-stop"
+                class="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shrink-0">
+            Durdur
+        </button>
+    </div>
+
+    <!-- Input Dock -->
+    <form id="assistant-form" class="bg-gray-800 border border-gray-700/70 rounded-2xl p-3 shadow">
+        <div class="flex items-center gap-2">
+            <button type="button" id="assistant-mic-btn"
+                    title="Sesli Komut Ver (Türkçe)"
+                    aria-label="Sesli komut ver"
+                    class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xl shadow active:scale-95 transition shrink-0">
+                🎙️
+            </button>
+            <input id="assistant-input" type="text" autocomplete="off"
+                   placeholder="Örn: Bugün 100 TL market harcadım..."
+                   class="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded-xl px-3.5 py-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-500">
+            <button type="submit" id="assistant-send-btn"
+                    class="px-4 h-12 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition shrink-0">
+                Gönder
+            </button>
+        </div>
+        <p id="assistant-speech-hint" class="mt-2 text-[11px] text-gray-400 px-1">
+            İpucu: "Otomatik Kaydet" kapalıyken önce önizleme kartı açılır; açıkken söylediklerin anında kaydedilir (her kayıtta <strong>Geri Al</strong> butonu çıkar).
+        </p>
+    </form>
+</div>
+
+<script id="assistant-bootstrap" type="application/json">
+{{ {
+    "parseUrl": url_for('assistant.api_assistant_parse'),
+    "commitUrl": url_for('assistant.api_assistant_commit'),
+    "undoUrl": url_for('assistant.api_assistant_undo'),
+    "accounts": accounts | map(attribute='id') | list,
+    "accountObjs": accounts_json if accounts_json is defined else [],
+    "expenseCategories": expense_categories,
+    "incomeCategories": income_categories
+} | tojson }}
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.__FPU_ASSISTANT_ACCOUNTS = [
+  {% for acc in accounts %}
+  {id: {{ acc.id }}, name: {{ acc.name | tojson }}, type: {{ acc.type | tojson }}, is_default: {{ 'true' if acc.is_default else 'false' }}}{% if not loop.last %},{% endif %}
+  {% endfor %}
+];
+</script>
+<script src="{{ url_for('static', filename='assistant.js') }}?v=20261231a"></script>
+{% endblock %}

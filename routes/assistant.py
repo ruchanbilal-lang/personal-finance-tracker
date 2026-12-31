@@ -1,0 +1,516 @@
+"""In-app 0-cost Turkish Voice & Text Smart Assistant blueprint.
+
+Routes:
+  GET  /asistan              -> Web / iPhone interactive assistant page (also /assistant)
+  POST /api/assistant/parse  -> Parse Turkish voice/text command (query OR transaction preview OR auto_commit)
+  POST /api/assistant/commit -> Atomically save 1+ reviewed transactions / transfers
+  POST /api/assistant/undo   -> Undo just-saved transactions and restore account balances
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from typing import Any, Dict, List
+
+from flask import Blueprint, jsonify, render_template, request, session
+from sqlalchemy import func
+
+from models import Account, Asset, Transaction, UpcomingPayment, db, to_money
+from routes._helpers import default_account, parse_money, resolve_request_user_id
+from services.assistant_parser import format_tl, parse_assistant_command, tr_today
+
+assistant_bp = Blueprint('assistant', __name__)
+
+DEFAULT_EXPENSE_CATEGORIES = [
+    'Market', 'Yemek', 'Akaryakıt', 'Ulaşım', 'Faturalar', 'Kira',
+    'Sağlık', 'Alışveriş', 'Eğlence', 'Eğitim', 'Borç', 'Genel',
+]
+DEFAULT_INCOME_CATEGORIES = [
+    'Maaş', 'Ek Gelir', 'Gelen Transfer', 'İade', 'Yatırım Geliri', 'Genel',
+]
+
+
+def _user_accounts(uid: int) -> List[Account]:
+    return (
+        Account.query.filter_by(user_id=uid)
+        .order_by(Account.is_default.desc(), Account.id.asc())
+        .all()
+    )
+
+
+def _user_custom_categories(uid: int) -> List[str]:
+    rows = (
+        db.session.query(Transaction.category)
+        .filter_by(user_id=uid)
+        .distinct()
+        .limit(80)
+        .all()
+    )
+    return [r[0] for r in rows if r and r[0]]
+
+
+def _answer_query(uid: int, q_intent: Dict[str, str]) -> Dict[str, Any]:
+    """Compute a live, factual Turkish response directly from the user's DB."""
+    today = tr_today()
+    scope = q_intent.get('scope', 'month')
+    metric = q_intent.get('metric', 'summary')
+
+    accounts = _user_accounts(uid)
+    total_balance = sum((to_money(a.current_balance) for a in accounts), Decimal('0.00'))
+
+    if metric == 'balance':
+        assets = Asset.query.filter_by(user_id=uid).all()
+        total_assets = sum((a.current_value for a in assets), Decimal('0.00'))
+        net_worth = total_balance + total_assets
+        lines = [f"💰 Toplam hesap bakiyen: {format_tl(total_balance)}"]
+        if accounts:
+            acc_bits = [f"{a.name}: {format_tl(a.current_balance)}" for a in accounts[:6]]
+            lines.append("• " + " · ".join(acc_bits))
+        if total_assets > 0:
+            lines.append(f"💎 Portföy değerin: {format_tl(total_assets)} (Net Servet: {format_tl(net_worth)})")
+        return {
+            'reply': '\n'.join(lines),
+            'summary': {
+                'total_balance': float(total_balance),
+                'total_assets': float(total_assets),
+                'net_worth': float(net_worth),
+            },
+        }
+
+    if metric == 'upcoming':
+        upcoming = (
+            UpcomingPayment.query.filter(
+                UpcomingPayment.user_id == uid,
+                UpcomingPayment.status == 'pending',
+            )
+            .order_by(UpcomingPayment.due_date.asc())
+            .limit(5)
+            .all()
+        )
+        if not upcoming:
+            return {
+                'reply': '📅 Bekleyen yaklaşan ödemen veya faturan bulunmuyor.',
+                'summary': {'upcoming_count': 0, 'upcoming_total': 0.0},
+            }
+        total_up = sum((to_money(p.amount) for p in upcoming), Decimal('0.00'))
+        lines = [f"📅 Yaklaşan {len(upcoming)} ödeme var (Toplam {format_tl(total_up)}):"]
+        for p in upcoming:
+            lines.append(f"• {p.due_date.strftime('%d.%m.%Y')} — {p.title}: {format_tl(p.amount)}")
+        return {
+            'reply': '\n'.join(lines),
+            'summary': {'upcoming_count': len(upcoming), 'upcoming_total': float(total_up)},
+        }
+
+    # Date window for income/expense/summary/top_category queries
+    if scope == 'today':
+        start_d, end_d, label = today, today, 'Bugün'
+    elif scope == 'yesterday':
+        y = today - timedelta(days=1)
+        start_d, end_d, label = y, y, 'Dün'
+    elif scope == 'week':
+        start_d, end_d, label = today - timedelta(days=6), today, 'Son 7 günde'
+    elif scope == 'last_month':
+        first_this = today.replace(day=1)
+        end_d = first_this - timedelta(days=1)
+        start_d = end_d.replace(day=1)
+        label = 'Geçen ay'
+    else:
+        start_d, end_d, label = today.replace(day=1), today, 'Bu ay'
+
+    txns = (
+        Transaction.query.filter(
+            Transaction.user_id == uid,
+            Transaction.date >= start_d,
+            Transaction.date <= end_d,
+        ).all()
+    )
+    inc = sum((to_money(t.amount) for t in txns if t.type == 'income'), Decimal('0.00'))
+    exp = sum((to_money(t.amount) for t in txns if t.type == 'expense'), Decimal('0.00'))
+    net = inc - exp
+
+    by_cat: Dict[str, Decimal] = {}
+    for t in txns:
+        if t.type == 'expense':
+            by_cat[t.category] = by_cat.get(t.category, Decimal('0.00')) + to_money(t.amount)
+    top_cats = sorted(by_cat.items(), key=lambda kv: kv[1], reverse=True)
+
+    cat_filter = q_intent.get('category')
+    if cat_filter:
+        cat_exp = sum(
+            (to_money(t.amount) for t in txns if t.type == 'expense' and t.category.lower() == cat_filter.lower()),
+            Decimal('0.00'),
+        )
+        reply = (
+            f"🏷️ {label} {cat_filter} kategorisinde toplam harcaman: {format_tl(cat_exp)} "
+            f"(Tüm giderlerin: {format_tl(exp)})."
+        )
+        return {
+            'reply': reply,
+            'summary': {
+                'scope': scope,
+                'category': cat_filter,
+                'category_expense': float(cat_exp),
+                'expense': float(exp),
+                'total_balance': float(total_balance),
+            },
+        }
+
+    if metric == 'top_category':
+        if not top_cats:
+            reply = f"📊 {label} henüz kayıtlı giderin yok."
+        else:
+            lines = [f"📊 {label} en çok harcadığın kategoriler:"]
+            for cat, amt in top_cats[:4]:
+                lines.append(f"• {cat}: {format_tl(amt)}")
+            reply = '\n'.join(lines)
+    elif metric == 'expense':
+        if exp == 0:
+            reply = f"💸 {label} henüz kayıtlı giderin yok. Toplam bakiyen: {format_tl(total_balance)}."
+        else:
+            top_hint = f" En yüksek kategori: {top_cats[0][0]} ({format_tl(top_cats[0][1])})." if top_cats else ''
+            reply = f"💸 {label} toplam giderin: {format_tl(exp)}.{top_hint} Güncel bakiyen: {format_tl(total_balance)}."
+    elif metric == 'income':
+        reply = f"📈 {label} toplam gelirin: {format_tl(inc)}. Güncel bakiyen: {format_tl(total_balance)}."
+    else:
+        sign = '+' if net >= 0 else ''
+        top_line = f"\n🏆 En çok gider: {top_cats[0][0]} ({format_tl(top_cats[0][1])})" if top_cats else ''
+        reply = (
+            f"📊 {label} Özeti:\n"
+            f"• Gelir: {format_tl(inc)}\n"
+            f"• Gider: {format_tl(exp)}\n"
+            f"• Net: {sign}{format_tl(net)}\n"
+            f"• Toplam Bakiye: {format_tl(total_balance)}{top_line}"
+        )
+
+    return {
+        'reply': reply,
+        'summary': {
+            'scope': scope,
+            'income': float(inc),
+            'expense': float(exp),
+            'net': float(net),
+            'total_balance': float(total_balance),
+            'top_category': top_cats[0][0] if top_cats else None,
+            'top_category_amount': float(top_cats[0][1]) if top_cats else 0.0,
+        },
+    }
+
+
+def _commit_items_for_user(uid: int, raw_items: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Atomically save 1+ income/expense/transfer items for uid and update balances."""
+    accounts = _user_accounts(uid)
+    if not accounts:
+        return {'ok': False, 'error': 'Önce en az bir hesap oluşturmalısın.', 'status': 403}
+
+    accounts_by_id = {a.id: a for a in accounts}
+    fallback = default_account(uid) or accounts[0]
+    today = tr_today()
+
+    saved: List[Dict[str, Any]] = []
+    created_ids: List[int] = []
+
+    try:
+        for item in raw_items[:20]:
+            if not isinstance(item, dict):
+                continue
+            amt = parse_money(item.get('amount'))
+            if amt is None or amt <= 0:
+                continue
+
+            item_type = str(item.get('type') or 'expense').strip().lower()
+            raw_date = str(item.get('date') or '').strip()
+            try:
+                txn_date = datetime.strptime(raw_date[:10], '%Y-%m-%d').date() if raw_date else today
+            except ValueError:
+                txn_date = today
+
+            try:
+                acc_id = int(item.get('account_id')) if item.get('account_id') not in (None, '') else fallback.id
+            except (TypeError, ValueError):
+                acc_id = fallback.id
+            account = accounts_by_id.get(acc_id) or fallback
+
+            if item_type == 'transfer':
+                try:
+                    to_id = int(item.get('to_account_id'))
+                except (TypeError, ValueError):
+                    to_id = None
+                to_account = accounts_by_id.get(to_id) if to_id else None
+                if to_account is None or to_account.id == account.id:
+                    continue
+                desc_base = (str(item.get('description') or '').strip() or f"{account.name} → {to_account.name}")[:160]
+                t_out = Transaction(
+                    user_id=uid,
+                    account_id=account.id,
+                    type='expense',
+                    amount=amt,
+                    category='Transfer',
+                    description=f"Transfer çıkış ({to_account.name}): {desc_base}"[:200],
+                    date=txn_date,
+                )
+                t_in = Transaction(
+                    user_id=uid,
+                    account_id=to_account.id,
+                    type='income',
+                    amount=amt,
+                    category='Transfer',
+                    description=f"Transfer giriş ({account.name}): {desc_base}"[:200],
+                    date=txn_date,
+                )
+                db.session.add(t_out)
+                db.session.add(t_in)
+                account.current_balance = to_money(account.current_balance) - amt
+                to_account.current_balance = to_money(to_account.current_balance) + amt
+                db.session.flush()
+                created_ids.extend([t_out.id, t_in.id])
+                saved.append({
+                    'ids': [t_out.id, t_in.id],
+                    'type': 'transfer',
+                    'amount': float(amt),
+                    'category': 'Transfer',
+                    'account_name': f"{account.name} → {to_account.name}",
+                    'date': txn_date.isoformat(),
+                    'description': desc_base,
+                })
+                continue
+
+            if item_type not in ('income', 'expense'):
+                item_type = 'expense'
+
+            category = (str(item.get('category') or '').strip() or ('Ek Gelir' if item_type == 'income' else 'Genel'))[:50]
+            description = (str(item.get('description') or '').strip() or f"{category} hareketi")[:200]
+
+            txn = Transaction(
+                user_id=uid,
+                account_id=account.id,
+                type=item_type,
+                amount=amt,
+                category=category,
+                description=description,
+                date=txn_date,
+            )
+            db.session.add(txn)
+            if item_type == 'income':
+                account.current_balance = to_money(account.current_balance) + amt
+            else:
+                account.current_balance = to_money(account.current_balance) - amt
+            db.session.flush()
+            created_ids.append(txn.id)
+            saved.append({
+                'id': txn.id,
+                'type': item_type,
+                'amount': float(amt),
+                'category': category,
+                'account_id': account.id,
+                'account_name': account.name,
+                'new_balance': float(account.current_balance),
+                'date': txn_date.isoformat(),
+                'description': description,
+            })
+
+        if not saved:
+            db.session.rollback()
+            return {'ok': False, 'error': 'Kaydedilecek geçerli tutar bulunamadı.', 'status': 400}
+
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return {'ok': False, 'error': 'Hareket kaydedilirken bir hata oluştu.', 'status': 500}
+
+    if len(saved) == 1:
+        s = saved[0]
+        if s['type'] == 'transfer':
+            reply = f"✅ Transfer kaydedildi: {format_tl(s['amount'])} ({s['account_name']})."
+        else:
+            sign = '+' if s['type'] == 'income' else '-'
+            reply = (
+                f"✅ Kaydedildi: {s['category']} · {sign}{format_tl(s['amount'])} "
+                f"({s['account_name']} — Güncel bakiye: {format_tl(s['new_balance'])})."
+            )
+    else:
+        reply = f"✅ {len(saved)} hareket başarıyla kaydedildi ve hesap bakiyelerin güncellendi."
+
+    return {
+        'ok': True,
+        'saved': saved,
+        'transaction_ids': created_ids,
+        'reply': reply,
+        'status': 201,
+    }
+
+
+@assistant_bp.route('/asistan')
+@assistant_bp.route('/assistant')
+def assistant_page():
+    uid = session['user_id']
+    accounts = _user_accounts(uid)
+    return render_template(
+        'assistant.html',
+        accounts=accounts,
+        expense_categories=DEFAULT_EXPENSE_CATEGORIES,
+        income_categories=DEFAULT_INCOME_CATEGORIES,
+    )
+
+
+@assistant_bp.route('/api/assistant/parse', methods=['POST'])
+def api_assistant_parse():
+    uid, _ = resolve_request_user_id()
+    if not uid:
+        return jsonify(error='authentication required'), 401
+
+    body = request.get_json(silent=True) or {}
+    text = str(body.get('text') or '').strip()[:1000]
+    auto_commit = bool(body.get('auto_commit', False))
+
+    accounts = _user_accounts(uid)
+    acc_dicts = [
+        {
+            'id': a.id,
+            'name': a.name,
+            'type': a.type,
+            'is_default': bool(a.is_default),
+            'current_balance': float(a.current_balance),
+        }
+        for a in accounts
+    ]
+    custom_cats = _user_custom_categories(uid)
+    parsed = parse_assistant_command(
+        text=text,
+        accounts=acc_dicts,
+        custom_categories=custom_cats,
+    )
+
+    if parsed['mode'] == 'query':
+        q_res = _answer_query(uid, parsed['query'])
+        return jsonify(
+            ok=True,
+            mode='query',
+            reply=q_res['reply'],
+            summary=q_res['summary'],
+            items=[],
+            committed=False,
+        ), 200
+
+    if parsed['mode'] == 'transaction' and auto_commit and parsed['items']:
+        if not accounts:
+            return jsonify(
+                ok=True,
+                mode='transaction',
+                reply='Hareketi anladım ama önce en az bir hesap eklemelisin.',
+                items=parsed['items'],
+                committed=False,
+                accounts=acc_dicts,
+                categories={
+                    'expense': DEFAULT_EXPENSE_CATEGORIES,
+                    'income': DEFAULT_INCOME_CATEGORIES,
+                },
+            ), 200
+        commit_res = _commit_items_for_user(uid, parsed['items'])
+        if commit_res['ok']:
+            return jsonify(
+                ok=True,
+                mode='transaction',
+                reply=commit_res['reply'],
+                items=parsed['items'],
+                committed=True,
+                saved=commit_res['saved'],
+                transaction_ids=commit_res['transaction_ids'],
+                accounts=[
+                    {
+                        'id': a.id,
+                        'name': a.name,
+                        'type': a.type,
+                        'is_default': bool(a.is_default),
+                        'current_balance': float(a.current_balance),
+                    }
+                    for a in _user_accounts(uid)
+                ],
+                categories={
+                    'expense': DEFAULT_EXPENSE_CATEGORIES,
+                    'income': DEFAULT_INCOME_CATEGORIES,
+                },
+            ), 201
+
+    return jsonify(
+        ok=True,
+        mode=parsed['mode'],
+        reply=parsed['reply'],
+        items=parsed['items'],
+        committed=False,
+        accounts=acc_dicts,
+        categories={
+            'expense': DEFAULT_EXPENSE_CATEGORIES,
+            'income': DEFAULT_INCOME_CATEGORIES,
+        },
+    ), 200
+
+
+@assistant_bp.route('/api/assistant/commit', methods=['POST'])
+def api_assistant_commit():
+    uid, _ = resolve_request_user_id()
+    if not uid:
+        return jsonify(error='authentication required'), 401
+
+    body = request.get_json(silent=True) or {}
+    items = body.get('items')
+    if not isinstance(items, list) or not items:
+        return jsonify(error='Kaydedilecek hareket bulunamadı.'), 400
+
+    res = _commit_items_for_user(uid, items)
+    if not res['ok']:
+        return jsonify(error=res['error']), res['status']
+    return jsonify(
+        ok=True,
+        saved=res['saved'],
+        transaction_ids=res['transaction_ids'],
+        reply=res['reply'],
+    ), 201
+
+
+@assistant_bp.route('/api/assistant/undo', methods=['POST'])
+def api_assistant_undo():
+    """Undo transactions just created by the assistant and restore balances."""
+    uid, _ = resolve_request_user_id()
+    if not uid:
+        return jsonify(error='authentication required'), 401
+
+    body = request.get_json(silent=True) or {}
+    raw_ids = body.get('transaction_ids') or []
+    if not isinstance(raw_ids, list) or not raw_ids:
+        return jsonify(error='Geri alınacak hareket bulunamadı.'), 400
+
+    ids = []
+    for x in raw_ids[:20]:
+        try:
+            ids.append(int(x))
+        except (TypeError, ValueError):
+            pass
+    if not ids:
+        return jsonify(error='Geçersiz hareket kimliği.'), 400
+
+    txns = Transaction.query.filter(
+        Transaction.user_id == uid,
+        Transaction.id.in_(ids),
+    ).all()
+    if not txns:
+        return jsonify(error='Hareket zaten silinmiş veya bulunamadı.'), 404
+
+    try:
+        for txn in txns:
+            acct = Account.query.filter_by(id=txn.account_id, user_id=uid).first()
+            if acct is not None:
+                if txn.type == 'income':
+                    acct.current_balance = to_money(acct.current_balance) - to_money(txn.amount)
+                else:
+                    acct.current_balance = to_money(acct.current_balance) + to_money(txn.amount)
+            db.session.delete(txn)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return jsonify(error='Geri alma sırasında hata oluştu.'), 500
+
+    return jsonify(
+        ok=True,
+        undone_count=len(txns),
+        reply=f"↩️ {len(txns)} kayıt geri alındı ve hesap bakiyen eski hâline döndü.",
+    ), 200
