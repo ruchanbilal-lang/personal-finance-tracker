@@ -16,7 +16,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='apple-touch-icon.png') }}?v=20270101c">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <!-- Self-hosted compiled Tailwind CSS & Chart.js (zero external CDN dependency — reliable on iPhone Safari / WhatsApp WebView) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20270101e">
+    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20270101f">
     <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
     <!-- Theme & Privacy initialization (no flash of wrong theme or balances) -->
     <script>
@@ -83,28 +83,28 @@
          class="fixed bottom-20 md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:w-96 z-50 space-y-2 pointer-events-none"></div>
 
     <nav class="bg-gray-800 border-b border-gray-700/70 sticky top-0 z-40 safe-area-top">
-        <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
+        <div class="max-w-7xl mx-auto px-4 py-2.5 flex items-center gap-2">
             <!-- Brand -->
-            <a href="{{ url_for('dashboard.dashboard') }}" class="font-bold text-green-400 text-lg shrink-0 flex items-center gap-1.5">
+            <a href="{{ url_for('dashboard.dashboard') }}" class="font-bold text-green-400 text-base xl:text-lg shrink-0 flex items-center gap-1 whitespace-nowrap">
                 <span>₺</span><span>ARMA Kasam</span>
             </a>
 
             <!-- Desktop single-row pill nav -->
-            <ul class="hidden md:flex items-center gap-1 ml-2 shrink-0">
+            <ul class="hidden md:flex items-center gap-1 ml-1 shrink-0">
                 {% if is_logged_in %}
                 {% set is_plan_active = request.path.startswith('/payments') or request.path.startswith('/debts') or request.path.startswith('/recurring') %}
                 {% set is_more_active = request.path.startswith('/budgets') or request.path.startswith('/goals') or request.path.startswith('/calendar') or request.path.startswith('/receipts') or request.path.startswith('/tools') or request.path.startswith('/categories') or request.path.startswith('/automation') or request.path.startswith('/discounts') %}
-                <li><a href="{{ url_for('dashboard.dashboard') }}" class="px-2.5 py-1.5 rounded-full text-xs xl:text-sm whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path == '/' else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Ana Sayfa</a></li>
-                <li><a href="{{ url_for('accounts.list_accounts') }}" class="px-2.5 py-1.5 rounded-full text-xs xl:text-sm whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/accounts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Hesaplar</a></li>
-                <li><a href="{{ url_for('transactions.list_transactions') }}" class="px-2.5 py-1.5 rounded-full text-xs xl:text-sm whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/transactions') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Hareketler</a></li>
-                <li><a href="{{ url_for('payments.list_payments') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-xs xl:text-sm whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if is_plan_active else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Plan &amp; Borçlar</a></li>
-                <li><a href="{{ url_for('assets.list_assets') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-xs xl:text-sm whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/assets') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Portföy</a></li>
-                <li><a href="{{ url_for('shared_vaults.index') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-xs xl:text-sm whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/aile') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Aile Kasası</a></li>
-                <li><a href="{{ url_for('reports.index') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-xs xl:text-sm whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/reports') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Raporlar</a></li>
+                <li><a href="{{ url_for('dashboard.dashboard') }}" class="px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path == '/' else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Ana Sayfa</a></li>
+                <li><a href="{{ url_for('accounts.list_accounts') }}" class="px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/accounts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Hesaplar</a></li>
+                <li><a href="{{ url_for('transactions.list_transactions') }}" class="px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/transactions') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Hareketler</a></li>
+                <li><a href="{{ url_for('payments.list_payments') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if is_plan_active else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Plan &amp; Borçlar</a></li>
+                <li><a href="{{ url_for('assets.list_assets') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/assets') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Portföy</a></li>
+                <li><a href="{{ url_for('shared_vaults.index') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/aile') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Aile Kasası</a></li>
+                <li><a href="{{ url_for('reports.index') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/reports') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Raporlar</a></li>
                 <li class="relative" data-advanced-nav="1" id="more-nav-wrap">
                     <button type="button" id="more-nav-btn" aria-haspopup="true" aria-expanded="false"
                             onclick="window.toggleMoreNav && window.toggleMoreNav()"
-                            class="px-2.5 py-1.5 rounded-full text-xs xl:text-sm whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if is_more_active else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Diğer ▾</button>
+                            class="px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap transition {{ 'bg-green-600 text-white font-medium' if is_more_active else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Diğer ▾</button>
                     <div id="more-nav-menu" class="hidden absolute left-0 mt-2 w-52 rounded-xl bg-gray-800 border border-gray-700 shadow-2xl py-1.5 z-50">
                         <a href="{{ url_for('budgets.list_budgets') }}" class="block px-3.5 py-2 text-xs text-gray-200 hover:bg-gray-700 transition {{ 'text-green-400 font-semibold' if request.path.startswith('/budgets') }}">📊 Bütçeler</a>
                         <a href="{{ url_for('goals.list_goals') }}" class="block px-3.5 py-2 text-xs text-gray-200 hover:bg-gray-700 transition {{ 'text-green-400 font-semibold' if request.path.startswith('/goals') }}">🎯 Birikim Hedefleri</a>
@@ -116,32 +116,32 @@
                         <a href="{{ url_for('automation.guide') }}" class="block px-3.5 py-2 text-xs text-gray-300 hover:bg-gray-700 transition {{ 'text-green-400 font-semibold' if request.path.startswith('/automation') }}">📱 Otomatik SMS Kurulum</a>
                     </div>
                 </li>
-                <li><a href="{{ url_for('assistant.assistant_page') }}" class="px-2.5 py-1.5 rounded-full text-xs xl:text-sm whitespace-nowrap transition {{ 'bg-emerald-700 text-white font-medium ring-2 ring-emerald-400/50' if request.path.startswith('/asistan') or request.path.startswith('/assistant') else 'bg-emerald-700 text-white hover:bg-emerald-600' }}">🎙️ Asistan</a></li>
+                <li><a href="{{ url_for('assistant.assistant_page') }}" class="px-2.5 py-1.5 rounded-full text-xs whitespace-nowrap transition {{ 'bg-emerald-700 text-white font-medium ring-2 ring-emerald-400/50' if request.path.startswith('/asistan') or request.path.startswith('/assistant') else 'bg-emerald-700 text-white hover:bg-emerald-600' }}">🎙️ Asistan</a></li>
                 {% endif %}
             </ul>
 
             <!-- User & Auth (desktop) -->
-            <div class="hidden md:flex items-center gap-2 ml-auto shrink-0">
+            <div class="hidden md:flex items-center gap-1.5 ml-auto shrink-0">
                 {% if is_logged_in %}
                 <button type="button" data-simple-toggle onclick="window.toggleSimpleMode && window.toggleSimpleMode()"
-                        class="text-xs px-2.5 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
+                        class="text-xs px-2 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition whitespace-nowrap"
                         title="Sade / Gelişmiş Menü Görünümü">Sade</button>
                 <button type="button" id="privacy-toggle-btn" data-privacy-toggle onclick="window.togglePrivacy && window.togglePrivacy()"
-                        class="text-xs px-2.5 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
+                        class="text-xs px-2 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
                         title="Gizlilik Modu: Tutarları Gizle/Göster (Alt+P)" aria-label="Tutarları gizle veya göster" aria-pressed="false">👁</button>
                 {% endif %}
                 <button type="button" id="theme-toggle-btn" data-theme-toggle onclick="window.toggleTheme && window.toggleTheme()"
-                        class="text-xs px-2.5 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
+                        class="text-xs px-2 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
                         title="Koyu / Açık Tema Değiştir" aria-label="Tema değiştir">☀️</button>
                 {% if is_logged_in %}
                 <button type="button" onclick="window.openCmdPalette && window.openCmdPalette()"
-                        class="text-xs px-2.5 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
+                        class="text-xs px-2 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
                         title="Hızlı Geçiş (Ctrl+K)">⌘K</button>
                 <a href="{{ url_for('profile.index') }}"
-                   class="text-xs px-2.5 py-1.5 rounded-full border transition {{ 'bg-green-600/30 border-green-500 text-green-200 font-medium' if request.path.startswith('/profile') else 'bg-gray-700/60 border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white' }}"
+                   class="text-xs px-2.5 py-1.5 rounded-full border transition max-w-[100px] truncate {{ 'bg-green-600/30 border-green-500 text-green-200 font-medium' if request.path.startswith('/profile') else 'bg-gray-700/60 border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white' }}"
                    title="Profil ve Şifre Ayarları">{{ current_user.username }}</a>
                 <a href="{{ url_for('auth.logout') }}"
-                   class="bg-red-600/90 hover:bg-red-600 text-white text-sm px-3 py-1.5 rounded-full transition">Çıkış</a>
+                   class="bg-red-600/90 hover:bg-red-600 text-white text-xs px-2.5 py-1.5 rounded-full transition whitespace-nowrap">Çıkış</a>
                 {% else %}
                 <a href="{{ url_for('auth.login') }}"
                    class="bg-green-600 hover:bg-green-700 text-white text-sm px-3 py-1.5 rounded-full transition">Giriş</a>
