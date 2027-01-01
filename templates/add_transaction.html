@@ -30,12 +30,19 @@
         </select>
     </div>
     <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Tür</label>
-        {% set default_expense = (receipt_data is not none) or (request.args.get('type') == 'expense') %}
-        <select name="type" required class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
-            <option value="income" {% if not default_expense %}selected{% endif %}>Gelir</option>
-            <option value="expense" {% if default_expense %}selected{% endif %}>Gider</option>
-        </select>
+        <label class="block text-gray-300 text-sm mb-1.5">Tür</label>
+        {% set is_income_default = (receipt_data is none) and (request.args.get('type') == 'income') %}
+        <input type="hidden" id="txn-type-val" name="type" value="{{ 'income' if is_income_default else 'expense' }}">
+        <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btn-type-expense" onclick="setTxnType('expense')"
+                    class="py-2.5 rounded-lg text-sm font-semibold border transition {{ 'bg-red-600 border-red-500 text-white shadow' if not is_income_default else 'bg-gray-700 border-gray-600 text-gray-300 hover:bg-gray-600' }}">
+                📉 Gider (Harcama)
+            </button>
+            <button type="button" id="btn-type-income" onclick="setTxnType('income')"
+                    class="py-2.5 rounded-lg text-sm font-semibold border transition {{ 'bg-green-600 border-green-500 text-white shadow' if is_income_default else 'bg-gray-700 border-gray-600 text-gray-300 hover:bg-gray-600' }}">
+                📈 Gelir (Kazanç)
+            </button>
+        </div>
     </div>
     <div class="mb-4">
         <label class="block text-gray-300 mb-1">Miktar (₺)</label>
@@ -49,9 +56,9 @@
             {% endfor %}
         </div>
     </div>
-    <div class="mb-4">
-        <label class="block text-gray-300 mb-1">Taksit Sayısı (Sadece Gider / Kredi Kartı)</label>
-        <select name="installments" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+    <div id="txn-installments-wrap" class="mb-4 {{ 'hidden' if is_income_default else '' }}">
+        <label class="block text-gray-300 mb-1">Taksit Sayısı (Kredi Kartı / Gider)</label>
+        <select id="txn-installments-sel" name="installments" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
             <option value="1" selected>Tek Çekim (Peşin)</option>
             <option value="2">2 Taksit</option>
             <option value="3">3 Taksit</option>
@@ -64,14 +71,27 @@
     </div>
     <div class="mb-4">
         <label class="block text-gray-300 mb-1">Kategori</label>
-        <input type="text" name="category" list="txn-cat-list" required
+        <input id="txn-cat-input" type="text" name="category" list="txn-cat-list" required
                value="{{ request.args.get('category') or (receipt_data.category|default('', true) if receipt_data else '') }}"
+               placeholder="Aşağıdan seçin veya yazın..."
                class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+        <div id="txn-cat-chips-expense" class="flex flex-wrap gap-1.5 mt-2 {{ 'hidden' if is_income_default else '' }}">
+            {% for c in ['Market', 'Yemek', 'Akaryakıt', 'Faturalar', 'Ulaşım', 'Alışveriş', 'Kira', 'Sağlık', 'Eğlence'] %}
+            <button type="button" onclick="document.getElementById('txn-cat-input').value='{{ c }}'"
+                    class="text-xs px-2.5 py-1 rounded-full bg-gray-700/80 hover:bg-gray-600 text-gray-200 border border-gray-600 transition">{{ c }}</button>
+            {% endfor %}
+        </div>
+        <div id="txn-cat-chips-income" class="flex flex-wrap gap-1.5 mt-2 {{ '' if is_income_default else 'hidden' }}">
+            {% for c in ['Maaş', 'Ek Gelir', 'Gelen Transfer', 'İade', 'Yatırım Geliri', 'Genel'] %}
+            <button type="button" onclick="document.getElementById('txn-cat-input').value='{{ c }}'"
+                    class="text-xs px-2.5 py-1 rounded-full bg-gray-700/80 hover:bg-gray-600 text-green-200 border border-gray-600 transition">{{ c }}</button>
+            {% endfor %}
+        </div>
         <datalist id="txn-cat-list">
-            <option value="Maaş"><option value="Market"><option value="Faturalar">
-            <option value="Kira"><option value="Ulaşım"><option value="Yakıt">
-            <option value="Sağlık"><option value="Eğlence"><option value="Kişisel">
-            <option value="Kredi"><option value="Borç"><option value="Diğer">
+            <option value="Market"><option value="Yemek"><option value="Akaryakıt"><option value="Faturalar">
+            <option value="Kira"><option value="Ulaşım"><option value="Sağlık"><option value="Alışveriş">
+            <option value="Eğlence"><option value="Eğitim"><option value="Borç"><option value="Maaş">
+            <option value="Ek Gelir"><option value="İade"><option value="Genel">
         </datalist>
     </div>
     <div class="mb-4">
@@ -109,4 +129,27 @@
     <a href="{{ url_for('transactions.list_transactions') }}" class="block text-center mt-2 text-gray-400 hover:text-white">İptal</a>
 </form>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setTxnType(t) {
+  var inp = document.getElementById('txn-type-val');
+  var bExp = document.getElementById('btn-type-expense');
+  var bInc = document.getElementById('btn-type-income');
+  var instWrap = document.getElementById('txn-installments-wrap');
+  var instSel = document.getElementById('txn-installments-sel');
+  var cExp = document.getElementById('txn-cat-chips-expense');
+  var cInc = document.getElementById('txn-cat-chips-income');
+  if (!inp) return;
+  inp.value = t;
+  var isExp = (t === 'expense');
+  if (bExp) bExp.className = 'py-2.5 rounded-lg text-sm font-semibold border transition ' + (isExp ? 'bg-red-600 border-red-500 text-white shadow' : 'bg-gray-700 border-gray-600 text-gray-300 hover:bg-gray-600');
+  if (bInc) bInc.className = 'py-2.5 rounded-lg text-sm font-semibold border transition ' + (!isExp ? 'bg-green-600 border-green-500 text-white shadow' : 'bg-gray-700 border-gray-600 text-gray-300 hover:bg-gray-600');
+  if (instWrap) instWrap.classList.toggle('hidden', !isExp);
+  if (!isExp && instSel) instSel.value = '1';
+  if (cExp) cExp.classList.toggle('hidden', !isExp);
+  if (cInc) cInc.classList.toggle('hidden', isExp);
+}
+</script>
 {% endblock %}

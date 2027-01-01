@@ -435,5 +435,21 @@ def test_deep_audit_safe_spend_card_math_json_backup_and_edit_asset(client, app)
 
     # 5. sw.js cache version matches base.html CSS query version
     sw_text = client.get('/sw.js').get_data(as_text=True)
-    assert 'arma-kasam-static-v5' in sw_text
-    assert 'tailwind.css?v=20270101g' in sw_text
+    assert 'arma-kasam-static-v6' in sw_text
+    assert 'tailwind.css?v=20270101h' in sw_text
+
+    # 6. Real-user UX polish: /transactions/add defaults to expense (Gider) with 1-tap category chips,
+    # Turkish OCR categories, and /budgets/ + /accounts/<id> mobile cards
+    add_tx_html = client.get('/transactions/add').get_data(as_text=True)
+    assert 'name="type" value="expense"' in add_tx_html
+    assert '📉 Gider' in add_tx_html
+    assert 'txn-cat-chips-expense' in add_tx_html
+
+    from routes.transactions import _infer_category as tx_infer_cat
+    from routes.receipts import _infer_category as rc_infer_cat
+    assert tx_infer_cat('Elektrik faturası 450 TL') == 'Faturalar'
+    assert tx_infer_cat('Shell akaryakıt benzin') == 'Akaryakıt'
+    assert rc_infer_cat('Eczane ilaç 120 TL') == 'Sağlık'
+
+    assert 'md:hidden' in client.get('/budgets/').get_data(as_text=True) or 'İlk Bütçeyi Ekle' in client.get('/budgets/').get_data(as_text=True)
+    assert 'ARMA Kasam Asistanı' in client.get('/assistant').get_data(as_text=True)

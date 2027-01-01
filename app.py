@@ -291,7 +291,7 @@ def register():
                 db.session.add(Account(
                     user_id=new_user.id,
                     name='Nakit Cüzdan',
-                    type='cash',
+                    type='Cash',
                     is_default=True,
                     initial_balance=Decimal('0.00'),
                     current_balance=Decimal('0.00'),

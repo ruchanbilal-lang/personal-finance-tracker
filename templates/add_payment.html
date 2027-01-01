@@ -21,14 +21,27 @@
                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
     <div>
-        <label for="ap-due" class="block text-gray-300 text-sm mb-1">Son Tarih</label>
+        <div class="flex items-center justify-between mb-1">
+            <label for="ap-due" class="block text-gray-300 text-sm">Son Tarih</label>
+            <div class="flex gap-1 text-[11px]">
+                <button type="button" onclick="shiftDateInput('ap-due', 0)" class="px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 border border-gray-600">Bugün</button>
+                <button type="button" onclick="shiftDateInput('ap-due', 7)" class="px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 border border-gray-600">+7 Gün</button>
+                <button type="button" onclick="shiftDateInput('ap-due', 30)" class="px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 border border-gray-600">+1 Ay</button>
+            </div>
+        </div>
         <input id="ap-due" type="date" name="due_date" required value="{{ today.isoformat() }}"
                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
     <div>
         <label for="ap-cat" class="block text-gray-300 text-sm mb-1">Kategori</label>
-        <input id="ap-cat" type="text" name="category" list="pay-cat-list" required placeholder="Faturalar"
+        <input id="ap-cat" type="text" name="category" list="pay-cat-list" required value="Faturalar" placeholder="Faturalar"
                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+        <div class="flex flex-wrap gap-1.5 mt-2">
+            {% for c in ['Faturalar', 'Kira', 'Abonelik', 'Kredi', 'Sigorta'] %}
+            <button type="button" onclick="document.getElementById('ap-cat').value='{{ c }}'"
+                    class="text-xs px-2.5 py-0.5 rounded-full bg-gray-700/80 hover:bg-gray-600 text-gray-200 border border-gray-600">{{ c }}</button>
+            {% endfor %}
+        </div>
         <datalist id="pay-cat-list">
             <option value="Faturalar"><option value="Kira"><option value="Abonelik">
             <option value="Kredi"><option value="Sigorta"><option value="Diğer">

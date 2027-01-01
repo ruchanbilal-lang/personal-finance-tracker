@@ -7,7 +7,8 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div>
         <label for="ad-dir" class="block text-gray-300 text-sm mb-1">Tür (Yön)</label>
-        <select id="ad-dir" name="direction" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+        <select id="ad-dir" name="direction" onchange="(function(sel){var c=document.getElementById('ad-cat'); if(!c)return; if(sel.value==='receivable' && (c.value==='Borç' || !c.value)) c.value='Alacak'; else if(sel.value==='payable' && (c.value==='Alacak' || !c.value)) c.value='Borç';})(this)"
+                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
             <option value="payable">Borç (Ödeyeceğim)</option>
             <option value="receivable">Alacak (Tahsil Edeceğim)</option>
         </select>
@@ -28,7 +29,14 @@
                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>
     <div>
-        <label for="ad-due" class="block text-gray-300 text-sm mb-1">Vade Tarihi</label>
+        <div class="flex items-center justify-between mb-1">
+            <label for="ad-due" class="block text-gray-300 text-sm">Vade Tarihi</label>
+            <div class="flex gap-1 text-[11px]">
+                <button type="button" onclick="shiftDateInput('ad-due', 0)" class="px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 border border-gray-600">Bugün</button>
+                <button type="button" onclick="shiftDateInput('ad-due', 7)" class="px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 border border-gray-600">+7 Gün</button>
+                <button type="button" onclick="shiftDateInput('ad-due', 30)" class="px-2 py-0.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-200 border border-gray-600">+1 Ay</button>
+            </div>
+        </div>
         <input id="ad-due" type="date" name="due_date" required value="{{ today.isoformat() }}"
                class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
     </div>

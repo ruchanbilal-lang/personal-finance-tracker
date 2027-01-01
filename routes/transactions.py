@@ -362,7 +362,7 @@ def add_transaction():
             return render_template('add_transaction.html', accounts=accounts,
                                    receipt_data=None, last_receipt=None), 400
 
-        category = (request.form.get('category') or '').strip() or 'General'
+        category = (request.form.get('category') or '').strip() or 'Genel'
         description = (request.form.get('description') or '').strip()[:200]
         person_name = (request.form.get('person_name') or '').strip()[:100]
         date_str = (request.form.get('date') or '').strip()
@@ -441,14 +441,14 @@ def add_transaction():
 # Receipt / OCR Scanning (delegates extraction to services.ocr)
 # ---------------------------------------------------------------------------
 CATEGORY_KEYWORDS = [
-    ("Market", ["market", "bim", "a101", "sok", "migros", "seyir", "buyuk", "suk", "grocery", "mutfak"]),
-    ("Bills", ["fatura", "elektrik", "su", "dogal", "doğal", "internet", "mobil", "telefon", "epay", "gaz", "abon"]),
-    ("Fuel", ["akaryakit", "benzin", "motorin", "oil", "fuel", "istasyon", "petrol", "otomotiv"]),
-    ("Debt", ["kredi", "borrow", "deb", "alacak", "ödünç", "taksit", "kart", "borc", "borç"]),
-    ("Personal", ["giyim", "kuş", "kus", "ozel", "personal", "giys", "kose", "kozmetik", "cosmetic"]),
-    ("Transport", ["ulasim", "toplu", "otobus", "metro", "taksi", "taxi", "public", "feri"]),
-    ("Entertainment", ["sinema", "muzik", "game", "oyun", "ticket", "film", "konser"]),
-    ("Health", ["eczane", "pharmacy", "doctor", "doktor", "hospital", "hastane", "medical"]),
+    ("Market", ["market", "bim", "a101", "sok", "şok", "migros", "seyir", "buyuk", "suk", "grocery", "mutfak"]),
+    ("Faturalar", ["fatura", "elektrik", "su", "dogal", "doğal", "internet", "mobil", "telefon", "epay", "gaz", "abon"]),
+    ("Akaryakıt", ["akaryakit", "akaryakıt", "benzin", "motorin", "oil", "fuel", "istasyon", "petrol", "otomotiv"]),
+    ("Borç", ["kredi", "borrow", "deb", "alacak", "ödünç", "taksit", "kart", "borc", "borç"]),
+    ("Alışveriş", ["giyim", "kuş", "kus", "ozel", "personal", "giys", "kose", "kozmetik", "cosmetic"]),
+    ("Ulaşım", ["ulasim", "ulaşım", "toplu", "otobus", "otobüs", "metro", "taksi", "taxi", "public", "feri"]),
+    ("Eğlence", ["sinema", "muzik", "müzik", "game", "oyun", "ticket", "film", "konser"]),
+    ("Sağlık", ["eczane", "pharmacy", "doctor", "doktor", "hospital", "hastane", "medical"]),
 ]
 
 DEFAULT_CATEGORY = "Market"

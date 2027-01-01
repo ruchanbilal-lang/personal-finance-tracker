@@ -165,7 +165,7 @@ def test_assistant_endpoints_preview_commit_query_and_undo(client, user):
     # Auth page renders cleanly
     page = client.get('/asistan')
     assert page.status_code == 200
-    assert 'Akıllı Finans Asistanı' in page.get_data(as_text=True)
+    assert 'ARMA Kasam Asistanı' in page.get_data(as_text=True)
 
     # Create two accounts for the test user
     r_a1 = client.post('/api/accounts', json={

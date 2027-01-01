@@ -16,7 +16,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='apple-touch-icon.png') }}?v=20270101c">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <!-- Self-hosted compiled Tailwind CSS & Chart.js (zero external CDN dependency — reliable on iPhone Safari / WhatsApp WebView) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20270101g">
+    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20270101h">
     <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
     <!-- Theme & Privacy initialization (no flash of wrong theme or balances) -->
     <script>
@@ -362,6 +362,14 @@
         });
       })();
       {% endif %}
+      window.shiftDateInput = function(id, offsetDays){
+        var el = document.getElementById(id);
+        if (!el) return;
+        var d = new Date();
+        d.setDate(d.getDate() + (offsetDays || 0));
+        var y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
+        el.value = y + '-' + m + '-' + day;
+      };
       window.toggleMoreNav = function(){
         var menu = document.getElementById('more-nav-menu');
         var btn = document.getElementById('more-nav-btn');

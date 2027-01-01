@@ -32,12 +32,12 @@ except Exception:
 def _infer_category(text: str) -> str:
     lowered = (text or '').lower()
     for category, kws in {
-        'Market': ['market', 'bim', 'a101', 'sok', 'migros', 'seyir'],
-        'Bills': ['fatura', 'elektrik', 'su', 'gaz', 'internet'],
-        'Fuel': ['akaryakit', 'benzin', 'motorin', 'petrol'],
-        'Health': ['eczane', 'pharmacy', 'hastane', 'doktor'],
-        'Transport': ['metro', 'otobus', 'taksi', 'ulasim'],
-        'Personal': ['giyim', 'kozmetik', 'ozel'],
+        'Market': ['market', 'bim', 'a101', 'sok', 'şok', 'migros', 'seyir'],
+        'Faturalar': ['fatura', 'elektrik', 'su', 'gaz', 'internet'],
+        'Akaryakıt': ['akaryakit', 'akaryakıt', 'benzin', 'motorin', 'petrol'],
+        'Sağlık': ['eczane', 'pharmacy', 'hastane', 'doktor'],
+        'Ulaşım': ['metro', 'otobus', 'otobüs', 'taksi', 'ulasim', 'ulaşım'],
+        'Alışveriş': ['giyim', 'kozmetik', 'ozel'],
     }.items():
         if any(k in lowered for k in kws):
             return category

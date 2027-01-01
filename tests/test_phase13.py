@@ -223,7 +223,7 @@ def test_add_transaction_expense_default_and_mobile_ux_elements(app, client):
 
     r_add = client.get('/transactions/add?type=expense')
     assert r_add.status_code == 200
-    assert '<option value="expense" selected>' in r_add.get_data(as_text=True)
+    assert 'name="type" value="expense"' in r_add.get_data(as_text=True)
 
     r_dash = client.get('/')
     assert r_dash.status_code == 200

@@ -155,7 +155,7 @@
             <div class="flex items-center gap-3">
                 <a href="{{ url_for('transactions.edit_transaction', id=tr.id) }}" class="text-blue-400 font-medium">Düzenle</a>
                 <form method="POST" action="{{ url_for('transactions.delete_transaction', id=tr.id) }}" class="inline"
-                      onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
+                      onsubmit="return confirm({{ 'Bu bir hesaplar arası transferdir — silerseniz yalnız bu hesaptaki satır silinir; karşı hesaptaki eşini de kontrol edin. Devam edilsin mi?'|tojson if tr.category == 'Transfer' else 'Bu kaydı silmek istediğinize emin misiniz?'|tojson }});">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="text-red-400 font-medium">Sil</button>
                 </form>
@@ -208,7 +208,7 @@
                        class="text-green-400 hover:text-green-300 text-xs font-medium" title="Benzerini bugünkü tarihle tekrar ekle">↻</a>
                     <a href="{{ url_for('transactions.edit_transaction', id=tr.id) }}" class="text-blue-400 hover:text-blue-300 text-sm font-medium">Düzenle</a>
                     <form method="POST" action="{{ url_for('transactions.delete_transaction', id=tr.id) }}" class="inline"
-                          onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
+                          onsubmit="return confirm({{ 'Bu bir hesaplar arası transferdir — silerseniz yalnız bu hesaptaki satır silinir; karşı hesaptaki eşini de kontrol edin. Devam edilsin mi?'|tojson if tr.category == 'Transfer' else 'Bu kaydı silmek istediğinize emin misiniz?'|tojson }});">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">Sil</button>
                     </form>

@@ -13,7 +13,11 @@ def _profile_stats(uid: int) -> dict:
     return {
         'accounts': Account.query.filter_by(user_id=uid).count(),
         'transactions': Transaction.query.filter_by(user_id=uid).count(),
-        'payments': UpcomingPayment.query.filter_by(user_id=uid, status='pending').count(),
+        'payments': UpcomingPayment.query.filter(
+            UpcomingPayment.user_id == uid,
+            UpcomingPayment.status == 'pending',
+            UpcomingPayment.direction != 'receivable',
+        ).count(),
         'budgets': Budget.query.filter_by(user_id=uid).count(),
         'goals': SavingsGoal.query.filter_by(user_id=uid).count(),
         'recurring': RecurringTransaction.query.filter_by(user_id=uid, active=True).count(),
