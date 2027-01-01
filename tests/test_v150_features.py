@@ -358,3 +358,82 @@ def test_round2_ux_simplification_and_deep_qa_bugfixes(client, app):
         page_html = client.get(url).get_data(as_text=True)
         assert '— ARMA Kasam</title>' in page_html, f'Missing ARMA Kasam title suffix on {url}'
     assert 'Finans PWA' not in client.get('/automation/').get_data(as_text=True)
+
+
+def test_deep_audit_safe_spend_card_math_json_backup_and_edit_asset(client, app):
+    """Regression tests for credit card safe-to-spend math, v3 JSON backup/restore, edit_asset storage_type, and sw.js."""
+    import io
+    import json
+    from datetime import date
+    from decimal import Decimal
+    from models import Account, Asset, Transaction, UpcomingPayment
+    from services.finance_insights import compute_daily_safe_spend
+
+    client.post('/register', data={'email': 'audit3@example.com', 'password': 'Password123!'}, follow_redirects=True)
+    client.post('/login', data={'username': 'audit3@example.com', 'password': 'Password123!'}, follow_redirects=True)
+
+    with app.app_context():
+        u = User.query.filter_by(email='audit3@example.com').first()
+        cash = Account(user_id=u.id, name='Nakit', type='Cash', is_default=True, initial_balance=Decimal('10000'), current_balance=Decimal('9500'))
+        card = Account(user_id=u.id, name='Bonus', type='Kredi Kartı', initial_balance=Decimal('0'), current_balance=Decimal('-1000'), credit_limit=Decimal('25000'), statement_day=15, due_day=25)
+        db.session.add_all([cash, card])
+        db.session.flush()
+        today = date.today()
+        # 500 TL liquid spend today + 1000 TL credit card spend today
+        db.session.add_all([
+            Transaction(user_id=u.id, account_id=cash.id, type='expense', amount=Decimal('500'), category='Market', scope='business', date=today),
+            Transaction(user_id=u.id, account_id=card.id, type='expense', amount=Decimal('1000'), category='Alışveriş', scope='personal', date=today),
+            UpcomingPayment(user_id=u.id, title='Kısmi Borç', amount=Decimal('1500'), paid_amount=Decimal('500'), due_date=today, category='Borç', direction='payable'),
+            Asset(user_id=u.id, name='Çeyrek Altın', asset_type='gold', symbol='CEYREK', quantity=Decimal('2'), unit_cost=Decimal('9000'), current_price=Decimal('9500'), storage_type='physical'),
+        ])
+        db.session.commit()
+        uid = u.id
+        asset_id = Asset.query.filter_by(user_id=uid).first().id
+
+        # 1. Credit card spend MUST NOT inflate remaining_pool!
+        # start_of_day liquid = 9500 + 500 = 10000; minus pending remaining 1000 = 9000 (NOT 10000!)
+        dss = compute_daily_safe_spend(uid, today=today)
+        assert dss['remaining_pool'] == pytest.approx(9000.0)
+        assert dss['today_spent'] == pytest.approx(1500.0)
+
+    # 2. edit_asset.html renders storage_type selector with 'physical' selected
+    edit_html = client.get(f'/assets/edit/{asset_id}').get_data(as_text=True)
+    assert 'name="storage_type"' in edit_html
+    assert 'value="physical" selected' in edit_html
+
+    # 3. Export v3 JSON backup preserves statement_day, due_day, scope, paid_amount, storage_type
+    exp_resp = client.get('/profile/export-json')
+    assert exp_resp.status_code == 200
+    assert 'arma_kasam_yedek_' in exp_resp.headers.get('Content-Disposition', '')
+    backup_bytes = exp_resp.data
+    backup = json.loads(backup_bytes.decode('utf-8'))
+    assert backup['version'] == 3
+    card_row = [a for a in backup['accounts'] if a['name'] == 'Bonus'][0]
+    assert card_row['statement_day'] == 15 and card_row['due_day'] == 25
+    assert any(t['scope'] == 'business' for t in backup['transactions'])
+    assert backup['payments_and_debts'][0]['paid_amount'] == '500.00'
+    assert backup['assets'][0]['storage_type'] == 'physical'
+
+    # 4. Restore v3 JSON into a fresh user preserves ALL 5 new fields intact
+    client.get('/logout')
+    client.post('/register', data={'email': 'restore3@example.com', 'password': 'Password123!'}, follow_redirects=True)
+    client.post('/login', data={'username': 'restore3@example.com', 'password': 'Password123!'}, follow_redirects=True)
+    r_imp = client.post('/profile/import-json', data={
+        'backup_file': (io.BytesIO(backup_bytes), 'arma_kasam_yedek.json'),
+    }, content_type='multipart/form-data', follow_redirects=True)
+    assert r_imp.status_code == 200
+    with app.app_context():
+        u2 = User.query.filter_by(email='restore3@example.com').first()
+        r_card = Account.query.filter_by(user_id=u2.id, name='Bonus').first()
+        assert r_card is not None and r_card.statement_day == 15 and r_card.due_day == 25 and r_card.type == 'CreditCard'
+        r_bus = Transaction.query.filter_by(user_id=u2.id, scope='business').first()
+        assert r_bus is not None
+        r_pay = UpcomingPayment.query.filter_by(user_id=u2.id, title='Kısmi Borç').first()
+        assert r_pay is not None and r_pay.paid_amount == Decimal('500.00') and r_pay.remaining_amount == Decimal('1000.00')
+        r_asset = Asset.query.filter_by(user_id=u2.id, name='Çeyrek Altın').first()
+        assert r_asset is not None and r_asset.storage_type == 'physical'
+
+    # 5. sw.js cache version matches base.html CSS query version
+    sw_text = client.get('/sw.js').get_data(as_text=True)
+    assert 'arma-kasam-static-v5' in sw_text
+    assert 'tailwind.css?v=20270101g' in sw_text

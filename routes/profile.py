@@ -155,7 +155,7 @@ def export_json():
 
     payload = {
         'exported_at': datetime.now(timezone.utc).isoformat(),
-        'version': 2,
+        'version': 3,
         'user': {
             'username': user.username,
             'email': user.email,
@@ -166,6 +166,8 @@ def export_json():
                 'id': a.id, 'name': a.name, 'type': a.type, 'is_default': a.is_default,
                 'initial_balance': str(a.initial_balance), 'current_balance': str(a.current_balance),
                 'credit_limit': str(a.credit_limit) if a.credit_limit is not None else None,
+                'statement_day': a.statement_day,
+                'due_day': a.due_day,
             }
             for a in accounts
         ],
@@ -174,6 +176,7 @@ def export_json():
                 'id': t.id, 'account_id': t.account_id, 'type': t.type,
                 'amount': str(t.amount), 'category': t.category,
                 'description': t.description, 'person_name': t.person_name,
+                'scope': t.scope or 'personal',
                 'date': t.date.isoformat(),
             }
             for t in txns
@@ -181,6 +184,7 @@ def export_json():
         'payments_and_debts': [
             {
                 'id': p.id, 'title': p.title, 'amount': str(p.amount),
+                'paid_amount': str(p.paid_amount or Decimal('0.00')),
                 'due_date': p.due_date.isoformat(), 'status': p.status,
                 'category': p.category, 'direction': p.direction,
                 'counterparty': p.counterparty, 'is_recurring': p.is_recurring,
@@ -216,12 +220,13 @@ def export_json():
                 'id': a.id, 'name': a.name, 'asset_type': a.asset_type,
                 'symbol': a.symbol, 'quantity': str(a.quantity),
                 'unit_cost': str(a.unit_cost), 'current_price': str(a.current_price),
+                'storage_type': a.storage_type or 'bank',
                 'notes': a.notes,
             }
             for a in assets
         ],
     }
-    filename = f'finans_yedek_{date.today().isoformat()}.json'
+    filename = f'arma_kasam_yedek_{date.today().isoformat()}.json'
     return Response(
         json.dumps(payload, ensure_ascii=False, indent=2),
         mimetype='application/json; charset=utf-8',
@@ -232,7 +237,7 @@ def export_json():
 @profile_bp.route('/import-json', methods=['POST'])
 def import_json():
     """Restore/merge accounts, transactions, payments, budgets, and goals from a JSON backup."""
-    from routes._helpers import parse_money
+    from routes._helpers import canonical_account_type, parse_money
     uid = session['user_id']
     uploaded = request.files.get('backup_file')
     if not uploaded or not uploaded.filename:
@@ -271,10 +276,20 @@ def import_json():
             cl = parse_money(item.get('credit_limit')) if item.get('credit_limit') not in (None, '') else None
             if not name or init_b is None or cur_b is None:
                 continue
+            raw_stmt = item.get('statement_day')
+            raw_due = item.get('due_day')
+            try:
+                stmt_day = int(raw_stmt) if raw_stmt not in (None, '') and 1 <= int(raw_stmt) <= 31 else None
+            except (TypeError, ValueError):
+                stmt_day = None
+            try:
+                due_day = int(raw_due) if raw_due not in (None, '') and 1 <= int(raw_due) <= 31 else None
+            except (TypeError, ValueError):
+                due_day = None
             acct = Account(
-                user_id=uid, name=name[:100], type=acc_type[:50],
+                user_id=uid, name=name[:100], type=canonical_account_type(acc_type)[:50],
                 is_default=False, initial_balance=init_b, current_balance=cur_b,
-                credit_limit=cl,
+                credit_limit=cl, statement_day=stmt_day, due_day=due_day,
             )
             db.session.add(acct)
             db.session.flush()
@@ -291,6 +306,8 @@ def import_json():
             d = _iso_date(item.get('date')) or date.today()
             if not mapped_acc_id or txn_type not in ('income', 'expense') or amt is None:
                 continue
+            raw_scope = str(item.get('scope') or 'personal').strip().lower()
+            scope = raw_scope if raw_scope in ('personal', 'business') else 'personal'
             db.session.add(Transaction(
                 user_id=uid,
                 account_id=mapped_acc_id,
@@ -299,6 +316,7 @@ def import_json():
                 category=str(item.get('category') or 'Genel')[:50],
                 description=str(item.get('description') or '')[:200],
                 person_name=str(item.get('person_name') or '')[:100],
+                scope=scope,
                 date=d,
             ))
             counts['transactions'] += 1
@@ -313,10 +331,15 @@ def import_json():
                 continue
             status = item.get('status') if item.get('status') in ('pending', 'paid') else 'pending'
             direction = item.get('direction') if item.get('direction') in ('payable', 'receivable') else 'payable'
+            raw_paid = parse_money(item.get('paid_amount', 0), allow_zero=True)
+            paid_amt = min(amt, raw_paid) if raw_paid is not None else Decimal('0.00')
+            if status == 'paid':
+                paid_amt = amt
             db.session.add(UpcomingPayment(
                 user_id=uid,
                 title=title[:100],
                 amount=amt,
+                paid_amount=paid_amt,
                 due_date=due,
                 status=status,
                 category=str(item.get('category') or 'Genel')[:50],
@@ -408,6 +431,8 @@ def import_json():
             cp = parse_money(item.get('current_price', 0), allow_zero=True)
             if not name or qty is None or uc is None or cp is None:
                 continue
+            raw_storage = str(item.get('storage_type') or 'bank').strip().lower()
+            storage_type = raw_storage if raw_storage in ('bank', 'physical') else 'bank'
             db.session.add(Asset(
                 user_id=uid,
                 name=name[:120],
@@ -416,6 +441,7 @@ def import_json():
                 quantity=qty,
                 unit_cost=uc,
                 current_price=cp,
+                storage_type=storage_type,
                 notes=(str(item.get('notes') or '').strip()[:240] or None),
             ))
             counts['assets'] += 1

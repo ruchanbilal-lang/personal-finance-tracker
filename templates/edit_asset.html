@@ -49,6 +49,13 @@
             </div>
         </div>
         <div>
+            <label for="asset-storage" class="block text-xs text-gray-400 mb-1">Saklama Yeri</label>
+            <select id="asset-storage" name="storage_type" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
+                <option value="bank" {% if (asset.storage_type or 'bank') == 'bank' %}selected{% endif %}>🏦 Banka / Aracı Kurum Hesabı</option>
+                <option value="physical" {% if asset.storage_type == 'physical' %}selected{% endif %}>🔐 Fiziki / Yastık Altı</option>
+            </select>
+        </div>
+        <div>
             <label for="asset-notes" class="block text-xs text-gray-400 mb-1">Not (Opsiyonel)</label>
             <input id="asset-notes" type="text" name="notes" maxlength="240" value="{{ asset.notes or '' }}"
                    class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">

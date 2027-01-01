@@ -127,7 +127,46 @@
 
 <div id="txn-table-wrap">
 {% if transactions %}
-<div class="overflow-x-auto rounded-xl border border-gray-700 bg-gray-800 shadow">
+<!-- Mobile Card View (zero horizontal scrolling on 390px phones) -->
+<div class="md:hidden space-y-2.5">
+    {% for tr in transactions %}
+    <div class="txn-mobile-card bg-gray-800 border border-gray-700 rounded-xl p-3.5 shadow space-y-2"
+         data-search="{{ tr.account.name }} {{ tr.category }} {{ tr.description or '' }} {{ tr.person_name or '' }} {{ tr.type|txn_type_tr }} {{ tr.date|tr_date }}">
+        <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-semibold text-white text-sm">{{ tr.category }}</span>
+                    {% if tr.scope == 'business' %}
+                    <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-purple-900/50 border border-purple-500/40 text-purple-300">💼 İş</span>
+                    {% endif %}
+                </div>
+                {% if tr.description %}
+                <p class="text-xs text-gray-300 mt-0.5 leading-snug">{{ tr.description }}</p>
+                {% endif %}
+                <p class="text-[11px] text-gray-400 mt-0.5">{{ tr.date|tr_date }} · <a href="{{ url_for('accounts.account_detail', id=tr.account_id) }}" class="hover:text-green-400">{{ tr.account.name }}</a>{% if tr.person_name %} · {{ tr.person_name }}{% endif %}</p>
+            </div>
+            <span class="font-bold text-sm whitespace-nowrap shrink-0 {{ 'text-green-400' if tr.type == 'income' else 'text-red-400' }}">
+                {{ '+' if tr.type == 'income' else '-' }}{{ tr.amount|tl }}
+            </span>
+        </div>
+        <div class="flex items-center justify-between pt-2 border-t border-gray-700/70 text-xs">
+            <a href="{{ url_for('transactions.add_transaction', account_id=tr.account_id, type=tr.type, amount=('%.2f'|format(tr.amount)), category=tr.category, description=(tr.description or ''), person_name=(tr.person_name or '')) }}"
+               class="text-green-400 font-medium">↻ Tekrarla</a>
+            <div class="flex items-center gap-3">
+                <a href="{{ url_for('transactions.edit_transaction', id=tr.id) }}" class="text-blue-400 font-medium">Düzenle</a>
+                <form method="POST" action="{{ url_for('transactions.delete_transaction', id=tr.id) }}" class="inline"
+                      onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="text-red-400 font-medium">Sil</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Desktop Table View -->
+<div class="hidden md:block overflow-x-auto rounded-xl border border-gray-700 bg-gray-800 shadow">
     <table class="min-w-full text-sm" id="txn-table">
         <thead class="bg-gray-900/60 text-gray-300 text-xs uppercase tracking-wider">
             <tr>
@@ -207,9 +246,9 @@
 
 <script>
 (function(){
-  // Live search
+  // Live search (desktop table + mobile cards)
   var s = document.getElementById('live-search');
-  var rows = document.querySelectorAll('#txn-table tbody tr');
+  var rows = document.querySelectorAll('#txn-table tbody tr, .txn-mobile-card');
   if (s && rows.length){
     s.addEventListener('input', function(){
       var q = s.value.trim().toLowerCase();

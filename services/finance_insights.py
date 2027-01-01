@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import func
 
 from models import Account, Budget, Transaction, UpcomingPayment, db, to_money
+from routes._helpers import canonical_account_type
 
 _TR_MONTHS_SHORT = ['', 'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz',
                     'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
@@ -80,15 +81,28 @@ def compute_daily_safe_spend(uid: int, today: Optional[date] = None) -> Dict[str
         remaining_pool = max(Decimal('0.00'), total_limit - spent_before_today)
     else:
         accounts = Account.query.filter_by(user_id=uid).all()
+        liquid_accounts = [
+            a for a in accounts
+            if canonical_account_type(a.type) != 'CreditCard'
+        ]
+        liquid_ids = [a.id for a in liquid_accounts]
         liquid_pos = sum(
-            (
-                to_money(a.current_balance)
-                for a in accounts
-                if (a.type or '').lower() not in ('credit_card', 'creditcard')
-                and to_money(a.current_balance) > 0
-            ),
+            (to_money(a.current_balance) for a in liquid_accounts if to_money(a.current_balance) > 0),
             Decimal('0.00'),
         )
+        # Only expenses deducted from liquid accounts should be added back to reconstruct start-of-day cash.
+        # Credit card expenses never reduced liquid_pos, so adding them back would falsely inflate the daily quota!
+        today_liquid_spent = Decimal('0.00')
+        if liquid_ids:
+            today_liquid_spent = to_money(
+                db.session.query(func.sum(Transaction.amount)).filter(
+                    Transaction.user_id == uid,
+                    Transaction.account_id.in_(liquid_ids),
+                    Transaction.type == 'expense',
+                    Transaction.category != 'Transfer',
+                    Transaction.date == today,
+                ).scalar() or 0
+            )
         pending_due_month = UpcomingPayment.query.filter(
             UpcomingPayment.user_id == uid,
             UpcomingPayment.status == 'pending',
@@ -97,8 +111,7 @@ def compute_daily_safe_spend(uid: int, today: Optional[date] = None) -> Dict[str
             UpcomingPayment.due_date <= month_end,
         ).all()
         pending_sum = sum((p.remaining_amount for p in pending_due_month), Decimal('0.00'))
-        # Add back today_spent so daily_allowance reflects start-of-day quota cleanly.
-        remaining_pool = max(Decimal('0.00'), (liquid_pos + today_spent) - pending_sum)
+        remaining_pool = max(Decimal('0.00'), (liquid_pos + today_liquid_spent) - pending_sum)
 
     daily_allowance = to_money(remaining_pool / Decimal(days_left)) if remaining_pool > 0 else Decimal('0.00')
     today_remaining = max(Decimal('0.00'), daily_allowance - today_spent)
@@ -130,8 +143,7 @@ def compute_cards_and_installment_load(uid: int, today: Optional[date] = None) -
 
     cards = []
     for a in accounts:
-        atype = (a.type or '').lower()
-        is_card = atype in ('credit_card', 'creditcard') or (a.credit_limit is not None and a.credit_limit > 0)
+        is_card = (canonical_account_type(a.type) == 'CreditCard') or (a.credit_limit is not None and a.credit_limit > 0)
         if not is_card:
             continue
         limit = to_money(a.credit_limit or 0)

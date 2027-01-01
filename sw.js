@@ -1,13 +1,13 @@
 // PWA service worker: caches ONLY public static assets (never authenticated
 // financial pages, HTML documents, or /api/* responses).
-const CACHE_NAME = 'fpu-static-v4';
+const CACHE_NAME = 'arma-kasam-static-v5';
 const STATIC_SHELL = [
-  '/static/tailwind.css?v=20261231b',
+  '/static/tailwind.css?v=20270101g',
   '/static/chart.umd.min.js',
-  '/static/icon.svg',
-  '/static/apple-touch-icon.png',
-  '/static/icon-192.png',
-  '/static/icon-512.png',
+  '/static/apple-touch-icon.png?v=20270101c',
+  '/static/icon-192.png?v=20270101c',
+  '/static/icon-512.png?v=20270101c',
+  '/static/favicon.ico?v=20270101c',
 ];
 
 function isCacheableAsset(request) {
