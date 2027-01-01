@@ -84,21 +84,42 @@ def _answer_query(uid: int, q_intent: Dict[str, str]) -> Dict[str, Any]:
                 UpcomingPayment.status == 'pending',
             )
             .order_by(UpcomingPayment.due_date.asc())
-            .limit(5)
+            .limit(15)
             .all()
         )
         if not upcoming:
             return {
-                'reply': '📅 Bekleyen yaklaşan ödemen veya faturan bulunmuyor.',
-                'summary': {'upcoming_count': 0, 'upcoming_total': 0.0},
+                'reply': '📅 Bekleyen yaklaşan ödemen veya alacağın bulunmuyor.',
+                'summary': {
+                    'upcoming_count': 0,
+                    'upcoming_payable_count': 0,
+                    'upcoming_receivable_count': 0,
+                    'upcoming_total': 0.0,
+                    'upcoming_receivable_total': 0.0,
+                },
             }
-        total_up = sum((p.remaining_amount for p in upcoming), Decimal('0.00'))
-        lines = [f"📅 Yaklaşan {len(upcoming)} ödeme var (Toplam {format_tl(total_up)}):"]
-        for p in upcoming:
-            lines.append(f"• {p.due_date.strftime('%d.%m.%Y')} — {p.title}: {format_tl(p.remaining_amount)}")
+        payables = [p for p in upcoming if p.direction != 'receivable']
+        receivables = [p for p in upcoming if p.direction == 'receivable']
+        pay_total = sum((p.remaining_amount for p in payables), Decimal('0.00'))
+        rec_total = sum((p.remaining_amount for p in receivables), Decimal('0.00'))
+        lines = []
+        if payables:
+            lines.append(f"📅 Yaklaşan {len(payables)} ödeme var (Toplam {format_tl(pay_total)}):")
+            for p in payables[:6]:
+                lines.append(f"• {p.due_date.strftime('%d.%m.%Y')} — {p.title}: {format_tl(p.remaining_amount)}")
+        if receivables:
+            lines.append(f"💚 Bekleyen {len(receivables)} alacağın var (Toplam +{format_tl(rec_total)}):")
+            for p in receivables[:6]:
+                lines.append(f"• {p.due_date.strftime('%d.%m.%Y')} — {p.title}: +{format_tl(p.remaining_amount)}")
         return {
             'reply': '\n'.join(lines),
-            'summary': {'upcoming_count': len(upcoming), 'upcoming_total': float(total_up)},
+            'summary': {
+                'upcoming_count': len(upcoming),
+                'upcoming_payable_count': len(payables),
+                'upcoming_receivable_count': len(receivables),
+                'upcoming_total': float(pay_total),
+                'upcoming_receivable_total': float(rec_total),
+            },
         }
 
     # Date window for income/expense/summary/top_category queries
@@ -120,6 +141,7 @@ def _answer_query(uid: int, q_intent: Dict[str, str]) -> Dict[str, Any]:
     txns = (
         Transaction.query.filter(
             Transaction.user_id == uid,
+            Transaction.category != 'Transfer',
             Transaction.date >= start_d,
             Transaction.date <= end_d,
         ).all()

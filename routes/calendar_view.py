@@ -71,7 +71,8 @@ def index():
             'category': t.category,
             'direction': 'in' if t.type == 'income' else 'out',
             'amount': amt,
-            'badge': 'Gerçekleşti',
+            'is_transfer': is_transfer,
+            'badge': 'Transfer' if is_transfer else 'Gerçekleşti',
         })
 
     # 2. Pending payments & debts/receivables due in this month
@@ -124,8 +125,8 @@ def index():
         for d in week:
             day_items = events_by_day.get(d, [])
             in_month = (d.month == month)
-            day_in = sum((i['amount'] for i in day_items if i['direction'] == 'in'), Decimal('0.00'))
-            day_out = sum((i['amount'] for i in day_items if i['direction'] == 'out'), Decimal('0.00'))
+            day_in = sum((i['amount'] for i in day_items if i['direction'] == 'in' and not i.get('is_transfer')), Decimal('0.00'))
+            day_out = sum((i['amount'] for i in day_items if i['direction'] == 'out' and not i.get('is_transfer')), Decimal('0.00'))
             cell = {
                 'date': d,
                 'day': d.day,

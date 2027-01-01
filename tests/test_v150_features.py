@@ -262,3 +262,99 @@ def test_live_walkthrough_bugfixes_remaining_types_titles_and_emojis(client, app
         body = client.get(p).get_data(as_text=True)
         assert '\U0001fa99' not in body, f'Broken coin emoji left on {p}'
         assert 'Kişisel Finans Takip' not in body, f'Old brand left on {p}'
+
+
+def test_round2_ux_simplification_and_deep_qa_bugfixes(client, app):
+    """Regression suite for UX navbar simplification + all 8 Round 2 QA fixes."""
+    from datetime import date, timedelta
+    from decimal import Decimal
+    from models import Account, Transaction, UpcomingPayment
+    from services.sms_parser import parse_bank_sms
+
+    # 1. SMS parser: extracts merchant from "MIGROS işyerinde" AND returns amount=None on OTP noise
+    sms_ok = parse_bank_sms(
+        'Garanti BBVA: 4512 ile biten kartınızdan 01.01.2027 tarihinde MIGROS işyerinde 315,50 TL harcama yapılmıştır.'
+    )
+    assert sms_ok['amount'] == pytest.approx(315.50)
+    assert sms_ok['merchant'] == 'MIGROS'
+    assert sms_ok['is_noise'] is False
+
+    sms_otp = parse_bank_sms(
+        'Ziraat Bankası: İşleminiz için tek kullanımlık doğrulama şifreniz 482910. Kimseyle paylaşmayınız.'
+    )
+    assert sms_otp['is_noise'] is True
+    assert sms_otp['amount'] is None
+    assert sms_otp['is_transaction'] is False
+
+    # 2. Register & login via web
+    client.post('/register', data={'email': 'qa2@example.com', 'password': 'Password123!'}, follow_redirects=True)
+    client.post('/login', data={'username': 'qa2@example.com', 'password': 'Password123!'}, follow_redirects=True)
+
+    with app.app_context():
+        u = User.query.filter_by(email='qa2@example.com').first()
+        a1 = Account.query.filter_by(user_id=u.id).first()
+        if a1 is None:
+            a1 = Account(user_id=u.id, name='Nakit', type='Cash', is_default=True, initial_balance=Decimal('5000'), current_balance=Decimal('5000'))
+            db.session.add(a1)
+        a2 = Account(user_id=u.id, name='Banka 2', type='Bank', initial_balance=Decimal('0'), current_balance=Decimal('0'))
+        db.session.add(a2)
+        db.session.flush()
+        today = date.today()
+        # Real expense 200 TL + internal transfer 1000 TL (out + in)
+        db.session.add_all([
+            Transaction(user_id=u.id, account_id=a1.id, type='expense', amount=Decimal('200.00'), category='Market', description='Migros', date=today),
+            Transaction(user_id=u.id, account_id=a1.id, type='expense', amount=Decimal('1000.00'), category='Transfer', description='Transfer -> Banka 2', date=today),
+            Transaction(user_id=u.id, account_id=a2.id, type='income', amount=Decimal('1000.00'), category='Transfer', description='Transfer <- Nakit', date=today),
+            UpcomingPayment(user_id=u.id, title='Elektrik Faturası', amount=Decimal('650.00'), due_date=today + timedelta(days=2), category='Faturalar', direction='payable'),
+            UpcomingPayment(user_id=u.id, title='Ahmet Alacak', amount=Decimal('1500.00'), paid_amount=Decimal('500.00'), due_date=today + timedelta(days=1), category='Alacak', direction='receivable'),
+        ])
+        db.session.commit()
+        a1_id = a1.id
+
+    # 3. Assistant monthly query MUST exclude Transfer (200 TL, not 1200 TL)
+    r_exp = client.post('/api/assistant/parse', json={'text': 'Bu ay ne kadar harcadım?'})
+    assert r_exp.status_code == 200
+    d_exp = r_exp.get_json()
+    assert d_exp['summary']['expense'] == pytest.approx(200.0)
+    assert '200,00 ₺' in d_exp['reply']
+
+    # 4. Assistant upcoming query MUST separate payables (650 TL) from receivables (+1.000 TL)
+    r_up = client.post('/api/assistant/parse', json={'text': 'Yaklaşan ödemelerim neler?'})
+    assert r_up.status_code == 200
+    d_up = r_up.get_json()
+    assert d_up['summary']['upcoming_total'] == pytest.approx(650.0)
+    assert d_up['summary']['upcoming_receivable_total'] == pytest.approx(1000.0)
+    assert '650,00 ₺' in d_up['reply']
+    assert '+1.000,00 ₺' in d_up['reply']
+
+    # 5. Calendar day summary MUST exclude Transfer rows from day_in / day_out
+    cal_html = client.get('/calendar/').get_data(as_text=True)
+    assert 'ARMA Kasam' in cal_html
+    assert '-1.200,00 ₺' not in cal_html
+
+    # 6. Installment creation flash toast uses Turkish 1.000,00 ₺ format
+    r_inst = client.post('/transactions/add', data={
+        'account_id': str(a1_id),
+        'type': 'expense',
+        'amount': '3000',
+        'installments': '3',
+        'category': 'Alışveriş',
+        'description': 'Kulaklık',
+        'date': date.today().isoformat(),
+    }, follow_redirects=True)
+    inst_html = r_inst.get_data(as_text=True)
+    assert '1.000,00 ₺' in inst_html
+    assert '1000.00 ₺' not in inst_html
+
+    # 7. Single-row simplified nav, no duplicate Asistan/Akıllı Giriş clutter, Plan & Borçlar tabs, & sub-page titles
+    dash_html = client.get('/').get_data(as_text=True)
+    assert 'Plan &amp; Borçlar' in dash_html
+    assert 'Diğer ▾' in dash_html
+    assert 'Sesli Asistan' not in dash_html
+    assert 'Sesle Ekle' not in dash_html
+    assert 'Akıllı Giriş' not in dash_html
+
+    for url in (f'/accounts/{a1_id}', '/transactions/add', '/automation/', '/payments/', '/debts/', '/recurring/'):
+        page_html = client.get(url).get_data(as_text=True)
+        assert '— ARMA Kasam</title>' in page_html, f'Missing ARMA Kasam title suffix on {url}'
+    assert 'Finans PWA' not in client.get('/automation/').get_data(as_text=True)

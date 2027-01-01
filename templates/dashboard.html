@@ -16,16 +16,11 @@
 <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <div class="flex flex-wrap items-center gap-2">
         <a href="{{ url_for('transactions.add_transaction') }}" class="bg-green-600 hover:bg-green-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">+ Gelir / Gider</a>
-        <a href="{{ url_for('assistant.assistant_page') }}" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">🎙️ Sesli Asistan</a>
         {% if has_multiple_accounts %}
         <a href="{{ url_for('accounts.transfer') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">⇄ Transfer</a>
         {% endif %}
-        <a href="{{ url_for('receipt.receipts_page') }}" class="bg-purple-700 hover:bg-purple-600 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">Fiş / SMS</a>
-        <a href="{{ url_for('recurring.list_recurring') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">↻ Düzenli</a>
-        <a href="{{ url_for('payments.add_payment') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">+ Ödeme</a>
+        <a href="{{ url_for('receipt.receipts_page') }}" class="bg-purple-700 hover:bg-purple-600 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">📸 Fiş / SMS</a>
         <a href="{{ url_for('calendar.index') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">📅 Takvim</a>
-        <a href="{{ url_for('assets.list_assets') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">💎 Portföy</a>
-        <a href="{{ url_for('tools.index') }}" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-lg text-sm transition">🧮 Araçlar</a>
     </div>
     <form method="GET" action="{{ url_for('dashboard.dashboard') }}" class="flex items-center gap-2">
         <label for="dash-month" class="text-xs text-gray-400">Dönem:</label>
@@ -52,7 +47,6 @@
             ({{ 'Bütçe limitine göre' if daily_safe_spend.basis == 'budget' else 'Mevcut bakiye ve bekleyen ödemelere göre' }})
         </p>
     </div>
-    <a href="{{ url_for('assistant.assistant_page') }}" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition shrink-0">🎙️ Sesle Ekle</a>
 </div>
 {% endif %}
 

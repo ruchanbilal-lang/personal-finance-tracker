@@ -57,7 +57,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <a href="{{ v.whatsapp_invite_url }}" target="_blank" rel="noopener"
-                   class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">📲 WhatsApp Davet</a>
+                   class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold transition">📲 WhatsApp Davet</a>
                 <form method="POST" action="{{ url_for('shared_vaults.leave_vault', vault_id=v.id) }}"
                       onsubmit="return confirm('Bu ortak kasadan ayrılmak istediğinize emin misiniz?');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

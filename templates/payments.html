@@ -2,6 +2,7 @@
 {% block title %}Ödemeler — ARMA Kasam{% endblock %}
 
 {% block content %}
+{% include "_plan_tabs.html" %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
     <h2 class="text-2xl font-semibold">Ödemeler</h2>
     <a href="{{ url_for('payments.add_payment') }}" class="inline-block bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">+ Yeni Ödeme Ekle</a>

@@ -11,7 +11,7 @@ from sqlalchemy import case, func, or_
 from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
 from models import db, Account, Transaction
-from routes._helpers import csv_safe_cell, parse_money, safe_referrer
+from routes._helpers import csv_safe_cell, format_tl, parse_money, safe_referrer
 from services.ocr import image_to_text, pdf_to_text, parse_receipt_text
 from services.statement_parser import parse_statement_file, infer_statement_category
 
@@ -393,7 +393,7 @@ def add_transaction():
                 person_name=person_name,
             )
             flash(
-                f'{installments} taksitli harcama oluşturuldu: ilk taksit ({parts[0]} ₺) işlendi, kalan {installments - 1} taksit Yaklaşan Ödemelere eklendi.',
+                f'{installments} taksitli harcama oluşturuldu: ilk taksit ({format_tl(parts[0])}) işlendi, kalan {installments - 1} taksit Yaklaşan Ödemelere eklendi.',
                 'success',
             )
             if request.form.get('save_and_new') == '1':

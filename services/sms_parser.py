@@ -236,7 +236,7 @@ def _find_amount(text: str, card_last4: Optional[str] = None) -> Optional[float]
 
 
 def _find_merchant(message: str, bank_name: Optional[str]) -> Optional[str]:
-    """Extract the merchant / store name that follows the bank mention."""
+    """Extract the merchant / store name from Turkish bank SMS messages."""
     if bank_name:
         m = re.search(
             re.escape(bank_name) + r"[^.\n]*(?:mağaza|magaza|market|işyeri|isyeri|merchant)\s*:\s*"
@@ -244,10 +244,24 @@ def _find_merchant(message: str, bank_name: Optional[str]) -> Optional[str]:
             message, re.I)
         if m:
             return m.group(1).strip()
-    # Look for the last named entity before "TL" or at end of line
-    m = re.search(r"mağaza\s*:\s*([^\n.,]+)", message, re.I)
+    # Explicit colon syntax ("Mağaza: BİM", "İşyeri: MIGROS")
+    m = re.search(r"(?:mağaza|magaza|işyeri|isyeri)\s*:\s*([^\n.,]+)", message, re.I)
     if m:
         return m.group(1).strip()
+    # Natural Turkish phrasing: "... tarihinde MIGROS işyerinde 315,50 TL ...", "... OPET istasyonunda ...", "... BİM mağazasında ..."
+    m = re.search(
+        r"(?:tarihinde|tarihli|kartınızdan|kartinizdan|kartıyla|kartiyla|hesabınızdan|hesabinizdan|saatinde|,|:)\s+"
+        r"([A-Z\u00c7\u011e\u0130\u00d6\u015e\u00dca-z\u00e7\u011f\u0131\u00f6\u015f\u00fc0-9&'.\- ]{2,45}?)\s+"
+        r"(?:üye\s*iş\s*yerinde|uye\s*is\s*yerinde|iş\s*yerinde|is\s*yerinde|iş\s*yerinden|is\s*yerinden|"
+        r"firmasında|firmasinda|firmasından|firmasindan|mağazasında|magazasinda|mağazasından|magazasindan|"
+        r"şubesinde|subesinde|istasyonunda)\b",
+        message,
+        re.I,
+    )
+    if m:
+        cand = re.sub(r"^\d{2}[./]\d{2}[./]\d{4}\s*(?:tarihinde\s*)?", "", m.group(1).strip(), flags=re.I).strip(" -:")
+        if cand and not re.fullmatch(r"[\d.,\s]+", cand):
+            return cand
     return None
 
 
@@ -321,9 +335,10 @@ def parse_bank_sms(message: str) -> Dict:
             bank_name = name
             break
 
-    card_last4 = _find_last4(message)
-    merchant = _find_merchant(message, bank_name)
-    amount = _find_amount(message, card_last4=card_last4)
+    noise = is_noise_message(message)
+    card_last4 = None if noise else _find_last4(message)
+    merchant = None if noise else _find_merchant(message, bank_name)
+    amount = None if noise else _find_amount(message, card_last4=card_last4)
     direction = detect_direction(message)
     category = _guess_category(merchant, bank_name, message)
     category_tr = CATEGORY_TR.get(category, category)
@@ -335,7 +350,6 @@ def parse_bank_sms(message: str) -> Dict:
             category_tr = "İade"
         else:
             category_tr = "Gelen Transfer"
-    noise = is_noise_message(message)
     return {
         "bank": bank_name,
         "amount": amount,

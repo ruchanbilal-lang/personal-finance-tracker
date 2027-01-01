@@ -1,10 +1,10 @@
 ﻿{% extends "base.html" %}
-{% block title %}Akıllı Veri Girişi — ARMA Kasam{% endblock %}
+{% block title %}Fiş / SMS Girişi — ARMA Kasam{% endblock %}
 
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
     <div>
-        <h2 class="text-2xl font-semibold">Akıllı Veri Girişi</h2>
+        <h2 class="text-2xl font-semibold">📸 Fiş / SMS Girişi</h2>
         <p class="text-xs text-gray-400 mt-0.5">Banka SMS'i, toplu yapıştırma, fiş fotoğrafı veya banka ekstresi ile saniyeler içinde kayıt.</p>
     </div>
     <div class="flex flex-wrap gap-2">
@@ -210,24 +210,25 @@ function previewSms(){
   fetch('{{ url_for("receipt.api_parse_sms") }}?message=' + encodeURIComponent(msg), {headers:{'Accept':'application/json'}})
     .then(r=>r.json())
     .then(d=>{
-      if (d.amount != null) { document.getElementById('sms-amount').value = Number(d.amount).toFixed(2); }
-      if (d.category_tr || d.category) { document.getElementById('sms-category').value = d.category_tr || d.category; }
-      if (d.date) { document.getElementById('sms-date').value = d.date; }
-      if (d.direction === 'income' || d.direction === 'expense') { document.getElementById('sms-type').value = d.direction; }
-      if (d.matched_account_id) { document.getElementById('sms-account').value = String(d.matched_account_id); }
-      const parts = [];
-      if (d.bank) parts.push(d.bank);
-      if (d.merchant) parts.push(d.merchant);
-      if (d.card_last4) parts.push('Kart ••••' + d.card_last4);
-      document.getElementById('sms-desc').value = parts.length ? ('SMS: ' + parts.join(' — ')) : 'SMS Harcama';
-
       const badgeRow = document.getElementById('sms-badge-row');
       if (d.is_noise) {
+        document.getElementById('sms-amount').value = '';
+        document.getElementById('sms-desc').value = '';
         badgeRow.className = 'text-xs text-yellow-300 bg-yellow-900/30 border border-yellow-600/40 rounded-lg px-3 py-2';
-        badgeRow.textContent = '🔒 Bu mesaj tek kullanımlık doğrulama kodu (OTP) gibi görünüyor; kaydedilmemesi önerilir.';
+        badgeRow.textContent = '🔒 Bu mesaj tek kullanımlık doğrulama kodu (OTP) gibi görünüyor; tutar doldurulmadı ve kaydedilmemesi önerilir.';
       } else {
+        document.getElementById('sms-amount').value = (d.amount != null) ? Number(d.amount).toFixed(2) : '';
+        if (d.category_tr || d.category) { document.getElementById('sms-category').value = d.category_tr || d.category; }
+        if (d.date) { document.getElementById('sms-date').value = d.date; }
+        if (d.direction === 'income' || d.direction === 'expense') { document.getElementById('sms-type').value = d.direction; }
+        if (d.matched_account_id) { document.getElementById('sms-account').value = String(d.matched_account_id); }
+        const parts = [];
+        if (d.bank) parts.push(d.bank);
+        if (d.merchant) parts.push(d.merchant);
+        if (d.card_last4) parts.push('Kart ••••' + d.card_last4);
+        document.getElementById('sms-desc').value = parts.length ? ('SMS: ' + parts.join(' — ')) : 'SMS Harcama';
         badgeRow.className = 'text-xs text-green-300 bg-green-900/30 border border-green-600/40 rounded-lg px-3 py-2';
-        badgeRow.textContent = '✓ SMS ayrıştırıldı' + (d.bank ? ' (' + d.bank + ')' : '') + '. Değerleri kontrol edip kaydedebilirsiniz.';
+        badgeRow.textContent = '✓ SMS ayrıştırıldı' + (d.bank ? ' (' + d.bank + ')' : '') + (d.merchant ? ' · ' + d.merchant : '') + '. Değerleri kontrol edip kaydedebilirsiniz.';
       }
       resEl.textContent = '';
     })

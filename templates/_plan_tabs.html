@@ -1,0 +1,15 @@
+<!-- Unified 3-tab switcher for Plan & Borçlar (Payments / Debts / Recurring) -->
+<div class="flex flex-wrap items-center gap-2 mb-5 pb-3 border-b border-gray-700/70">
+    <a href="{{ url_for('payments.list_payments') }}"
+       class="px-3.5 py-2 rounded-xl text-sm font-medium transition {{ 'bg-green-600 text-white shadow' if request.path.startswith('/payments') else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700 hover:text-white' }}">
+        📄 Faturalar &amp; Ödemeler
+    </a>
+    <a href="{{ url_for('debts.list_debts') }}"
+       class="px-3.5 py-2 rounded-xl text-sm font-medium transition {{ 'bg-green-600 text-white shadow' if request.path.startswith('/debts') else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700 hover:text-white' }}">
+        🤝 Borç &amp; Alacaklar
+    </a>
+    <a href="{{ url_for('recurring.list_recurring') }}"
+       class="px-3.5 py-2 rounded-xl text-sm font-medium transition {{ 'bg-green-600 text-white shadow' if request.path.startswith('/recurring') else 'bg-gray-800 border border-gray-700 text-gray-300 hover:bg-gray-700 hover:text-white' }}">
+        ↻ Düzenli Gelir / Gider
+    </a>
+</div>

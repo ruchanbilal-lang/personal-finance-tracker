@@ -3,7 +3,7 @@
 
 {% block content %}
 <h2 class="text-2xl font-semibold mb-2">Otomatik SMS &amp; Mobil Kurulum</h2>
-<p class="text-sm text-gray-400 mb-5">Banka SMS'lerini otomatik olarak içeri aktarın veya iPhone / Android cihazlarınızda Finans uygulamasını kurun.</p>
+<p class="text-sm text-gray-400 mb-5">Banka SMS'lerini otomatik olarak içeri aktarın veya iPhone / Android cihazlarınızda ARMA Kasam uygulamasını kurun.</p>
 
 {% if new_token %}
 <div class="bg-green-900/30 border border-green-600 p-4 rounded-xl mb-5 text-sm text-green-200 space-y-2">
@@ -84,18 +84,18 @@
         <li>Banka anahtar kelimelerini (ör. "Ziraat", "Garanti", "AKBANK") filtreleyin.</li>
         <li>"HTTP İsteği Gönder" (Send HTTP Request) adımını ekleyin; yöntem <strong>POST</strong>, URL <code>{{ webhook_url }}</code> olarak girin.</li>
         <li>Başlık olarak <code>Authorization: Bearer</code> + API anahtarınızı ekleyin. Gövde olarak <code>{"message": "&lt;SMS Metni&gt;"}</code> gönderin.</li>
-        <li>Kestirmeyi çalıştırıp bir deneme SMS'inizle test edin; hareketin <strong>Akıllı Giriş</strong> sayfasında göründüğünü doğrulayın.</li>
+        <li>Kestirmeyi çalıştırıp bir deneme SMS'inizle test edin; hareketin <strong>Fiş / SMS</strong> sayfasında göründüğünü doğrulayın.</li>
     </ol>
 </section>
 
-<!-- Android "Paylaş -> Finans" -->
+<!-- Android "Paylaş -> ARMA Kasam" -->
 <section class="mt-6 bg-gray-800 border border-gray-700 p-6 rounded-xl shadow text-sm text-gray-300 space-y-4">
-    <h3 class="text-base font-semibold text-white">Android — "Paylaş → Finans" (Intent / PWA)</h3>
-    <p class="text-xs text-gray-400">Android cihazınızda Finans PWA'sını "Ana Ekran" simgesi olarak ekleyin. Banka SMS'lerini <strong>Paylaş → Finans</strong> menüsünden tek dokunuşla aktarabilirsiniz.</p>
+    <h3 class="text-base font-semibold text-white">Android — "Paylaş → ARMA Kasam" (Intent / PWA)</h3>
+    <p class="text-xs text-gray-400">Android cihazınızda ARMA Kasam'ı "Ana Ekran" simgesi olarak ekleyin. Banka SMS'lerini <strong>Paylaş → ARMA Kasam</strong> menüsünden tek dokunuşla aktarabilirsiniz.</p>
     <ol class="list-decimal list-inside space-y-2 text-xs text-gray-400">
         <li>ARMA Kasam'ı mobil tarayıcıda açın ve <strong>Menü → Ana Ekrana Ekle</strong>'yi seçin.</li>
         <li>Banka SMS'i geldiğinde SMS uygulamasında <strong>Paylaş</strong> butonuna basın.</li>
-        <li>Paylaşım hedeflerinden <strong>Finans</strong> PWA'sını seçin; uygulama gelen metni içeri aktarmak için kullanır.</li>
+        <li>Paylaşım hedeflerinden <strong>ARMA Kasam</strong> uygulamasını seçin; gelen metin otomatik olarak içeri aktarılır.</li>
     </ol>
 </section>
 
