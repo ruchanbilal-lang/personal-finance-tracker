@@ -65,7 +65,7 @@ def account_deletion():
 def download_app():
     """Unified smart download & onboarding landing page for Android, iPhone (PWA), and Desktop."""
     import os
-    app_version = os.environ.get('FPU_MOBILE_VERSION', '1.4.0').strip() or '1.4.0'
+    app_version = os.environ.get('FPU_MOBILE_VERSION', '1.5.0').strip() or '1.5.0'
     apk_url = os.environ.get(
         'FPU_MOBILE_APK_URL',
         'https://github.com/ruchanbilal-lang/personal-finance-tracker/releases/latest/download/FinansTakip-Android-arm64.apk',

@@ -71,11 +71,11 @@ def health():
 def api_app_version():
     """Public mobile app version manifest for in-app update checks."""
     import os
-    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.4.0').strip() or '1.4.0'
+    latest_version = os.environ.get('FPU_MOBILE_VERSION', '1.5.0').strip() or '1.5.0'
     try:
-        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '7'))
+        latest_build = int(os.environ.get('FPU_MOBILE_BUILD', '8'))
     except ValueError:
-        latest_build = 7
+        latest_build = 8
     try:
         min_build = int(os.environ.get('FPU_MOBILE_MIN_BUILD', '1'))
     except ValueError:
@@ -95,7 +95,7 @@ def api_app_version():
     ).strip()
     release_notes = os.environ.get(
         'FPU_MOBILE_RELEASE_NOTES',
-        'v1.4.0: Cihaz üstü 0 ₺ Fiş Fotoğrafı OCR, Ana Ekran Sesli Asistan Widgetı, PIN Uygulama Kilidi, Çevrimdışı Harcama Kuyruğu, 6 Aylık Kart Taksit Yükü, Kısmi Borç Ödemesi + WhatsApp Özeti, Günlük Güvenli Harcama Sayacı, İş/Ev ayrımı ve Kayıtsız Demo Modu!',
+        'ARMA Kasam v1.5.0: Yeni Altın Kasa ikonu & marka yenilemesi, Aile & Ortak Kasa paylaşımı, Parmak İzi / Yüz Tanıma kilidi, 0 ₺ Akşam Sesli Giriş & Fatura Hatırlatıcıları ve Google ile Giriş altyapısı!',
     ).strip()
     return jsonify(
         platform='android',

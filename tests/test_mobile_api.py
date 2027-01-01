@@ -350,8 +350,8 @@ def test_app_version_manifest_public_and_env_override(app, monkeypatch):
     assert r.status_code == 200
     body = r.get_json()
     assert body['platform'] == 'android'
-    assert body['latest_version'] == '1.4.0'
-    assert body['latest_build'] == 7
+    assert body['latest_version'] == '1.5.0'
+    assert body['latest_build'] == 8
     assert body['apk_url'].startswith('https://')
     assert body['apk_url_armv7'].startswith('https://')
     assert body['releases_url'].startswith('https://')
@@ -609,7 +609,7 @@ def test_public_unified_download_landing_page(app):
         r = c.get(path)
         assert r.status_code == 200
         html = r.get_data(as_text=True)
-        assert 'v1.4.0' in html
+        assert 'v1.5.0' in html
         assert 'FinansTakip-Android-arm64.apk' in html
         assert 'FinansTakip-Android-armv7.apk' in html
         assert 'Ana Ekrana Ekle' in html
