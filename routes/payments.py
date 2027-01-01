@@ -26,9 +26,9 @@ def list_payments():
         UpcomingPayment.user_id == uid,
         UpcomingPayment.direction != 'receivable',
     ).order_by(UpcomingPayment.due_date.asc()).all()
-    pending_total = sum((p.amount for p in all_payments if p.status == 'pending'), Decimal('0.00'))
+    pending_total = sum((p.remaining_amount for p in all_payments if p.status == 'pending'), Decimal('0.00'))
     overdue_total = sum(
-        (p.amount for p in all_payments if p.status == 'pending' and p.due_date < today),
+        (p.remaining_amount for p in all_payments if p.status == 'pending' and p.due_date < today),
         Decimal('0.00'),
     )
     paid_total = sum((p.amount for p in all_payments if p.status == 'paid'), Decimal('0.00'))
@@ -204,9 +204,9 @@ def mark_payment_paid(id):
         )
         db.session.add(txn)
         if is_receivable:
-            acct.current_balance += payment.amount
+            acct.current_balance += pay_amt
         else:
-            acct.current_balance -= payment.amount
+            acct.current_balance -= pay_amt
 
     next_created = None
     if payment.is_recurring:

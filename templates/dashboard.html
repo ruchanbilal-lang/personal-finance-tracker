@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Ana Sayfa - Kişisel Finans Takip{% endblock %}
+{% block title %}Ana Sayfa — ARMA Kasam{% endblock %}
 
 {% block content %}
 {% if accounts_count == 0 %}
@@ -105,7 +105,12 @@
                 {% if p.counterparty %}<span class="text-xs text-gray-400">({{ p.counterparty }})</span>{% endif %}
             </div>
             <div class="flex items-center gap-3">
-                <span class="font-semibold {{ 'text-green-300' if is_rec else ('text-red-300' if is_overdue else 'text-yellow-300') }} whitespace-nowrap">{{ '+' if is_rec else '' }}{{ p.amount|tl }}</span>
+                <div class="text-right">
+                    <span class="font-semibold {{ 'text-green-300' if is_rec else ('text-red-300' if is_overdue else 'text-yellow-300') }} whitespace-nowrap">{{ '+' if is_rec else '' }}{{ p.remaining_amount|tl }}</span>
+                    {% if p.paid_amount and p.paid_amount > 0 %}
+                    <div class="text-[11px] text-gray-400 whitespace-nowrap">Ödenen: {{ p.paid_amount|tl }} / {{ p.amount|tl }}</div>
+                    {% endif %}
+                </div>
                 <form method="POST" action="{{ url_for('debts.mark_debt_paid' if is_rec else 'payments.mark_payment_paid', id=p.id) }}" class="inline">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="text-xs font-semibold px-2.5 py-1 rounded bg-green-700/80 hover:bg-green-600 text-white transition">
@@ -179,9 +184,22 @@
         <p class="text-xs text-gray-500 mt-1">{{ categories|length }} aktif kategori</p>
     </div>
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        {% if pending_payables_count == 0 and pending_receivables_count > 0 %}
+        <h3 class="text-sm font-medium text-gray-400">Bekleyen Alacaklar</h3>
+        <p class="text-2xl xl:text-3xl font-bold mt-1 text-green-400">{{ pending_receivables_count }}</p>
+        <a href="{{ url_for('debts.list_debts') }}" class="text-xs text-blue-400 hover:text-blue-300 mt-1 inline-block">Borç &amp; Alacaklara git →</a>
+        {% elif pending_payables_count > 0 and pending_receivables_count > 0 %}
+        <h3 class="text-sm font-medium text-gray-400">Bekleyen Ödeme / Alacak</h3>
+        <p class="text-2xl xl:text-3xl font-bold mt-1 text-yellow-400">{{ pending_payments|length }}</p>
+        <div class="flex flex-wrap gap-2 mt-1 text-xs">
+            <a href="{{ url_for('payments.list_payments') }}" class="text-blue-400 hover:text-blue-300">Ödemeler ({{ pending_payables_count }}) →</a>
+            <a href="{{ url_for('debts.list_debts') }}" class="text-green-400 hover:text-green-300">Alacaklar ({{ pending_receivables_count }}) →</a>
+        </div>
+        {% else %}
         <h3 class="text-sm font-medium text-gray-400">Bekleyen Ödemeler</h3>
         <p class="text-2xl xl:text-3xl font-bold mt-1 text-yellow-400">{{ pending_payments|length }}</p>
         <a href="{{ url_for('payments.list_payments') }}" class="text-xs text-blue-400 hover:text-blue-300 mt-1 inline-block">Ödemelere git →</a>
+        {% endif %}
     </div>
 </div>
 

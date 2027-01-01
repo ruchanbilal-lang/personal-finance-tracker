@@ -79,6 +79,30 @@ def parse_money(value, *, allow_zero: bool = False,
     return to_money(dec)
 
 
+def format_tl(value) -> str:
+    """Format a monetary amount in Turkish Lira format (e.g. 1.000,00 ₺)."""
+    try:
+        num = float(value if value is not None else 0)
+    except (TypeError, ValueError):
+        num = 0.0
+    return f"{num:,.2f}".replace(',', '_').replace('.', ',').replace('_', '.') + ' ₺'
+
+
+def canonical_account_type(raw: Optional[str]) -> str:
+    """Normalize legacy/localized account types into canonical keys for grouping & editing."""
+    clean = (raw or '').strip()
+    low = clean.lower()
+    if low in ('bank', 'banka', 'vadesiz', 'checking', 'savings'):
+        return 'Bank'
+    if low in ('cash', 'nakit', 'cüzdan', 'cuzdan'):
+        return 'Cash'
+    if low in ('creditcard', 'credit_card', 'credit card', 'kredi kartı', 'kredi karti', 'kart'):
+        return 'CreditCard'
+    if low in ('', 'other', 'diğer', 'diger'):
+        return 'Other'
+    return clean
+
+
 def default_account(uid: int) -> Optional[Account]:
     """Return the user's explicit default account, or fall back to their first account."""
     acct = Account.query.filter_by(user_id=uid, is_default=True).order_by(Account.id.asc()).first()

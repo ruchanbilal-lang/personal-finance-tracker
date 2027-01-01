@@ -82,7 +82,7 @@ def index():
         UpcomingPayment.due_date <= last_day,
     ).order_by(UpcomingPayment.due_date.asc()).all()
     for p in pays:
-        amt = to_money(p.amount)
+        amt = p.remaining_amount
         is_rec = (p.direction == 'receivable')
         if is_rec:
             planned_income += amt

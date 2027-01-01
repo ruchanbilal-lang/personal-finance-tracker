@@ -4,7 +4,7 @@ from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from sqlalchemy import or_
 from models import db, Account, UpcomingPayment, Transaction, to_money
-from routes._helpers import debt_category_filter, default_account, parse_money, safe_referrer
+from routes._helpers import debt_category_filter, default_account, format_tl, parse_money, safe_referrer
 
 debts_bp = Blueprint('debts', __name__)
 
@@ -313,7 +313,7 @@ def partial_pay_debt(id):
 
     db.session.commit()
     flash(
-        f'Kısmi {"tahsilat" if is_receivable else "ödeme"} kaydedildi. Kalan: {float(debt.remaining_amount):,.2f} ₺',
+        f'Kısmi {"tahsilat" if is_receivable else "ödeme"} kaydedildi. Kalan: {format_tl(debt.remaining_amount)}',
         'success',
     )
     return redirect(safe_referrer(url_for('debts.list_debts')))

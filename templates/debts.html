@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Borçlar ve Alacaklar - Kişisel Finans Takip{% endblock %}
+{% block title %}Borçlar ve Alacaklar — ARMA Kasam{% endblock %}
 
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -82,8 +82,8 @@
                     <span class="inline-block bg-red-900/60 border border-red-500/40 text-red-300 text-xs font-semibold px-2 py-0.5 rounded-full">Borç</span>
                     {% endif %}
                 </td>
-                <td class="px-3 py-3 whitespace-nowrap">
-                    <div class="font-medium text-white">{{ debt.title }}</div>
+                <td class="px-3 py-3 min-w-[140px] max-w-[240px]">
+                    <div class="font-medium text-white leading-snug">{{ debt.title }}</div>
                     <div class="text-xs text-gray-400">{{ debt.category }}</div>
                 </td>
                 <td class="px-3 py-3 text-gray-300 whitespace-nowrap">{{ debt.counterparty or '-' }}</td>
@@ -103,44 +103,56 @@
                         <span class="inline-block bg-yellow-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">Bekliyor</span>
                     {% endif %}
                 </td>
-                <td class="px-3 py-3 text-right whitespace-nowrap">
-                    <div class="inline-flex items-center gap-2">
+                <td class="px-3 py-3 text-right">
+                    <div class="flex flex-col items-end gap-1.5">
                         {% if debt.status == 'pending' %}
-                        <form method="POST" action="{{ url_for('debts.partial_pay_debt', id=debt.id) }}" class="inline-flex items-center gap-1">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <input type="number" inputmode="decimal" step="0.01" min="0.01" name="partial_amount" placeholder="Kısmi ₺"
-                                   aria-label="Kısmi ödeme tutarı"
-                                   class="w-24 bg-gray-900 border border-gray-600 rounded px-1.5 py-1 text-xs text-white">
-                            <button type="submit" class="text-blue-300 hover:text-white text-xs font-semibold px-2 py-1 rounded bg-blue-900/40 border border-blue-600/40">Kısmi</button>
-                        </form>
-                        <form method="POST" action="{{ url_for('debts.mark_debt_paid', id=debt.id) }}" class="inline-flex items-center gap-1.5">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            {% if accounts %}
-                            <select name="account_id" aria-label="Hesap seçimi" class="bg-gray-700 border border-gray-600 rounded px-1.5 py-1 text-xs text-gray-200 max-w-[120px]">
-                                {% for acc in accounts %}
-                                <option value="{{ acc.id }}" {% if acc.is_default %}selected{% endif %}>{{ acc.name }}</option>
-                                {% endfor %}
-                            </select>
+                        <div class="flex flex-wrap items-center justify-end gap-1.5">
+                            <form method="POST" action="{{ url_for('debts.partial_pay_debt', id=debt.id) }}" class="inline-flex items-center gap-1">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="number" inputmode="decimal" step="0.01" min="0.01" name="partial_amount" placeholder="Kısmi ₺"
+                                       aria-label="Kısmi ödeme tutarı"
+                                       class="w-20 bg-gray-900 border border-gray-600 rounded px-1.5 py-1 text-xs text-white">
+                                <button type="submit" class="text-blue-300 hover:text-white text-xs font-semibold px-2 py-1 rounded bg-blue-900/40 border border-blue-600/40 whitespace-nowrap">Kısmi</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('debts.mark_debt_paid', id=debt.id) }}" class="inline-flex items-center gap-1">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                {% if accounts %}
+                                <select name="account_id" aria-label="Hesap seçimi" class="bg-gray-700 border border-gray-600 rounded px-1.5 py-1 text-xs text-gray-200 max-w-[105px]">
+                                    {% for acc in accounts %}
+                                    <option value="{{ acc.id }}" {% if acc.is_default %}selected{% endif %}>{{ acc.name }}</option>
+                                    {% endfor %}
+                                </select>
+                                {% endif %}
+                                <button type="submit" class="text-green-400 hover:text-green-300 text-xs font-semibold px-2 py-1 rounded bg-green-900/40 border border-green-600/40 whitespace-nowrap">{{ '✓ Tahsil Et' if is_rec else '✓ Öde' }}</button>
+                            </form>
+                        </div>
+                        <div class="inline-flex items-center gap-2.5 text-xs">
+                            {% if wa_links and wa_links.get(debt.id) %}
+                            <a href="{{ wa_links.get(debt.id) }}" target="_blank" rel="noopener"
+                               class="text-emerald-300 hover:text-white font-semibold px-2 py-0.5 rounded bg-emerald-900/40 border border-emerald-700/50 whitespace-nowrap"
+                               title="WhatsApp ile bakiye özeti gönder">💬 WA</a>
                             {% endif %}
-                            <button type="submit" class="text-green-400 hover:text-green-300 text-xs font-semibold px-2 py-1 rounded bg-green-900/40 border border-green-600/40">{{ '✓ Tahsil Et' if is_rec else '✓ Öde' }}</button>
-                        </form>
-                        {% if wa_links and wa_links.get(debt.id) %}
-                        <a href="{{ wa_links.get(debt.id) }}" target="_blank" rel="noopener"
-                           class="text-emerald-300 hover:text-white text-xs font-semibold px-2 py-1 rounded bg-emerald-900/40 border border-emerald-700/50"
-                           title="WhatsApp ile bakiye özeti gönder">💬 WA</a>
-                        {% endif %}
+                            <a href="{{ url_for('debts.edit_debt', id=debt.id) }}" class="text-blue-400 hover:text-blue-300 font-medium whitespace-nowrap">Düzenle</a>
+                            <form method="POST" action="{{ url_for('debts.delete_debt', id=debt.id) }}" class="inline"
+                                  onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="text-red-400 hover:text-red-300 font-medium whitespace-nowrap">Sil</button>
+                            </form>
+                        </div>
                         {% else %}
-                        <form method="POST" action="{{ url_for('debts.reopen_debt', id=debt.id) }}" class="inline">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="text-yellow-400 hover:text-yellow-300 text-xs font-medium" title="Tekrar bekliyor durumuna al">↺ Geri Al</button>
-                        </form>
+                        <div class="inline-flex items-center gap-2.5 text-xs">
+                            <form method="POST" action="{{ url_for('debts.reopen_debt', id=debt.id) }}" class="inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="text-yellow-400 hover:text-yellow-300 font-medium whitespace-nowrap" title="Tekrar bekliyor durumuna al">↺ Geri Al</button>
+                            </form>
+                            <a href="{{ url_for('debts.edit_debt', id=debt.id) }}" class="text-blue-400 hover:text-blue-300 font-medium whitespace-nowrap">Düzenle</a>
+                            <form method="POST" action="{{ url_for('debts.delete_debt', id=debt.id) }}" class="inline"
+                                  onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="text-red-400 hover:text-red-300 font-medium whitespace-nowrap">Sil</button>
+                            </form>
+                        </div>
                         {% endif %}
-                        <a href="{{ url_for('debts.edit_debt', id=debt.id) }}" class="text-blue-400 hover:text-blue-300 text-sm font-medium">Düzenle</a>
-                        <form method="POST" action="{{ url_for('debts.delete_debt', id=debt.id) }}" class="inline"
-                              onsubmit="return confirm('Bu kaydı silmek istediğinize emin misiniz?');">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <button type="submit" class="text-red-400 hover:text-red-300 text-sm font-medium">Sil</button>
-                        </form>
                     </div>
                 </td>
             </tr>

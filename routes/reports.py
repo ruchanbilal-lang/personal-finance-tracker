@@ -48,7 +48,7 @@ def compute_cashflow_forecast(uid: int, days: int = 30, today: date | None = Non
         UpcomingPayment.direction != 'receivable',
         UpcomingPayment.due_date < today,
     ).all()
-    overdue_payables_total = sum((to_money(p.amount) for p in overdue_payables), Decimal('0.00'))
+    overdue_payables_total = sum((p.remaining_amount for p in overdue_payables), Decimal('0.00'))
 
     events = []
     upcoming = UpcomingPayment.query.filter(
@@ -59,7 +59,7 @@ def compute_cashflow_forecast(uid: int, days: int = 30, today: date | None = Non
     ).all()
     for p in upcoming:
         is_rec = (p.direction == 'receivable')
-        amt = to_money(p.amount)
+        amt = p.remaining_amount
         events.append({
             'date': p.due_date,
             'title': p.title,
@@ -220,11 +220,12 @@ def index():
         })
 
     # Financial Health Metrics (Emergency Runway & Debt-to-Asset Ratio)
-    pending_payables = to_money(db.session.query(func.sum(UpcomingPayment.amount)).filter(
+    pending_payable_rows = UpcomingPayment.query.filter(
         UpcomingPayment.user_id == uid,
         UpcomingPayment.status == 'pending',
         UpcomingPayment.direction != 'receivable',
-    ).scalar() or 0)
+    ).all()
+    pending_payables = sum((p.remaining_amount for p in pending_payable_rows), Decimal('0.00'))
     total_liabilities = negative_debt + pending_payables
     avg_monthly_expense = (
         to_money(annual_expense / Decimal(active_expense_months))

@@ -129,6 +129,8 @@ def dashboard():
     savings_rate = float(net_month / income_sum * 100) if income_sum > 0 else None
 
     pending_payments = UpcomingPayment.query.filter_by(user_id=uid, status='pending').all()
+    pending_payables_count = sum(1 for p in pending_payments if p.direction != 'receivable')
+    pending_receivables_count = sum(1 for p in pending_payments if p.direction == 'receivable')
 
     category_data = db.session.query(
         Transaction.category, func.sum(Transaction.amount)
@@ -275,7 +277,7 @@ def dashboard():
 
     insights = []
     if overdue_items:
-        overdue_sum = sum((p.amount for p in overdue_items), Decimal('0.00'))
+        overdue_sum = sum((p.remaining_amount for p in overdue_items), Decimal('0.00'))
         insights.append(
             f"Vadesi geçmiş {len(overdue_items)} adet bekleyen kaydınız var (toplam {_fmt_tl_inline(overdue_sum)})."
         )
@@ -370,6 +372,8 @@ def dashboard():
         income_delta_pct=income_delta_pct,
         expense_delta_pct=expense_delta_pct,
         pending_payments=pending_payments,
+        pending_payables_count=pending_payables_count,
+        pending_receivables_count=pending_receivables_count,
         categories=categories,
         amounts=category_amounts,
         trend_labels=labels,

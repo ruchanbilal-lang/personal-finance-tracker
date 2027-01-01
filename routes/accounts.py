@@ -5,7 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from flask import Blueprint, Response, render_template, request, redirect, url_for, flash, session
 from models import db, Account, Transaction, to_money
-from routes._helpers import csv_safe_cell, parse_money
+from routes._helpers import canonical_account_type, csv_safe_cell, parse_money
 
 accounts_bp = Blueprint('accounts', __name__)
 
@@ -43,7 +43,7 @@ def list_accounts():
         cm = _credit_metrics(a)
         if cm is not None:
             credit_map[a.id] = cm
-        key = a.type or 'other'
+        key = canonical_account_type(a.type)
         entry = by_type.setdefault(key, {'type': key, 'count': 0, 'balance': Decimal('0.00'), 'positive': Decimal('0.00')})
         entry['count'] += 1
         entry['balance'] += to_money(a.current_balance)
@@ -198,7 +198,7 @@ def add_account():
         account = Account(
             user_id=uid,
             name=name[:100],
-            type=acc_type[:50],
+            type=canonical_account_type(acc_type)[:50],
             is_default=is_default,
             initial_balance=initial_balance,
             current_balance=initial_balance,
@@ -220,6 +220,7 @@ def edit_account(id):
     if account is None:
         flash('Hesap bulunamadı.', 'error')
         return redirect(url_for('accounts.list_accounts'))
+    canonical_type = canonical_account_type(account.type)
     if request.method == 'POST':
         name = (request.form.get('name') or '').strip()
         acc_type = (request.form.get('type') or '').strip()
@@ -232,16 +233,16 @@ def edit_account(id):
         is_default = bool(request.form.get('is_default'))
         if not name or not acc_type:
             flash('Hesap adı ve türü zorunludur.', 'error')
-            return render_template('edit_account.html', account=account), 400
+            return render_template('edit_account.html', account=account, canonical_type=canonical_type), 400
         if raw_limit and credit_limit is None:
             flash('Kart limiti sıfırdan büyük geçerli bir tutar olmalıdır.', 'error')
-            return render_template('edit_account.html', account=account), 400
+            return render_template('edit_account.html', account=account, canonical_type=canonical_type), 400
         if is_default:
             Account.query.filter(
                 Account.user_id == uid, Account.id != account.id, Account.is_default.is_(True)
             ).update({'is_default': False})
         account.name = name[:100]
-        account.type = acc_type[:50]
+        account.type = canonical_account_type(acc_type)[:50]
         account.credit_limit = credit_limit
         account.statement_day = statement_day
         account.due_day = due_day
@@ -249,7 +250,7 @@ def edit_account(id):
         db.session.commit()
         flash('Hesap güncellendi.', 'success')
         return redirect(url_for('accounts.list_accounts'))
-    return render_template('edit_account.html', account=account)
+    return render_template('edit_account.html', account=account, canonical_type=canonical_type)
 
 
 @accounts_bp.route('/set-default/<int:id>', methods=['POST'])

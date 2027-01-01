@@ -165,3 +165,100 @@ def test_google_auth_providers_and_token_verification(client, app, monkeypatch):
     })
     r_bad = client.post('/api/auth/google', json={'id_token': 'forged_mock_google_id_token_12345'})
     assert r_bad.status_code == 400
+
+
+def test_live_walkthrough_bugfixes_remaining_types_titles_and_emojis(client, app):
+    """Regression suite for all 6 issues caught during the live browser walkthrough."""
+    from datetime import date
+    from decimal import Decimal
+    from models import Account, UpcomingPayment
+
+    # 1. Register & login via web
+    client.post('/register', data={
+        'email': 'livefix@example.com',
+        'password': 'Password123!',
+    }, follow_redirects=True)
+    client.post('/login', data={
+        'username': 'livefix@example.com',
+        'password': 'Password123!',
+    }, follow_redirects=True)
+
+    # 2. Legacy + canonical CreditCard types must merge into a single Kredi Kartı (2) group
+    with app.app_context():
+        u = User.query.filter_by(email='livefix@example.com').first()
+        db.session.add(Account(user_id=u.id, name='Eski Kart', type='credit_card', initial_balance=Decimal('0'), current_balance=Decimal('0')))
+        db.session.add(Account(user_id=u.id, name='Yeni Kart', type='CreditCard', initial_balance=Decimal('0'), current_balance=Decimal('0')))
+        db.session.commit()
+
+    acc_html = client.get('/accounts/').get_data(as_text=True)
+    assert 'ARMA Kasam' in acc_html
+    assert 'Kişisel Finans Takip' not in acc_html
+    assert acc_html.count('<strong class="text-white">Kredi Kartı</strong>') == 1
+    assert '(2)' in acc_html
+
+    # 3. Partial collection of a receivable must propagate remaining_amount to /, /reports/, /calendar/, /debts/
+    with app.app_context():
+        u = User.query.filter_by(email='livefix@example.com').first()
+        rec = UpcomingPayment(
+            user_id=u.id,
+            title='Elden Alacak Test',
+            amount=Decimal('1500.00'),
+            paid_amount=Decimal('0.00'),
+            due_date=date.today(),
+            category='Alacak',
+            direction='receivable',
+            counterparty='Ahmet',
+        )
+        db.session.add(rec)
+        db.session.commit()
+        rec_id = rec.id
+
+    r_part = client.post(f'/debts/partial-pay/{rec_id}', data={'partial_amount': '500'}, follow_redirects=True)
+    assert r_part.status_code == 200
+    part_html = r_part.get_data(as_text=True)
+    assert '1.000,00 ₺' in part_html
+    assert '1,000.00 ₺' not in part_html
+
+    # Dashboard shows remaining 1.000,00 ₺ and smart link to /debts/ (not empty /payments/)
+    dash_html = client.get('/').get_data(as_text=True)
+    assert 'Ana Sayfa — ARMA Kasam' in dash_html
+    assert 'Kişisel Finans Takip' not in dash_html
+    assert '+1.000,00 ₺' in dash_html
+    assert 'Bekleyen Alacaklar' in dash_html
+    assert 'Borç &amp; Alacaklara git' in dash_html
+
+    # Reports 30-day cashflow uses remaining +1.000,00 ₺, not full 1.500,00 ₺
+    rep_html = client.get('/reports/').get_data(as_text=True)
+    assert 'ARMA Kasam' in rep_html
+    assert '1.000,00 ₺' in rep_html
+    assert '+1.500,00 ₺' not in rep_html
+
+    # Payments mark_paid on partially paid payable deducts ONLY remaining balance (no double-charge)
+    with app.app_context():
+        u = User.query.filter_by(email='livefix@example.com').first()
+        wallet = Account.query.filter_by(user_id=u.id).first()
+        start_bal = Decimal(str(wallet.current_balance))
+        bill = UpcomingPayment(
+            user_id=u.id,
+            title='Elektrik Faturası',
+            amount=Decimal('600.00'),
+            paid_amount=Decimal('200.00'),
+            due_date=date.today(),
+            category='Faturalar',
+            direction='payable',
+        )
+        db.session.add(bill)
+        db.session.commit()
+        bill_id = bill.id
+        wallet_id = wallet.id
+
+    client.post(f'/payments/pay/{bill_id}', data={'account_id': str(wallet_id)}, follow_redirects=True)
+    with app.app_context():
+        wallet = db.session.get(Account, wallet_id)
+        assert Decimal(str(wallet.current_balance)) == start_bal - Decimal('400.00')
+
+    # 4. Zero Windows tofu coin emoji (U+1FA99) on public/asset pages
+    for p in ('/demo', '/indir', '/assets/', '/assets/add'):
+        body = client.get(p).get_data(as_text=True)
+        assert '\U0001fa99' not in body, f'Broken coin emoji left on {p}'
+        assert 'Kişisel Finans Takip' not in body, f'Old brand left on {p}'

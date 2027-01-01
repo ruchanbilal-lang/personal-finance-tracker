@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Ödemeler - Kişisel Finans Takip{% endblock %}
+{% block title %}Ödemeler — ARMA Kasam{% endblock %}
 
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -58,7 +58,12 @@
                 <td class="px-4 py-3 text-gray-300 whitespace-nowrap">{{ pay.category }}</td>
                 <td class="px-4 py-3 text-gray-400 whitespace-nowrap">{{ pay.counterparty or '-' }}</td>
                 <td class="px-4 py-3 whitespace-nowrap {{ 'text-red-300 font-medium' if is_overdue else 'text-gray-300' }}">{{ pay.due_date|tr_date }}</td>
-                <td class="px-4 py-3 text-right font-semibold text-white whitespace-nowrap">{{ pay.amount|tl }}</td>
+                <td class="px-4 py-3 text-right font-semibold text-white whitespace-nowrap">
+                    <div>{{ pay.remaining_amount|tl if pay.status == 'pending' else pay.amount|tl }}</div>
+                    {% if pay.paid_amount and pay.paid_amount > 0 and pay.status == 'pending' %}
+                    <div class="text-[11px] font-normal text-gray-400">Ödenen: {{ pay.paid_amount|tl }} / {{ pay.amount|tl }}</div>
+                    {% endif %}
+                </td>
                 <td class="px-4 py-3 whitespace-nowrap">
                     {% if pay.status == 'paid' %}
                         <span class="inline-block bg-green-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">Ödendi</span>

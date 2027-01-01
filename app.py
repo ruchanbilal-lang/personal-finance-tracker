@@ -400,7 +400,7 @@ def _send_reset_email(to_email: str, token: str) -> bool:
     if resend_key:
         try:
             import requests as _requests
-            sender = os.environ.get('FPU_EMAIL_FROM', 'Finans Takip <onboarding@resend.dev>').strip()
+            sender = os.environ.get('FPU_EMAIL_FROM', 'ARMA Kasam <onboarding@resend.dev>').strip()
             resp = _requests.post(
                 'https://api.resend.com/emails',
                 headers={
@@ -871,10 +871,17 @@ def create_app(database_uri=None, engine_options=None):
     # Register custom Jinja filters (consistent Turkish formatting & labels)
     _ACCOUNT_TYPE_TR = {
         'bank': 'Banka',
+        'banka': 'Banka',
         'cash': 'Nakit',
+        'nakit': 'Nakit',
         'creditcard': 'Kredi Kartı',
         'credit_card': 'Kredi Kartı',
+        'credit card': 'Kredi Kartı',
+        'kredi kartı': 'Kredi Kartı',
+        'kredi karti': 'Kredi Kartı',
         'other': 'Diğer',
+        'diğer': 'Diğer',
+        'diger': 'Diğer',
     }
     _TXN_TYPE_TR = {
         'income': 'Gelir',

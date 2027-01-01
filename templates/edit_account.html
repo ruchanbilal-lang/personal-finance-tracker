@@ -1,5 +1,5 @@
 ﻿{% extends "base.html" %}
-{% block title %}Hesap Düzenle - Kişisel Finans Takip{% endblock %}
+{% block title %}Hesap Düzenle — ARMA Kasam{% endblock %}
 
 {% block content %}
 <h2 class="text-2xl font-semibold mb-4">Hesap Düzenle</h2>
@@ -13,10 +13,11 @@
     <div>
         <label for="acc-type" class="block text-gray-300 text-sm mb-1">Tür</label>
         <select id="acc-type" name="type" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-green-500">
-            <option value="Bank" {% if account.type == 'Bank' %}selected{% endif %}>Banka</option>
-            <option value="Cash" {% if account.type == 'Cash' %}selected{% endif %}>Nakit</option>
-            <option value="CreditCard" {% if account.type == 'CreditCard' %}selected{% endif %}>Kredi Kartı</option>
-            <option value="Other" {% if account.type == 'Other' %}selected{% endif %}>Diğer</option>
+            {% set cur_type = canonical_type if canonical_type is defined else account.type %}
+            <option value="Bank" {% if cur_type == 'Bank' %}selected{% endif %}>Banka</option>
+            <option value="Cash" {% if cur_type == 'Cash' %}selected{% endif %}>Nakit</option>
+            <option value="CreditCard" {% if cur_type == 'CreditCard' %}selected{% endif %}>Kredi Kartı</option>
+            <option value="Other" {% if cur_type == 'Other' %}selected{% endif %}>Diğer</option>
         </select>
     </div>
     <div class="text-xs text-gray-400 bg-gray-900/50 border border-gray-700 rounded-lg p-3">

@@ -92,10 +92,10 @@ def _answer_query(uid: int, q_intent: Dict[str, str]) -> Dict[str, Any]:
                 'reply': '📅 Bekleyen yaklaşan ödemen veya faturan bulunmuyor.',
                 'summary': {'upcoming_count': 0, 'upcoming_total': 0.0},
             }
-        total_up = sum((to_money(p.amount) for p in upcoming), Decimal('0.00'))
+        total_up = sum((p.remaining_amount for p in upcoming), Decimal('0.00'))
         lines = [f"📅 Yaklaşan {len(upcoming)} ödeme var (Toplam {format_tl(total_up)}):"]
         for p in upcoming:
-            lines.append(f"• {p.due_date.strftime('%d.%m.%Y')} — {p.title}: {format_tl(p.amount)}")
+            lines.append(f"• {p.due_date.strftime('%d.%m.%Y')} — {p.title}: {format_tl(p.remaining_amount)}")
         return {
             'reply': '\n'.join(lines),
             'summary': {'upcoming_count': len(upcoming), 'upcoming_total': float(total_up)},
