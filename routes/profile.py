@@ -172,6 +172,7 @@ def export_json():
                 'credit_limit': str(a.credit_limit) if a.credit_limit is not None else None,
                 'statement_day': a.statement_day,
                 'due_day': a.due_day,
+                'min_payment_rate': a.min_payment_rate,
             }
             for a in accounts
         ],
@@ -290,10 +291,16 @@ def import_json():
                 due_day = int(raw_due) if raw_due not in (None, '') and 1 <= int(raw_due) <= 31 else None
             except (TypeError, ValueError):
                 due_day = None
+            raw_min_rate = item.get('min_payment_rate')
+            try:
+                min_rate = int(raw_min_rate) if raw_min_rate not in (None, '') and 1 <= int(raw_min_rate) <= 100 else None
+            except (TypeError, ValueError):
+                min_rate = None
             acct = Account(
                 user_id=uid, name=name[:100], type=canonical_account_type(acc_type)[:50],
                 is_default=False, initial_balance=init_b, current_balance=cur_b,
                 credit_limit=cl, statement_day=stmt_day, due_day=due_day,
+                min_payment_rate=min_rate,
             )
             db.session.add(acct)
             db.session.flush()

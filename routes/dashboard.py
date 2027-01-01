@@ -107,9 +107,11 @@ def dashboard():
     selected_month_value = month_start.strftime('%Y-%m')
     selected_month_label = f"{_TR_MONTHS_FULL[month_start.month]} {month_start.year}"
 
-    total_balance = to_money(db.session.query(func.sum(Account.current_balance)).filter(
-        Account.user_id == uid
-    ).scalar() or 0)
+    from services.finance_insights import is_credit_card_account, summarize_liquid_and_cards
+    all_accounts = Account.query.filter_by(user_id=uid).all()
+    liquid_summary = summarize_liquid_and_cards(all_accounts)
+    total_balance = liquid_summary['total_balance']
+    card_account_ids = [a.id for a in all_accounts if is_credit_card_account(a)]
 
     income_sum = to_money(db.session.query(func.sum(Transaction.amount)).filter(
         Transaction.user_id == uid,
@@ -125,8 +127,20 @@ def dashboard():
         Transaction.date >= month_start,
         Transaction.date <= month_end,
     ).scalar() or 0)
+    card_expense_sum = Decimal('0.00')
+    if card_account_ids:
+        card_expense_sum = to_money(db.session.query(func.sum(Transaction.amount)).filter(
+            Transaction.user_id == uid,
+            Transaction.account_id.in_(card_account_ids),
+            Transaction.type == 'expense',
+            Transaction.category != 'Transfer',
+            Transaction.date >= month_start,
+            Transaction.date <= month_end,
+        ).scalar() or 0)
+    cash_expense_sum = max(Decimal('0.00'), expense_sum - card_expense_sum)
     net_month = income_sum - expense_sum
     savings_rate = float(net_month / income_sum * 100) if income_sum > 0 else None
+    cash_flow_after_min = income_sum - cash_expense_sum - liquid_summary['card_min_payment_total']
 
     pending_payments = UpcomingPayment.query.filter_by(user_id=uid, status='pending').all()
     pending_payables_count = sum(1 for p in pending_payments if p.direction != 'receivable')
@@ -253,11 +267,14 @@ def dashboard():
     )
 
     # Current-month spending pace & end-of-month projection
+    # Use liquid cash/bank spending when credit card spending exists so a large card debt entry
+    # doesn't falsely project 31x daily cash burn against monthly salary.
     spending_pace = None
-    if is_current_month and expense_sum > 0:
+    pace_basis_expense = cash_expense_sum if (card_expense_sum > 0 and liquid_summary['has_card_debt']) else expense_sum
+    if is_current_month and pace_basis_expense > 0:
         days_in_month = calendar.monthrange(today.year, today.month)[1]
         days_elapsed = max(1, today.day)
-        daily_avg = to_money(expense_sum / Decimal(days_elapsed))
+        daily_avg = to_money(pace_basis_expense / Decimal(days_elapsed))
         projected_eom = to_money(daily_avg * Decimal(days_in_month))
         vs_prev_pct = (
             float((projected_eom - prev_month_total_expense) / prev_month_total_expense * 100)
@@ -272,7 +289,7 @@ def dashboard():
             'projected_eom': projected_eom,
             'prev_month_expense': prev_month_total_expense,
             'vs_prev_pct': vs_prev_pct,
-            'exceeds_income': (income_sum > 0 and projected_eom > income_sum),
+            'exceeds_income': (income_sum > 0 and (projected_eom + liquid_summary['card_min_payment_total']) > income_sum),
         }
 
     insights = []
@@ -282,7 +299,20 @@ def dashboard():
             f"Vadesi geçmiş {len(overdue_items)} adet bekleyen kaydınız var (toplam {_fmt_tl_inline(overdue_sum)})."
         )
     if income_sum > 0:
-        if net_month >= 0:
+        if liquid_summary['has_card_debt'] and card_expense_sum > 0 and net_month < 0:
+            if cash_flow_after_min >= 0:
+                insights.append(
+                    f"Kredi kartı borcunuz {_fmt_tl_inline(liquid_summary['card_debt_total'])} "
+                    f"(tahmini asgari ödeme: {_fmt_tl_inline(liquid_summary['card_min_payment_total'])}). "
+                    f"Nakit harcama ve kart asgarisi düşülünce bu dönem gelirinizden {_fmt_tl_inline(cash_flow_after_min)} kalıyor."
+                )
+            else:
+                insights.append(
+                    f"Nakit harcama ({_fmt_tl_inline(cash_expense_sum)}) ve tahmini kart asgari ödemesi "
+                    f"({_fmt_tl_inline(liquid_summary['card_min_payment_total'])}) toplamı dönem gelirinizi "
+                    f"{_fmt_tl_inline(abs(cash_flow_after_min))} aşıyor."
+                )
+        elif net_month >= 0:
             insights.append(
                 f"Bu dönem gelirinizin {_tr_pct_acc(savings_rate)} ({_fmt_tl_inline(net_month)}) korudunuz."
             )
@@ -365,8 +395,12 @@ def dashboard():
     return render_template(
         'dashboard.html',
         total_balance=total_balance,
+        liquid_summary=liquid_summary,
         income_sum=income_sum,
         expense_sum=expense_sum,
+        cash_expense_sum=cash_expense_sum,
+        card_expense_sum=card_expense_sum,
+        cash_flow_after_min=cash_flow_after_min,
         net_month=net_month,
         savings_rate=savings_rate,
         income_delta_pct=income_delta_pct,

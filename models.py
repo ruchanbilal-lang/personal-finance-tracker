@@ -107,8 +107,9 @@ class Account(db.Model):
     initial_balance = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
     current_balance = db.Column(MoneyType, default=Decimal('0.00'), nullable=False)
     credit_limit = db.Column(MoneyType, nullable=True)
-    statement_day = db.Column(db.Integer, nullable=True)  # 1-31 credit card statement cut-off day
-    due_day = db.Column(db.Integer, nullable=True)        # 1-31 credit card payment due day
+    statement_day = db.Column(db.Integer, nullable=True)     # 1-31 credit card statement cut-off day
+    due_day = db.Column(db.Integer, nullable=True)           # 1-31 credit card payment due day
+    min_payment_rate = db.Column(db.Integer, nullable=True)  # Optional 1-100% override; None = Turkish BDDK rule (20%/40%)
     transactions = db.relationship('Transaction', backref='account', lazy=True, cascade='all, delete-orphan')
     recurring_transactions = db.relationship('RecurringTransaction', backref='account', lazy=True, cascade='all, delete-orphan')
 

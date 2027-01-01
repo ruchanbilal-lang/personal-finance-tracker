@@ -44,6 +44,14 @@
                    class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
         </div>
     </div>
+    <div>
+        <label for="acc-min-rate" class="block text-gray-300 text-xs mb-1">Asgari Ödeme Oranı (%) <span class="text-gray-400">(İsteğe bağlı)</span></label>
+        <input id="acc-min-rate" type="number" min="1" max="100" name="min_payment_rate"
+               value="{{ account.min_payment_rate or '' }}"
+               placeholder="Otomatik (BDDK: ≤50.000₺ %20, >50.000₺ %40)"
+               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+        <p class="text-[11px] text-gray-400 mt-1">Boş bırakırsanız limitinize göre BDDK asgari oranı (%20 / %40) otomatik uygulanır.</p>
+    </div>
     <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
         <input type="checkbox" name="is_default" value="1" {% if account.is_default %}checked{% endif %} class="rounded bg-gray-700 border-gray-600 text-green-500">
         <span>Varsayılan hesap olarak ayarla</span>

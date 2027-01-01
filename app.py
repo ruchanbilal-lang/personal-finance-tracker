@@ -186,6 +186,7 @@ def _ensure_v140_columns():
     specs = [
         ('accounts', 'statement_day', 'INTEGER'),
         ('accounts', 'due_day', 'INTEGER'),
+        ('accounts', 'min_payment_rate', 'INTEGER'),
         ('transactions', 'scope', "VARCHAR(16) NOT NULL DEFAULT 'personal'"),
         ('upcoming_payments', 'paid_amount', 'NUMERIC(12, 2) NOT NULL DEFAULT 0.00'),
         ('assets', 'storage_type', "VARCHAR(20) NOT NULL DEFAULT 'bank'"),

@@ -35,12 +35,16 @@ def _next_recurring_dates(rule: RecurringTransaction, start_day: date, end_day: 
 
 
 def compute_cashflow_forecast(uid: int, days: int = 30, today: date | None = None):
-    """Project day-by-day balance over the next `days` days from pending payments + active recurring rules."""
+    """Project day-by-day liquid balance over the next `days` days from pending payments,
+    active recurring rules, and estimated credit card minimum payments (NOT 100% of total card debt)."""
+    from services.finance_insights import _days_until_day_of_month, summarize_liquid_and_cards
+
     today = today or date.today()
     horizon = today + timedelta(days=days)
 
     accounts = Account.query.filter_by(user_id=uid).all()
-    start_balance = sum((to_money(a.current_balance) for a in accounts), Decimal('0.00'))
+    liq = summarize_liquid_and_cards(accounts)
+    start_balance = liq['liquid_balance']
 
     overdue_payables = UpcomingPayment.query.filter(
         UpcomingPayment.user_id == uid,
@@ -51,6 +55,24 @@ def compute_cashflow_forecast(uid: int, days: int = 30, today: date | None = Non
     overdue_payables_total = sum((p.remaining_amount for p in overdue_payables), Decimal('0.00'))
 
     events = []
+    # Schedule estimated monthly minimum payment for each credit card with debt
+    for card in liq['cards_with_debt']:
+        mp = to_money(card['min_payment'])
+        if mp <= 0:
+            continue
+        due_offset = _days_until_day_of_month(card.get('due_day'), today)
+        if due_offset is not None and due_offset <= days:
+            ev_date = today + timedelta(days=due_offset)
+        else:
+            ev_date = today + timedelta(days=min(days, 25))
+        if ev_date <= horizon:
+            events.append({
+                'date': ev_date,
+                'title': f"{card['name']} — Tahmini Asgari Ödeme (%{card['rate']})",
+                'source': 'Kredi Kartı Asgari',
+                'delta': -mp,
+            })
+
     upcoming = UpcomingPayment.query.filter(
         UpcomingPayment.user_id == uid,
         UpcomingPayment.status == 'pending',

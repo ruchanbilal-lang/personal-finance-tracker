@@ -13,6 +13,30 @@
 </div>
 
 {% if accounts %}
+{% if liquid_summary and liquid_summary.has_card_debt %}
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Nakit &amp; Banka Varlığı</p>
+        <p class="text-xl font-bold text-green-400 mt-1">{{ liquid_summary.liquid_balance|tl }}</p>
+        <p class="text-[11px] text-gray-400 mt-1">Eldeki kullanılabilir nakit</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Kart Borcu</p>
+        <p class="text-xl font-bold text-red-400 mt-1">{{ liquid_summary.card_debt_total|tl }}</p>
+        <p class="text-[11px] text-yellow-300 mt-1">Tahmini Asgari Ödeme: <strong>{{ liquid_summary.card_min_payment_total|tl }}</strong></p>
+    </div>
+    <div class="bg-gray-800 border {{ 'border-emerald-500/60' if liquid_summary.cash_after_min_payment >= 0 else 'border-red-500/60' }} p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Asgari Sonrası Kalan Nakit</p>
+        <p class="text-xl font-bold mt-1 {{ 'text-emerald-400' if liquid_summary.cash_after_min_payment >= 0 else 'text-red-400' }}">{{ liquid_summary.cash_after_min_payment|tl }}</p>
+        <p class="text-[11px] text-gray-400 mt-1">Sadece asgari ödeme düşülünce</p>
+    </div>
+    <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
+        <p class="text-xs text-gray-400">Toplam Net Durum</p>
+        <p class="text-xl font-bold mt-1 {{ 'text-amber-300' if net_worth < 0 else 'text-blue-400' }}">{{ net_worth|tl }}</p>
+        <p class="text-[11px] text-gray-400 mt-1">Tüm kart borcu tek seferde kapanırsa</p>
+    </div>
+</div>
+{% else %}
 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
     <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl">
         <p class="text-xs text-gray-400">Toplam Varlık</p>
@@ -27,6 +51,7 @@
         <p class="text-xl font-bold mt-1 {{ 'text-red-400' if net_worth < 0 else 'text-blue-400' }}">{{ net_worth|tl }}</p>
     </div>
 </div>
+{% endif %}
 
 {% if type_breakdown and type_breakdown|length > 0 %}
 <div class="bg-gray-800 border border-gray-700/70 p-4 rounded-xl mb-5">
@@ -70,6 +95,9 @@
         {% for c in cards_summary.cards %}
         <div class="bg-gray-900/60 border border-gray-700 rounded-lg px-3 py-2 text-xs">
             <span class="font-semibold text-white">{{ c.name }}</span>
+            {% if c.min_payment and c.min_payment > 0 %}
+            <span class="ml-2 text-amber-300">Asgari (%{{ c.min_payment_rate }}): <strong>{{ c.min_payment|tl }}</strong></span>
+            {% endif %}
             {% if c.statement_day %}<span class="ml-2 text-blue-300">Kesim: Her ayın {{ c.statement_day }}'i ({{ c.days_to_statement }} gün)</span>{% endif %}
             {% if c.due_day %}<span class="ml-2 text-yellow-300">Son Ödeme: {{ c.due_day }}'i ({{ c.days_to_due }} gün)</span>{% endif %}
         </div>
@@ -112,6 +140,7 @@
         </div>
         {% if cm %}
         <div class="pt-2 border-t border-gray-700/70 text-xs text-gray-400 space-y-1">
+            {% if cm.has_limit %}
             <div class="flex justify-between">
                 <span>Limit: {{ cm.used|tl }} / {{ cm.limit|tl }}</span>
                 <span class="{{ 'text-red-400' if cm.over_limit else 'text-green-400' }} font-medium">{{ cm.pct|pct(0) }}</span>
@@ -121,6 +150,12 @@
                      style="width: {{ [cm.pct, 100]|min }}%; background-color: {{ '#ef4444' if cm.high else ('#f59e0b' if cm.pct >= 50 else '#34d399') }};"></div>
             </div>
             <p class="text-[11px] {{ 'text-red-400' if cm.over_limit else 'text-green-400' }}">Kullanılabilir: {{ cm.available|tl }}</p>
+            {% endif %}
+            {% if cm.is_card and cm.min_payment > 0 %}
+            <p class="text-[11px] text-amber-300 font-medium">
+                Asgari Ödeme (%{{ cm.min_payment_rate }}{{ '' if cm.is_custom_min_rate else ' BDDK' }}): <strong>{{ cm.min_payment|tl }}</strong>
+            </p>
+            {% endif %}
         </div>
         {% endif %}
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-700/70 text-xs">
@@ -174,12 +209,19 @@
                     {% set cm = credit_map.get(acc.id) if credit_map else none %}
                     {% if cm %}
                     <div class="mt-1.5 text-[11px] font-normal text-gray-400">
+                        {% if cm.has_limit %}
                         Limit: {{ cm.used|tl }} / {{ cm.limit|tl }} ({{ cm.pct|pct(0) }})
                         <div class="w-32 ml-auto bg-gray-700 rounded-full h-1.5 mt-1 overflow-hidden">
                             <div class="h-1.5 rounded-full"
                                  style="width: {{ [cm.pct, 100]|min }}%; background-color: {{ '#ef4444' if cm.high else ('#f59e0b' if cm.pct >= 50 else '#34d399') }};"></div>
                         </div>
-                        <span class="text-[10px] {{ 'text-red-400' if cm.over_limit else 'text-green-400' }}">Kullanılabilir: {{ cm.available|tl }}</span>
+                        <span class="block text-[10px] {{ 'text-red-400' if cm.over_limit else 'text-green-400' }}">Kullanılabilir: {{ cm.available|tl }}</span>
+                        {% endif %}
+                        {% if cm.is_card and cm.min_payment > 0 %}
+                        <span class="block text-[11px] text-amber-300 font-medium mt-0.5">
+                            Asgari (%{{ cm.min_payment_rate }}{{ '' if cm.is_custom_min_rate else ' BDDK' }}): {{ cm.min_payment|tl }}
+                        </span>
+                        {% endif %}
                     </div>
                     {% endif %}
                 </td>

@@ -19,6 +19,95 @@ from routes._helpers import canonical_account_type
 _TR_MONTHS_SHORT = ['', 'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz',
                     'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
 
+# Turkish BDDK credit card minimum payment regulation:
+# Limit <= 50.000 TL -> 20%, Limit > 50.000 TL -> 40%
+BDDK_HIGH_LIMIT_THRESHOLD = Decimal('50000.00')
+BDDK_LOW_LIMIT_MIN_RATE = 20
+BDDK_HIGH_LIMIT_MIN_RATE = 40
+
+
+def is_credit_card_account(account: Account) -> bool:
+    """Return True if an account is a credit card."""
+    return canonical_account_type(getattr(account, 'type', '')) == 'CreditCard'
+
+
+def effective_min_payment_rate(account: Account) -> int:
+    """Return credit card minimum payment percentage (1-100): custom override or Turkish BDDK rule."""
+    custom = getattr(account, 'min_payment_rate', None)
+    if custom is not None:
+        try:
+            v = int(custom)
+            if 1 <= v <= 100:
+                return v
+        except (TypeError, ValueError):
+            pass
+    limit = to_money(account.credit_limit or 0)
+    if limit > BDDK_HIGH_LIMIT_THRESHOLD:
+        return BDDK_HIGH_LIMIT_MIN_RATE
+    return BDDK_LOW_LIMIT_MIN_RATE
+
+
+def compute_card_min_payment(account: Account) -> Dict[str, Any]:
+    """Return current debt, effective minimum payment rate, and estimated minimum payment for a credit card."""
+    bal = to_money(account.current_balance)
+    debt = abs(bal) if bal < 0 else Decimal('0.00')
+    rate = effective_min_payment_rate(account)
+    is_custom = getattr(account, 'min_payment_rate', None) is not None and 1 <= int(account.min_payment_rate) <= 100
+    min_payment = to_money(debt * Decimal(rate) / Decimal(100)) if debt > 0 else Decimal('0.00')
+    return {
+        'debt': debt,
+        'rate': rate,
+        'is_custom_rate': is_custom,
+        'min_payment': min_payment,
+    }
+
+
+def summarize_liquid_and_cards(accounts: List[Account]) -> Dict[str, Any]:
+    """Separate liquid cash/bank balances from credit card debt and BDDK/custom minimum payments."""
+    liquid_balance = Decimal('0.00')
+    liquid_assets = Decimal('0.00')
+    card_debt_total = Decimal('0.00')
+    card_min_payment_total = Decimal('0.00')
+    total_balance = Decimal('0.00')
+    card_breakdown = []
+
+    for a in accounts:
+        bal = to_money(a.current_balance)
+        total_balance += bal
+        if is_credit_card_account(a):
+            if bal < 0:
+                cm = compute_card_min_payment(a)
+                card_debt_total += cm['debt']
+                card_min_payment_total += cm['min_payment']
+                card_breakdown.append({
+                    'id': a.id,
+                    'name': a.name,
+                    'debt': cm['debt'],
+                    'rate': cm['rate'],
+                    'is_custom_rate': cm['is_custom_rate'],
+                    'min_payment': cm['min_payment'],
+                    'due_day': a.due_day,
+                    'credit_limit': to_money(a.credit_limit) if a.credit_limit else None,
+                })
+            elif bal > 0:
+                liquid_assets += bal
+        else:
+            liquid_balance += bal
+            if bal > 0:
+                liquid_assets += bal
+
+    cash_after_min_payment = liquid_balance - card_min_payment_total
+    return {
+        'liquid_balance': liquid_balance,
+        'liquid_assets': liquid_assets,
+        'card_debt_total': card_debt_total,
+        'card_min_payment_total': card_min_payment_total,
+        'cash_after_min_payment': cash_after_min_payment,
+        'total_balance': total_balance,
+        'has_card_debt': card_debt_total > 0,
+        'cards_with_debt': card_breakdown,
+    }
+
 
 def _fmt_tl(val: Decimal | float) -> str:
     return f"{float(val):,.2f}".replace(',', '_').replace('.', ',').replace('_', '.') + ' ₺'
@@ -64,6 +153,8 @@ def compute_daily_safe_spend(uid: int, today: Optional[date] = None) -> Dict[str
     budgets = Budget.query.filter_by(user_id=uid, month=month_start).all()
     basis = 'balance'
     remaining_pool = Decimal('0.00')
+    card_min_payment_total = Decimal('0.00')
+    today_effective_spent = today_spent
 
     if budgets:
         basis = 'budget'
@@ -83,13 +174,17 @@ def compute_daily_safe_spend(uid: int, today: Optional[date] = None) -> Dict[str
         accounts = Account.query.filter_by(user_id=uid).all()
         liquid_accounts = [
             a for a in accounts
-            if canonical_account_type(a.type) != 'CreditCard'
+            if not is_credit_card_account(a)
         ]
         liquid_ids = [a.id for a in liquid_accounts]
         liquid_pos = sum(
             (to_money(a.current_balance) for a in liquid_accounts if to_money(a.current_balance) > 0),
             Decimal('0.00'),
         )
+        # Reserve only estimated credit card minimum payments (BDDK 20%/40% or custom),
+        # NOT 100% of total card debt, when computing monthly safe liquid spending.
+        card_min_payment_total = summarize_liquid_and_cards(accounts)['card_min_payment_total']
+
         # Only expenses deducted from liquid accounts should be added back to reconstruct start-of-day cash.
         # Credit card expenses never reduced liquid_pos, so adding them back would falsely inflate the daily quota!
         today_liquid_spent = Decimal('0.00')
@@ -103,6 +198,7 @@ def compute_daily_safe_spend(uid: int, today: Optional[date] = None) -> Dict[str
                     Transaction.date == today,
                 ).scalar() or 0
             )
+        today_effective_spent = today_liquid_spent
         pending_due_month = UpcomingPayment.query.filter(
             UpcomingPayment.user_id == uid,
             UpcomingPayment.status == 'pending',
@@ -111,15 +207,18 @@ def compute_daily_safe_spend(uid: int, today: Optional[date] = None) -> Dict[str
             UpcomingPayment.due_date <= month_end,
         ).all()
         pending_sum = sum((p.remaining_amount for p in pending_due_month), Decimal('0.00'))
-        remaining_pool = max(Decimal('0.00'), (liquid_pos + today_liquid_spent) - pending_sum)
+        remaining_pool = max(
+            Decimal('0.00'),
+            (liquid_pos + today_liquid_spent) - pending_sum - card_min_payment_total,
+        )
 
     daily_allowance = to_money(remaining_pool / Decimal(days_left)) if remaining_pool > 0 else Decimal('0.00')
-    today_remaining = max(Decimal('0.00'), daily_allowance - today_spent)
-    on_track = (daily_allowance > 0 and today_spent <= daily_allowance) or (remaining_pool == 0 and today_spent == 0)
+    today_remaining = max(Decimal('0.00'), daily_allowance - today_effective_spent)
+    on_track = (daily_allowance > 0 and today_effective_spent <= daily_allowance) or (remaining_pool == 0 and today_effective_spent == 0)
 
     if remaining_pool <= 0:
         headline = 'Bütçe veya hesap bakiyesi ekleyince günlük güvenli limitin otomatik hesaplanır.'
-    elif today_spent <= daily_allowance:
+    elif today_effective_spent <= daily_allowance:
         headline = f'Bugün güvenle harcayabilirsin: {_fmt_tl(today_remaining)}'
     else:
         headline = f'Bugünkü günlük payın ({_fmt_tl(daily_allowance)}) doldu — yarın yeni pay açılır.'
@@ -130,7 +229,9 @@ def compute_daily_safe_spend(uid: int, today: Optional[date] = None) -> Dict[str
         'remaining_pool': float(remaining_pool),
         'daily_allowance': float(daily_allowance),
         'today_spent': float(today_spent),
+        'today_effective_spent': float(today_effective_spent),
         'today_remaining': float(today_remaining),
+        'card_min_payment': float(card_min_payment_total),
         'on_track': on_track,
         'headline': headline,
     }
@@ -150,6 +251,7 @@ def compute_cards_and_installment_load(uid: int, today: Optional[date] = None) -
         used = abs(to_money(a.current_balance)) if to_money(a.current_balance) < 0 else Decimal('0.00')
         available = max(Decimal('0.00'), limit - used) if limit > 0 else Decimal('0.00')
         pct = round(float(used / limit * 100), 1) if limit > 0 else 0.0
+        mp = compute_card_min_payment(a)
         cards.append({
             'id': a.id,
             'name': a.name,
@@ -157,6 +259,9 @@ def compute_cards_and_installment_load(uid: int, today: Optional[date] = None) -
             'used': float(used),
             'available': float(available),
             'pct': pct,
+            'min_payment_rate': mp['rate'],
+            'is_custom_min_rate': mp['is_custom_rate'],
+            'min_payment': float(mp['min_payment']),
             'statement_day': a.statement_day,
             'due_day': a.due_day,
             'days_to_statement': _days_until_day_of_month(a.statement_day, today),

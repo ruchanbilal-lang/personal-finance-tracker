@@ -390,10 +390,11 @@ def test_deep_audit_safe_spend_card_math_json_backup_and_edit_asset(client, app)
         uid = u.id
         asset_id = Asset.query.filter_by(user_id=uid).first().id
 
-        # 1. Credit card spend MUST NOT inflate remaining_pool!
-        # start_of_day liquid = 9500 + 500 = 10000; minus pending remaining 1000 = 9000 (NOT 10000!)
+        # 1. Credit card spend MUST NOT inflate remaining_pool, and ONLY BDDK min payment (20% of 1000 = 200) is reserved!
+        # start_of_day liquid = 9500 + 500 = 10000; minus pending remaining 1000 - card min payment 200 = 8800
         dss = compute_daily_safe_spend(uid, today=today)
-        assert dss['remaining_pool'] == pytest.approx(9000.0)
+        assert dss['remaining_pool'] == pytest.approx(8800.0)
+        assert dss['card_min_payment'] == pytest.approx(200.0)
         assert dss['today_spent'] == pytest.approx(1500.0)
 
     # 2. edit_asset.html renders storage_type selector with 'physical' selected
@@ -435,8 +436,8 @@ def test_deep_audit_safe_spend_card_math_json_backup_and_edit_asset(client, app)
 
     # 5. sw.js cache version matches base.html CSS query version
     sw_text = client.get('/sw.js').get_data(as_text=True)
-    assert 'arma-kasam-static-v8' in sw_text
-    assert 'tailwind.css?v=20270101j' in sw_text
+    assert 'arma-kasam-static-v9' in sw_text
+    assert 'tailwind.css?v=20270101k' in sw_text
 
     # 6. Logged-in user visiting /indir or /demo sees "Ana Sayfama Git" (NOT signup/login buttons!)
     # AND smart "Ana Ekrana Ekle" modal is always available
@@ -472,3 +473,105 @@ def test_deep_audit_safe_spend_card_math_json_backup_and_edit_asset(client, app)
 
     assert 'md:hidden' in client.get('/budgets/').get_data(as_text=True) or 'İlk Bütçeyi Ekle' in client.get('/budgets/').get_data(as_text=True)
     assert 'ARMA Kasam Asistanı' in client.get('/assistant').get_data(as_text=True)
+
+
+def test_credit_card_min_payment_bddk_cashflow_and_navbar_search_pill(client, app):
+    """Real-world Turkish credit card test: 20.600 TL salary vs 33.000 TL debt on 100.000 TL limit card.
+    Must apply BDDK 40% min payment (13.200 TL), show +7.400 TL cash after min payment (NO false cash crunch),
+    support custom min_payment_rate override, and render sleek 'Ara' search pill instead of '⌘K'."""
+    from datetime import date
+    from decimal import Decimal
+    from models import Account, Transaction
+    from routes.reports import compute_cashflow_forecast
+    from services.finance_insights import compute_card_min_payment, summarize_liquid_and_cards
+
+    client.post('/register', data={'email': 'bddk_card@example.com', 'password': 'Password123!'}, follow_redirects=True)
+    client.post('/login', data={'username': 'bddk_card@example.com', 'password': 'Password123!'}, follow_redirects=True)
+
+    with app.app_context():
+        u = User.query.filter_by(email='bddk_card@example.com').first()
+        cash = Account(
+            user_id=u.id, name='Nakit Cüzdan', type='Cash', is_default=True,
+            initial_balance=Decimal('0.00'), current_balance=Decimal('20600.00'),
+        )
+        card = Account(
+            user_id=u.id, name='Kredi Kartım', type='CreditCard',
+            initial_balance=Decimal('0.00'), current_balance=Decimal('-33000.00'),
+            credit_limit=Decimal('100000.00'),
+        )
+        db.session.add_all([cash, card])
+        db.session.flush()
+        today = date.today()
+        db.session.add_all([
+            Transaction(user_id=u.id, account_id=cash.id, type='income', amount=Decimal('20600.00'), category='Maaş', date=today),
+            Transaction(user_id=u.id, account_id=card.id, type='expense', amount=Decimal('33000.00'), category='Borç', date=today),
+        ])
+        db.session.commit()
+        uid = u.id
+        card_id = card.id
+
+        # 1. BDDK rule: >50.000 TL limit -> 40% min payment = 13.200 TL; cash after min payment = +7.400 TL
+        mp = compute_card_min_payment(card)
+        assert mp['rate'] == 40
+        assert mp['is_custom_rate'] is False
+        assert mp['min_payment'] == Decimal('13200.00')
+
+        liq = summarize_liquid_and_cards([cash, card])
+        assert liq['liquid_balance'] == Decimal('20600.00')
+        assert liq['card_debt_total'] == Decimal('33000.00')
+        assert liq['card_min_payment_total'] == Decimal('13200.00')
+        assert liq['cash_after_min_payment'] == Decimal('7400.00')
+
+        # 2. 30-day cashflow forecast uses liquid start balance + min payment (NOT full 33.000 TL debt!)
+        fc = compute_cashflow_forecast(uid, days=30, today=today)
+        assert fc['start_balance'] == Decimal('20600.00')
+        assert fc['min_balance'] == Decimal('7400.00')
+        assert fc['cash_crunch'] is False
+        assert any('Asgari Ödeme (%40)' in e['title'] for e in fc['events'])
+
+    # 3. /accounts/ shows liquid cash, min payment, and cash after min payment
+    acc_html = client.get('/accounts/').get_data(as_text=True)
+    assert 'Nakit &amp; Banka Varlığı' in acc_html
+    assert 'Asgari Sonrası Kalan Nakit' in acc_html
+    assert '13.200,00 ₺' in acc_html
+    assert '7.400,00 ₺' in acc_html
+    # Sleek search pill replaced cryptic '⌘K'
+    assert 'id="quick-search-btn"' in acc_html
+    assert '⌘K' not in acc_html
+
+    # 4. Dashboard shows Nakit & Banka Bakiyesi, NO false cash crunch alert, smart insight
+    dash_html = client.get('/').get_data(as_text=True)
+    assert 'Nakit &amp; Banka Bakiyesi' in dash_html
+    assert '20.600,00 ₺' in dash_html
+    assert '13.200,00 ₺' in dash_html
+    assert '7.400,00 ₺' in dash_html
+    assert '30 Günlük Nakit Sıkışıklığı Uyarısı' not in dash_html
+
+    # 5. Account detail page offers 1-tap "Asgari Öde" button
+    detail_html = client.get(f'/accounts/{card_id}').get_data(as_text=True)
+    assert 'Asgari Öde (13.200,00 ₺)' in detail_html
+
+    # 6. Assistant "Bakiyem ne kadar?" explains liquid cash vs card min payment clearly
+    ast_resp = client.post('/api/assistant/parse', json={'text': 'Bakiyem ne kadar?'})
+    assert ast_resp.status_code == 200
+    ast_data = ast_resp.get_json()
+    assert 'Nakit & Banka bakiyen: 20.600,00 ₺' in ast_data['reply']
+    assert '13.200,00 ₺' in ast_data['reply']
+    assert '7.400,00 ₺' in ast_data['reply']
+
+    # 7. User can customize min_payment_rate (e.g. 25%) via /accounts/edit/<id>
+    r_edit = client.post(
+        f'/accounts/edit/{card_id}',
+        data={
+            'name': 'Kredi Kartım',
+            'type': 'CreditCard',
+            'credit_limit': '100000',
+            'min_payment_rate': '25',
+        },
+        follow_redirects=True,
+    )
+    assert r_edit.status_code == 200
+    acc_html2 = r_edit.get_data(as_text=True)
+    assert '8.250,00 ₺' in acc_html2   # 33.000 * 25% = 8.250 TL
+    assert '12.350,00 ₺' in acc_html2  # 20.600 - 8.250 = 12.350 TL
+

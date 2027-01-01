@@ -16,7 +16,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='apple-touch-icon.png') }}?v=20270101c">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <!-- Self-hosted compiled Tailwind CSS & Chart.js (zero external CDN dependency — reliable on iPhone Safari / WhatsApp WebView) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20270101j">
+    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20270101k">
     <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
     <!-- Theme & Privacy initialization (no flash of wrong theme or balances) -->
     <script>
@@ -63,12 +63,12 @@
         html.light .text-gray-100, html.light .text-gray-200 { color: #1f2937 !important; }
         html.light .text-gray-300 { color: #374151 !important; }
         html.light .text-gray-400, html.light .text-gray-500 { color: #4b5563 !important; }
-        html.light .bg-green-600, html.light .bg-green-700, html.light .bg-green-700\/80, html.light .bg-blue-600, html.light .bg-blue-700, html.light .bg-red-600, html.light .bg-red-700, html.light .bg-red-600\/90, html.light .bg-red-600\/80, html.light .bg-purple-500, html.light .bg-purple-600, html.light .bg-purple-700, html.light .bg-purple-700\/90, html.light .bg-purple-700\/80, html.light .bg-emerald-500, html.light .bg-emerald-600, html.light .bg-emerald-700, html.light .bg-yellow-500, html.light .bg-yellow-600, html.light .bg-yellow-700 { color: #ffffff !important; }
-        html.light .bg-green-600 *, html.light .bg-green-700 *, html.light .bg-green-700\/80 *, html.light .bg-blue-600 *, html.light .bg-blue-700 *, html.light .bg-red-600 *, html.light .bg-red-700 *, html.light .bg-red-600\/90 *, html.light .bg-red-600\/80 *, html.light .bg-purple-500 *, html.light .bg-purple-600 *, html.light .bg-purple-700 *, html.light .bg-purple-700\/90 *, html.light .bg-purple-700\/80 *, html.light .bg-emerald-500 *, html.light .bg-emerald-600 *, html.light .bg-emerald-700 *, html.light .bg-yellow-500 *, html.light .bg-yellow-600 *, html.light .bg-yellow-700 * { color: #ffffff !important; }
+        html.light .bg-green-600, html.light .bg-green-700, html.light .bg-green-700\/80, html.light .bg-blue-600, html.light .bg-blue-700, html.light .bg-red-600, html.light .bg-red-700, html.light .bg-red-600\/90, html.light .bg-red-600\/80, html.light .bg-purple-500, html.light .bg-purple-600, html.light .bg-purple-700, html.light .bg-purple-700\/90, html.light .bg-purple-700\/80, html.light .bg-emerald-500, html.light .bg-emerald-600, html.light .bg-emerald-700, html.light .bg-yellow-500, html.light .bg-yellow-600, html.light .bg-yellow-700, html.light .bg-amber-600 { color: #ffffff !important; }
+        html.light .bg-green-600 *, html.light .bg-green-700 *, html.light .bg-green-700\/80 *, html.light .bg-blue-600 *, html.light .bg-blue-700 *, html.light .bg-red-600 *, html.light .bg-red-700 *, html.light .bg-red-600\/90 *, html.light .bg-red-600\/80 *, html.light .bg-purple-500 *, html.light .bg-purple-600 *, html.light .bg-purple-700 *, html.light .bg-purple-700\/90 *, html.light .bg-purple-700\/80 *, html.light .bg-emerald-500 *, html.light .bg-emerald-600 *, html.light .bg-emerald-700 *, html.light .bg-yellow-500 *, html.light .bg-yellow-600 *, html.light .bg-yellow-700 *, html.light .bg-amber-600 * { color: #ffffff !important; }
         html.light .text-green-400, html.light .text-green-300, html.light .text-green-200, html.light .text-emerald-400, html.light .text-emerald-300, html.light .text-emerald-200 { color: #047857 !important; }
         html.light .text-blue-400, html.light .text-blue-300, html.light .text-blue-200 { color: #1d4ed8 !important; }
         html.light .text-red-400, html.light .text-red-300, html.light .text-red-200 { color: #b91c1c !important; }
-        html.light .text-yellow-400, html.light .text-yellow-300, html.light .text-yellow-200 { color: #854d0e !important; }
+        html.light .text-yellow-400, html.light .text-yellow-300, html.light .text-yellow-200, html.light .text-amber-400, html.light .text-amber-300 { color: #854d0e !important; }
         html.light .text-purple-400, html.light .text-purple-300 { color: #6d28d9 !important; }
         html.light .bg-yellow-900\/30, html.light .bg-yellow-900\/40, html.light .bg-yellow-900\/50, html.light .bg-yellow-900\/60 { background-color: #fefce8 !important; border-color: #eab308 !important; }
         html.light .bg-red-900\/30, html.light .bg-red-900\/40, html.light .bg-red-900\/60, html.light .bg-red-900\/70, html.light .bg-red-950\/20 { background-color: #fef2f2 !important; border-color: #f87171 !important; }
@@ -134,9 +134,14 @@
                         class="text-xs px-2 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
                         title="Koyu / Açık Tema Değiştir" aria-label="Tema değiştir">☀️</button>
                 {% if is_logged_in %}
-                <button type="button" onclick="window.openCmdPalette && window.openCmdPalette()"
-                        class="text-xs px-2 py-1.5 rounded-full bg-gray-700/60 border border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white transition"
-                        title="Hızlı Geçiş (Ctrl+K)">⌘K</button>
+                <button type="button" id="quick-search-btn" onclick="window.openCmdPalette && window.openCmdPalette()"
+                        class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-full bg-gray-700/70 border border-gray-600/70 text-gray-200 hover:bg-emerald-700/80 hover:border-emerald-500/70 hover:text-white transition whitespace-nowrap"
+                        title="Hızlı Arama ve Tüm Özellikler (Ctrl+K)" aria-label="Hızlı Arama ve Tüm Özellikler">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                    </svg>
+                    <span>Ara</span>
+                </button>
                 <a href="{{ url_for('profile.index') }}"
                    class="text-xs px-2.5 py-1.5 rounded-full border transition max-w-[100px] truncate {{ 'bg-green-600/30 border-green-500 text-green-200 font-medium' if request.path.startswith('/profile') else 'bg-gray-700/60 border-gray-600/60 text-gray-300 hover:bg-gray-700 hover:text-white' }}"
                    title="Profil ve Şifre Ayarları">{{ current_user.username }}</a>
@@ -177,6 +182,7 @@
                 {% if is_logged_in %}
                 <li><a href="{{ url_for('profile.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/profile') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Profil &amp; Şifre ({{ current_user.username }})</a></li>
                 <li><a href="{{ url_for('dashboard.dashboard') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path == '/' else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Ana Sayfa</a></li>
+                <li><button type="button" onclick="document.getElementById('mobile-menu').classList.add('hidden'); window.openCmdPalette && window.openCmdPalette();" class="w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium bg-gray-700/70 hover:bg-gray-600 text-gray-100 transition flex items-center gap-2"><svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"/></svg><span>Hızlı Ara · Tüm Özellikler</span></button></li>
                 <li id="mobile-install-menu-item"><button type="button" onclick="document.getElementById('mobile-menu').classList.add('hidden'); window.openInstallHelper && window.openInstallHelper();" class="w-full text-left px-4 py-2.5 rounded-lg text-sm font-semibold bg-emerald-700 hover:bg-emerald-600 text-white transition">📱 Ana Ekrana Ekle (Uygulama Gibi Kur)</button></li>
                 <li><a href="{{ url_for('assistant.assistant_page') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-emerald-500 text-white' if request.path.startswith('/asistan') or request.path.startswith('/assistant') else 'bg-emerald-700 hover:bg-emerald-600 text-white' }}">🎙️ Akıllı Asistan (Sesli / Yazılı)</a></li>
                 <li><a href="{{ url_for('accounts.list_accounts') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/accounts') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hesaplar</a></li>
@@ -287,10 +293,13 @@
     <div id="cmd-palette" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center pt-20 px-4"
          onclick="if(event.target===this) window.closeCmdPalette()">
         <div class="bg-gray-800 border border-gray-600 rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div class="p-3 border-b border-gray-700 flex items-center gap-2">
-                <input id="cmd-input" type="search" placeholder="Sayfa veya aksiyon ara… (Esc ile kapat)"
+            <div class="p-3 border-b border-gray-700 flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+                <input id="cmd-input" type="search" placeholder="Hızlı geçiş · Sayfa veya özellik ara… (Örn: bütçe, borç, takvim)"
                        class="w-full bg-transparent text-white text-sm focus:outline-none placeholder-gray-400">
-                <button type="button" onclick="window.closeCmdPalette()" class="text-xs text-gray-400 hover:text-white px-1.5 py-0.5 rounded bg-gray-700">Esc</button>
+                <button type="button" onclick="window.closeCmdPalette()" class="text-xs text-gray-400 hover:text-white px-2 py-1 rounded-md bg-gray-700">Kapat</button>
             </div>
             <ul id="cmd-list" class="max-h-72 overflow-y-auto divide-y divide-gray-700/60 text-sm"></ul>
         </div>

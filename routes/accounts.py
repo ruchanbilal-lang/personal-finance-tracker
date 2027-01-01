@@ -11,20 +11,29 @@ accounts_bp = Blueprint('accounts', __name__)
 
 
 def _credit_metrics(account: Account):
-    """Return credit card utilization metrics when account has a positive credit_limit."""
-    if not account.credit_limit or account.credit_limit <= 0:
+    """Return credit card utilization and BDDK/custom minimum payment metrics."""
+    from services.finance_insights import compute_card_min_payment, is_credit_card_account
+    is_card = is_credit_card_account(account)
+    has_limit = bool(account.credit_limit and account.credit_limit > 0)
+    if not has_limit and not is_card:
         return None
-    limit = to_money(account.credit_limit)
+    limit = to_money(account.credit_limit or 0)
     used = abs(to_money(account.current_balance)) if account.current_balance < 0 else Decimal('0.00')
-    available = max(Decimal('0.00'), limit - used)
-    pct = float(used / limit * 100) if limit > 0 else 0.0
+    available = max(Decimal('0.00'), limit - used) if has_limit else Decimal('0.00')
+    pct = float(used / limit * 100) if has_limit and limit > 0 else 0.0
+    mp = compute_card_min_payment(account) if is_card else None
     return {
+        'has_limit': has_limit,
         'limit': limit,
         'used': used,
         'available': available,
         'pct': pct,
-        'over_limit': used > limit,
-        'high': pct >= 80.0,
+        'over_limit': has_limit and used > limit,
+        'high': has_limit and pct >= 80.0,
+        'is_card': is_card,
+        'min_payment_rate': mp['rate'] if mp else None,
+        'is_custom_min_rate': mp['is_custom_rate'] if mp else False,
+        'min_payment': mp['min_payment'] if mp else Decimal('0.00'),
     }
 
 
@@ -54,13 +63,15 @@ def list_accounts():
         share = float(entry['positive'] / total_assets * 100) if total_assets > 0 else 0.0
         entry['share'] = share
         type_breakdown.append(entry)
-    from services.finance_insights import compute_cards_and_installment_load
+    from services.finance_insights import compute_cards_and_installment_load, summarize_liquid_and_cards
     cards_summary = compute_cards_and_installment_load(uid)
+    liquid_summary = summarize_liquid_and_cards(accounts)
     return render_template(
         'accounts.html',
         accounts=accounts,
         credit_map=credit_map,
         cards_summary=cards_summary,
+        liquid_summary=liquid_summary,
         total_assets=total_assets,
         total_liabilities=total_liabilities,
         net_worth=net_worth,
@@ -179,11 +190,13 @@ def add_account():
         raw_limit = (request.form.get('credit_limit') or '').strip()
         raw_stmt = (request.form.get('statement_day') or '').strip()
         raw_due = (request.form.get('due_day') or '').strip()
+        raw_min_rate = (request.form.get('min_payment_rate') or '').strip()
         is_default = bool(request.form.get('is_default'))
         initial_balance = parse_money(raw_bal, allow_zero=True, allow_negative=True)
         credit_limit = parse_money(raw_limit) if raw_limit else None
         statement_day = int(raw_stmt) if raw_stmt.isdigit() and 1 <= int(raw_stmt) <= 31 else None
         due_day = int(raw_due) if raw_due.isdigit() and 1 <= int(raw_due) <= 31 else None
+        min_payment_rate = int(raw_min_rate) if raw_min_rate.isdigit() and 1 <= int(raw_min_rate) <= 100 else None
         if not name or not acc_type:
             flash('Hesap adı ve türü zorunludur.', 'error')
             return render_template('add_account.html'), 400
@@ -192,6 +205,9 @@ def add_account():
             return render_template('add_account.html'), 400
         if raw_limit and credit_limit is None:
             flash('Kart limiti sıfırdan büyük geçerli bir tutar olmalıdır.', 'error')
+            return render_template('add_account.html'), 400
+        if raw_min_rate and min_payment_rate is None:
+            flash('Asgari ödeme oranı 1 ile 100 arasında bir tam sayı olmalıdır.', 'error')
             return render_template('add_account.html'), 400
         if is_default:
             Account.query.filter_by(user_id=uid, is_default=True).update({'is_default': False})
@@ -205,6 +221,7 @@ def add_account():
             credit_limit=credit_limit,
             statement_day=statement_day,
             due_day=due_day,
+            min_payment_rate=min_payment_rate,
         )
         db.session.add(account)
         db.session.commit()
@@ -227,15 +244,20 @@ def edit_account(id):
         raw_limit = (request.form.get('credit_limit') or '').strip()
         raw_stmt = (request.form.get('statement_day') or '').strip()
         raw_due = (request.form.get('due_day') or '').strip()
+        raw_min_rate = (request.form.get('min_payment_rate') or '').strip()
         credit_limit = parse_money(raw_limit) if raw_limit else None
         statement_day = int(raw_stmt) if raw_stmt.isdigit() and 1 <= int(raw_stmt) <= 31 else None
         due_day = int(raw_due) if raw_due.isdigit() and 1 <= int(raw_due) <= 31 else None
+        min_payment_rate = int(raw_min_rate) if raw_min_rate.isdigit() and 1 <= int(raw_min_rate) <= 100 else None
         is_default = bool(request.form.get('is_default'))
         if not name or not acc_type:
             flash('Hesap adı ve türü zorunludur.', 'error')
             return render_template('edit_account.html', account=account, canonical_type=canonical_type), 400
         if raw_limit and credit_limit is None:
             flash('Kart limiti sıfırdan büyük geçerli bir tutar olmalıdır.', 'error')
+            return render_template('edit_account.html', account=account, canonical_type=canonical_type), 400
+        if raw_min_rate and min_payment_rate is None:
+            flash('Asgari ödeme oranı 1 ile 100 arasında bir tam sayı olmalıdır.', 'error')
             return render_template('edit_account.html', account=account, canonical_type=canonical_type), 400
         if is_default:
             Account.query.filter(
@@ -246,6 +268,7 @@ def edit_account(id):
         account.credit_limit = credit_limit
         account.statement_day = statement_day
         account.due_day = due_day
+        account.min_payment_rate = min_payment_rate
         account.is_default = is_default
         db.session.commit()
         flash('Hesap güncellendi.', 'success')

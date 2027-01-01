@@ -55,14 +55,23 @@ def _answer_query(uid: int, q_intent: Dict[str, str]) -> Dict[str, Any]:
     scope = q_intent.get('scope', 'month')
     metric = q_intent.get('metric', 'summary')
 
+    from services.finance_insights import summarize_liquid_and_cards
     accounts = _user_accounts(uid)
-    total_balance = sum((to_money(a.current_balance) for a in accounts), Decimal('0.00'))
+    liq = summarize_liquid_and_cards(accounts)
+    total_balance = liq['total_balance']
 
     if metric == 'balance':
         assets = Asset.query.filter_by(user_id=uid).all()
         total_assets = sum((a.current_value for a in assets), Decimal('0.00'))
         net_worth = total_balance + total_assets
-        lines = [f"💰 Toplam hesap bakiyen: {format_tl(total_balance)}"]
+        if liq['has_card_debt']:
+            lines = [
+                f"💰 Nakit & Banka bakiyen: {format_tl(liq['liquid_balance'])}",
+                f"💳 Kredi kartı borcun: {format_tl(liq['card_debt_total'])} (Tahmini asgari ödeme: {format_tl(liq['card_min_payment_total'])})",
+                f"✅ Asgari ödeme sonrası kalan nakit: {format_tl(liq['cash_after_min_payment'])}",
+            ]
+        else:
+            lines = [f"💰 Toplam hesap bakiyen: {format_tl(total_balance)}"]
         if accounts:
             acc_bits = [f"{a.name}: {format_tl(a.current_balance)}" for a in accounts[:6]]
             lines.append("• " + " · ".join(acc_bits))
@@ -72,6 +81,10 @@ def _answer_query(uid: int, q_intent: Dict[str, str]) -> Dict[str, Any]:
             'reply': '\n'.join(lines),
             'summary': {
                 'total_balance': float(total_balance),
+                'liquid_balance': float(liq['liquid_balance']),
+                'card_debt_total': float(liq['card_debt_total']),
+                'card_min_payment_total': float(liq['card_min_payment_total']),
+                'cash_after_min_payment': float(liq['cash_after_min_payment']),
                 'total_assets': float(total_assets),
                 'net_worth': float(net_worth),
             },
@@ -186,23 +199,43 @@ def _answer_query(uid: int, q_intent: Dict[str, str]) -> Dict[str, Any]:
                 lines.append(f"• {cat}: {format_tl(amt)}")
             reply = '\n'.join(lines)
     elif metric == 'expense':
+        bal_hint = (
+            f" Nakit & banka bakiyen: {format_tl(liq['liquid_balance'])} (Kart asgari: {format_tl(liq['card_min_payment_total'])})."
+            if liq['has_card_debt']
+            else f" Güncel bakiyen: {format_tl(total_balance)}."
+        )
         if exp == 0:
-            reply = f"💸 {label} henüz kayıtlı giderin yok. Toplam bakiyen: {format_tl(total_balance)}."
+            reply = f"💸 {label} henüz kayıtlı giderin yok.{bal_hint}"
         else:
             top_hint = f" En yüksek kategori: {top_cats[0][0]} ({format_tl(top_cats[0][1])})." if top_cats else ''
-            reply = f"💸 {label} toplam giderin: {format_tl(exp)}.{top_hint} Güncel bakiyen: {format_tl(total_balance)}."
+            reply = f"💸 {label} toplam giderin: {format_tl(exp)}.{top_hint}{bal_hint}"
     elif metric == 'income':
-        reply = f"📈 {label} toplam gelirin: {format_tl(inc)}. Güncel bakiyen: {format_tl(total_balance)}."
+        bal_hint = (
+            f" Nakit & banka bakiyen: {format_tl(liq['liquid_balance'])} (Asgari sonrası: {format_tl(liq['cash_after_min_payment'])})."
+            if liq['has_card_debt']
+            else f" Güncel bakiyen: {format_tl(total_balance)}."
+        )
+        reply = f"📈 {label} toplam gelirin: {format_tl(inc)}.{bal_hint}"
     else:
         sign = '+' if net >= 0 else ''
         top_line = f"\n🏆 En çok gider: {top_cats[0][0]} ({format_tl(top_cats[0][1])})" if top_cats else ''
-        reply = (
-            f"📊 {label} Özeti:\n"
-            f"• Gelir: {format_tl(inc)}\n"
-            f"• Gider: {format_tl(exp)}\n"
-            f"• Net: {sign}{format_tl(net)}\n"
-            f"• Toplam Bakiye: {format_tl(total_balance)}{top_line}"
-        )
+        if liq['has_card_debt']:
+            reply = (
+                f"📊 {label} Özeti:\n"
+                f"• Gelir: {format_tl(inc)}\n"
+                f"• Gider: {format_tl(exp)}\n"
+                f"• Nakit & Banka: {format_tl(liq['liquid_balance'])}\n"
+                f"• Kart Borcu: {format_tl(liq['card_debt_total'])} (Asgari: {format_tl(liq['card_min_payment_total'])})\n"
+                f"• Asgari Sonrası Kalan Nakit: {format_tl(liq['cash_after_min_payment'])}{top_line}"
+            )
+        else:
+            reply = (
+                f"📊 {label} Özeti:\n"
+                f"• Gelir: {format_tl(inc)}\n"
+                f"• Gider: {format_tl(exp)}\n"
+                f"• Net: {sign}{format_tl(net)}\n"
+                f"• Toplam Bakiye: {format_tl(total_balance)}{top_line}"
+            )
 
     return {
         'reply': reply,

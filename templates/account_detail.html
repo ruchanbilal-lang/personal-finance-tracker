@@ -24,6 +24,10 @@
     <div class="flex flex-wrap gap-2 no-print">
         <a href="{{ url_for('transactions.add_transaction', account_id=account.id) }}" class="bg-green-600 hover:bg-green-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">+ Hareket Ekle</a>
         {% if account.current_balance < 0 and account.type|lower in ('creditcard', 'credit_card') %}
+        {% if credit_info and credit_info.min_payment > 0 %}
+        <a href="{{ url_for('accounts.transfer', to_account_id=account.id, amount=('%.2f'|format(credit_info.min_payment)), description=(account.name ~ ' asgari ödeme')) }}"
+           class="bg-amber-600 hover:bg-amber-500 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">💳 Asgari Öde ({{ credit_info.min_payment|tl }})</a>
+        {% endif %}
         <a href="{{ url_for('accounts.transfer', to_account_id=account.id, amount=('%.2f'|format(account.current_balance|abs)), description=(account.name ~ ' borç ödemesi')) }}"
            class="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2 rounded-lg text-sm font-medium transition">💳 Kart Borcunu Öde</a>
         {% endif %}
@@ -58,9 +62,10 @@
 </div>
 
 {% if credit_info %}
-<div class="print-card bg-gray-800 border {{ 'border-red-500/70' if credit_info.high else 'border-gray-700/70' }} p-4 rounded-xl mb-6">
-    <div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-sm">
-        <span class="font-semibold text-white">💳 Kart Limiti Kullanımı</span>
+<div class="print-card bg-gray-800 border {{ 'border-red-500/70' if credit_info.high else 'border-gray-700/70' }} p-4 rounded-xl mb-6 space-y-2">
+    {% if credit_info.has_limit %}
+    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span class="font-semibold text-white">💳 Kart Limiti Kullanımı &amp; Asgari Ödeme</span>
         <span class="text-xs text-gray-300">
             Kullanılan: <strong class="text-red-400">{{ credit_info.used|tl }}</strong> /
             Limit: <strong class="text-white">{{ credit_info.limit|tl }}</strong> ·
@@ -72,6 +77,13 @@
         <div class="h-2.5 rounded-full"
              style="width: {{ [credit_info.pct, 100]|min }}%; background-color: {{ '#ef4444' if credit_info.high else ('#f59e0b' if credit_info.pct >= 50 else '#34d399') }};"></div>
     </div>
+    {% endif %}
+    {% if credit_info.is_card and credit_info.min_payment > 0 %}
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 text-amber-300">
+        <span>Tahmini Asgari Ödeme (%{{ credit_info.min_payment_rate }}{{ ' özel oran' if credit_info.is_custom_min_rate else ' BDDK kuralı' }}): <strong>{{ credit_info.min_payment|tl }}</strong></span>
+        <span class="text-gray-400">BDDK: 50.000 ₺ altı %20, üstü %40 (Düzenle'den değiştirilebilir)</span>
+    </div>
+    {% endif %}
 </div>
 {% endif %}
 

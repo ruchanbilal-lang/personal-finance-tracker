@@ -114,19 +114,26 @@ def api_app_version():
 # --- Accounts ---
 @api_bp.route('/accounts', methods=['GET'])
 def list_accounts():
+    from services.finance_insights import compute_card_min_payment, is_credit_card_account
     uid, err, code = _require_login()
     if err:
         return err, code
     accounts = Account.query.filter_by(user_id=uid).order_by(
         Account.is_default.desc(), Account.id.asc()
     ).all()
-    return jsonify([
-        {'id': a.id, 'name': a.name, 'type': a.type, 'is_default': bool(a.is_default),
-         'initial_balance': float(a.initial_balance), 'current_balance': float(a.current_balance),
-         'credit_limit': float(a.credit_limit) if a.credit_limit is not None else None,
-         'statement_day': a.statement_day, 'due_day': a.due_day}
-        for a in accounts
-    ])
+    out = []
+    for a in accounts:
+        mp = compute_card_min_payment(a) if is_credit_card_account(a) else None
+        out.append({
+            'id': a.id, 'name': a.name, 'type': a.type, 'is_default': bool(a.is_default),
+            'initial_balance': float(a.initial_balance), 'current_balance': float(a.current_balance),
+            'credit_limit': float(a.credit_limit) if a.credit_limit is not None else None,
+            'statement_day': a.statement_day, 'due_day': a.due_day,
+            'min_payment_rate': a.min_payment_rate,
+            'min_payment_rate_effective': mp['rate'] if mp else None,
+            'min_payment_amount': float(mp['min_payment']) if mp else 0.0,
+        })
+    return jsonify(out)
 
 
 @api_bp.route('/accounts', methods=['POST'])
@@ -165,9 +172,18 @@ def create_account():
                 due_day = dd
         except (TypeError, ValueError):
             pass
+    min_payment_rate = None
+    if data.get('min_payment_rate') not in (None, ''):
+        try:
+            mr = int(data.get('min_payment_rate'))
+            if 1 <= mr <= 100:
+                min_payment_rate = mr
+        except (TypeError, ValueError):
+            pass
     acct = Account(user_id=uid, name=name[:100], type=acc_type[:50],
                    initial_balance=initial, current_balance=initial,
-                   credit_limit=credit_limit, statement_day=statement_day, due_day=due_day)
+                   credit_limit=credit_limit, statement_day=statement_day,
+                   due_day=due_day, min_payment_rate=min_payment_rate)
     db.session.add(acct)
     db.session.commit()
     return jsonify(id=acct.id), 201
@@ -218,6 +234,15 @@ def update_account(account_id):
                 acct.due_day = dd if 1 <= dd <= 31 else None
             except (TypeError, ValueError):
                 acct.due_day = None
+    if 'min_payment_rate' in data:
+        if data.get('min_payment_rate') in (None, ''):
+            acct.min_payment_rate = None
+        else:
+            try:
+                mr = int(data.get('min_payment_rate'))
+                acct.min_payment_rate = mr if 1 <= mr <= 100 else None
+            except (TypeError, ValueError):
+                acct.min_payment_rate = None
     if 'is_default' in data:
         want_default = bool(data.get('is_default'))
         if want_default:
@@ -230,6 +255,7 @@ def update_account(account_id):
         id=acct.id, name=acct.name, type=acct.type, is_default=acct.is_default,
         credit_limit=float(acct.credit_limit) if acct.credit_limit is not None else None,
         statement_day=acct.statement_day, due_day=acct.due_day,
+        min_payment_rate=acct.min_payment_rate,
     ), 200
 
 
@@ -1301,9 +1327,16 @@ def api_dashboard():
             'net': float(inc - exp),
         })
 
+    from services.finance_insights import compute_card_min_payment, is_credit_card_account, summarize_liquid_and_cards
+    liq_dash = summarize_liquid_and_cards(accounts)
+
     return jsonify(
         month=month_start.strftime('%Y-%m'),
         total_balance=float(total_balance),
+        liquid_balance=float(liq_dash['liquid_balance']),
+        card_debt_total=float(liq_dash['card_debt_total']),
+        card_min_payment_total=float(liq_dash['card_min_payment_total']),
+        cash_after_min_payment=float(liq_dash['cash_after_min_payment']),
         total_assets=float(portfolio['total_value']),
         combined_net_worth=float(total_balance + portfolio['total_value']),
         month_income=float(month_income),
@@ -1338,6 +1371,9 @@ def api_dashboard():
                 'credit_limit': float(a.credit_limit) if a.credit_limit is not None else None,
                 'statement_day': a.statement_day,
                 'due_day': a.due_day,
+                'min_payment_rate': a.min_payment_rate,
+                'min_payment_rate_effective': compute_card_min_payment(a)['rate'] if is_credit_card_account(a) else None,
+                'min_payment_amount': float(compute_card_min_payment(a)['min_payment']) if is_credit_card_account(a) else 0.0,
             }
             for a in accounts
         ],

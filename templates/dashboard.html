@@ -56,8 +56,8 @@
         </p>
         <p class="text-base sm:text-lg font-bold text-white mt-0.5">{{ daily_safe_spend.headline }}</p>
         <p class="text-xs text-gray-400 mt-0.5">
-            Günlük pay: {{ daily_safe_spend.daily_allowance|tl }} · Bugün harcanan: {{ daily_safe_spend.today_spent|tl }}
-            ({{ 'Bütçe limitine göre' if daily_safe_spend.basis == 'budget' else 'Mevcut bakiye ve bekleyen ödemelere göre' }})
+            Günlük pay: {{ daily_safe_spend.daily_allowance|tl }} · Bugün harcanan: {{ (daily_safe_spend.today_effective_spent if daily_safe_spend.basis == 'balance' else daily_safe_spend.today_spent)|tl }}
+            ({{ 'Bütçe limitine göre' if daily_safe_spend.basis == 'budget' else ('Mevcut nakit, kart asgari ödemesi ve bekleyen ödemelere göre' if daily_safe_spend.card_min_payment > 0 else 'Mevcut bakiye ve bekleyen ödemelere göre') }})
         </p>
     </div>
 </div>
@@ -150,6 +150,19 @@
 <!-- KPI Cards -->
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
+        {% if liquid_summary and liquid_summary.has_card_debt %}
+        <h3 class="text-sm font-medium text-gray-400">Nakit &amp; Banka Bakiyesi</h3>
+        <p class="text-2xl xl:text-3xl font-bold mt-1 {{ 'text-red-400' if liquid_summary.liquid_balance < 0 else 'text-green-400' }}">{{ liquid_summary.liquid_balance|tl }}</p>
+        <p class="text-[11px] text-amber-300 mt-1">
+            Kart borcu: {{ liquid_summary.card_debt_total|tl }} · Asgari: <strong>{{ liquid_summary.card_min_payment_total|tl }}</strong>
+        </p>
+        <p class="text-[11px] text-gray-400 mt-0.5">
+            Asgari sonrası: <strong class="{{ 'text-emerald-400' if liquid_summary.cash_after_min_payment >= 0 else 'text-red-400' }}">{{ liquid_summary.cash_after_min_payment|tl }}</strong>
+            {% if portfolio_summary and portfolio_summary.count > 0 %}
+            · <a href="{{ url_for('assets.list_assets') }}" class="text-blue-400 hover:text-blue-300">💎 Portföy: {{ portfolio_summary.total_value|tl }}</a>
+            {% endif %}
+        </p>
+        {% else %}
         <h3 class="text-sm font-medium text-gray-400">Toplam Bakiye</h3>
         <p class="text-2xl xl:text-3xl font-bold mt-1 {{ 'text-red-400' if total_balance < 0 else 'text-green-400' }}">{{ total_balance|tl }}</p>
         {% if portfolio_summary and portfolio_summary.count > 0 %}
@@ -158,6 +171,7 @@
         </a>
         {% else %}
         <p class="text-xs text-gray-500 mt-1">Tüm hesaplar toplamı</p>
+        {% endif %}
         {% endif %}
     </div>
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
@@ -171,7 +185,9 @@
         </div>
         <p class="text-2xl xl:text-3xl font-bold mt-1 text-blue-400">{{ income_sum|tl }}</p>
         <p class="text-xs text-gray-500 mt-1">
-            {% if savings_rate is not none %}
+            {% if liquid_summary and liquid_summary.has_card_debt and income_sum > 0 %}
+                Asgari sonrası kalan: <span class="{{ 'text-emerald-400' if cash_flow_after_min >= 0 else 'text-red-400' }} font-semibold">{{ cash_flow_after_min|tl }}</span>
+            {% elif savings_rate is not none %}
                 Net: <span class="{{ 'text-green-400' if net_month >= 0 else 'text-red-400' }}">{{ net_month|tl }}</span> ({{ savings_rate|pct(0) }})
             {% else %}
                 Seçili dönem gelirleri
@@ -188,7 +204,11 @@
             {% endif %}
         </div>
         <p class="text-2xl xl:text-3xl font-bold mt-1 text-red-400">{{ expense_sum|tl }}</p>
+        {% if card_expense_sum and card_expense_sum > 0 %}
+        <p class="text-[11px] text-gray-400 mt-1">Nakit: {{ cash_expense_sum|tl }} · Kart: {{ card_expense_sum|tl }}</p>
+        {% else %}
         <p class="text-xs text-gray-500 mt-1">{{ categories|length }} aktif kategori</p>
+        {% endif %}
     </div>
     <div class="bg-gray-800 border border-gray-700/70 p-5 rounded-xl shadow">
         {% if pending_payables_count == 0 and pending_receivables_count > 0 %}
