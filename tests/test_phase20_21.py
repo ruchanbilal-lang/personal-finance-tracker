@@ -84,7 +84,8 @@ def test_dashboard_mom_deltas_reports_income_sources_and_pwa_banner(app, client)
     d_html = r_dash.get_data(as_text=True)
     assert 'Geçen aya göre' in d_html
     assert 'id="offline-banner"' in d_html
-    assert 'id="pwa-install-btn"' in d_html
+    assert 'id="dash-install-banner"' in d_html
+    assert 'id="install-helper-modal"' in d_html
 
     r_rep = client.get(f'/reports/?year={today.year}')
     assert r_rep.status_code == 200
