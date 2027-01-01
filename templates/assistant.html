@@ -50,6 +50,10 @@
                     class="assistant-chip text-xs px-2.5 py-1.5 rounded-full bg-blue-900/40 hover:bg-blue-900/60 text-blue-200 border border-blue-600/50 transition">
                 💰 Bakiyem ne kadar?
             </button>
+            <button type="button" data-sample="Son hareketi sil"
+                    class="assistant-chip text-xs px-2.5 py-1.5 rounded-full bg-red-900/40 hover:bg-red-900/60 text-red-200 border border-red-600/50 transition">
+                🗑️ Son hareketi sil
+            </button>
         </div>
     </div>
 
@@ -62,8 +66,8 @@
                 <p class="font-semibold text-white">Merhaba! Ben ARMA Kasam Asistanın.</p>
                 <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
                     Alttaki <strong>Mikrofon</strong> butonuna basıp konuşabilir veya tek satır yazabilirsin.
-                    Birden fazla harcamayı tek cümlede de söyleyebilirsin:
-                    <em>"Markete 450 TL, kahveye 120 TL harcadım"</em>.
+                    Birden fazla harcamayı tek cümlede söyleyebilir veya yanlış girdiğin kaydı sildirebilirsin:
+                    <em>"Markete 450 TL harcadım"</em>, <em>"Bugün girdiğim 1000 TL geliri sil"</em>.
                 </p>
             </div>
         </div>
@@ -106,6 +110,7 @@
 {{ {
     "parseUrl": url_for('assistant.api_assistant_parse'),
     "commitUrl": url_for('assistant.api_assistant_commit'),
+    "deleteUrl": url_for('assistant.api_assistant_delete'),
     "undoUrl": url_for('assistant.api_assistant_undo'),
     "accounts": accounts | map(attribute='id') | list,
     "accountObjs": accounts_json if accounts_json is defined else [],
@@ -123,5 +128,5 @@ window.__FPU_ASSISTANT_ACCOUNTS = [
   {% endfor %}
 ];
 </script>
-<script src="{{ url_for('static', filename='assistant.js') }}?v=20261231a"></script>
+<script src="{{ url_for('static', filename='assistant.js') }}?v=20270101b"></script>
 {% endblock %}

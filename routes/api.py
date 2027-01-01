@@ -779,6 +779,17 @@ def api_demo_assistant():
         {'id': 3, 'name': 'Garanti Bonus Kart', 'type': 'credit_card', 'is_default': False},
     ]
     parsed = parse_assistant_command(text=text, accounts=demo_accounts)
+    if parsed['mode'] == 'delete':
+        dq = parsed.get('delete_query') or {}
+        amt_str = f" ({dq['amount']:.0f} TL)" if dq.get('amount') else ''
+        return jsonify(
+            ok=True,
+            mode='delete',
+            reply=f'🗑️ Demo Modu: Gerçek hesabında bu komut eşleşen kaydı{amt_str} bulup tek tık onayla siler ve bakiyeni anında düzeltir.',
+            items=[],
+            matches=[],
+            demo=True,
+        ), 200
     if parsed['mode'] == 'query':
         q = parsed.get('query') or {}
         metric = q.get('metric', 'summary')

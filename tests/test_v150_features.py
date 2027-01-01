@@ -435,8 +435,8 @@ def test_deep_audit_safe_spend_card_math_json_backup_and_edit_asset(client, app)
 
     # 5. sw.js cache version matches base.html CSS query version
     sw_text = client.get('/sw.js').get_data(as_text=True)
-    assert 'arma-kasam-static-v7' in sw_text
-    assert 'tailwind.css?v=20270101i' in sw_text
+    assert 'arma-kasam-static-v8' in sw_text
+    assert 'tailwind.css?v=20270101j' in sw_text
 
     # 6. Logged-in user visiting /indir or /demo sees "Ana Sayfama Git" (NOT signup/login buttons!)
     # AND smart "Ana Ekrana Ekle" modal is always available

@@ -117,6 +117,117 @@
     return o;
   }
 
+  function fmtTL(val) {
+    return Number(val || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
+  }
+
+  function renderDeleteCards(container, matches) {
+    var checkboxes = [];
+    var listWrap = document.createElement('div');
+    listWrap.className = 'space-y-2';
+
+    matches.forEach(function (m, idx) {
+      var row = document.createElement('label');
+      row.className = 'flex items-start gap-2.5 bg-gray-800 border border-red-600/40 rounded-xl p-3 cursor-pointer hover:border-red-500/70 transition';
+
+      var chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.value = String(m.id);
+      chk.checked = (matches.length === 1 || idx === 0);
+      chk.className = 'mt-1 rounded bg-gray-900 border-gray-600 accent-red-500';
+      checkboxes.push(chk);
+      row.appendChild(chk);
+
+      var info = document.createElement('div');
+      info.className = 'flex-1 min-w-0';
+      var topLine = document.createElement('div');
+      topLine.className = 'flex items-center justify-between gap-2';
+      var titleEl = document.createElement('span');
+      titleEl.className = 'font-semibold text-white text-xs sm:text-sm truncate';
+      titleEl.textContent = m.category + (m.description ? (' · ' + m.description) : '');
+      var amtEl = document.createElement('span');
+      amtEl.className = 'font-bold text-xs sm:text-sm whitespace-nowrap ' + (m.type === 'income' ? 'text-green-400' : 'text-red-400');
+      amtEl.textContent = (m.type === 'income' ? '+' : '-') + fmtTL(m.amount);
+      topLine.appendChild(titleEl);
+      topLine.appendChild(amtEl);
+
+      var subLine = document.createElement('p');
+      subLine.className = 'text-[11px] text-gray-400 mt-0.5';
+      subLine.textContent = (m.date_tr || m.date || '') + (m.account_name ? (' · ' + m.account_name) : '');
+
+      info.appendChild(topLine);
+      info.appendChild(subLine);
+      row.appendChild(info);
+      listWrap.appendChild(row);
+    });
+    container.appendChild(listWrap);
+
+    var actions = document.createElement('div');
+    actions.className = 'flex flex-wrap items-center gap-2 pt-1';
+
+    var delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition shadow';
+    delBtn.textContent = matches.length === 1 ? '🗑️ Onayla ve Sil' : '🗑️ Seçileni Sil';
+
+    var cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'px-3 py-2 rounded-xl bg-gray-700 hover:bg-gray-600 text-gray-200 text-xs transition';
+    cancelBtn.textContent = 'Vazgeç';
+
+    cancelBtn.addEventListener('click', function () {
+      actions.textContent = '';
+      var note = document.createElement('span');
+      note.className = 'text-xs text-gray-400';
+      note.textContent = 'Silme iptal edildi.';
+      actions.appendChild(note);
+    });
+
+    delBtn.addEventListener('click', function () {
+      var selectedIds = checkboxes
+        .filter(function (c) { return c.checked; })
+        .map(function (c) { return Number(c.value); })
+        .filter(function (n) { return !isNaN(n) && n > 0; });
+      if (!selectedIds.length) {
+        if (window.showToast) window.showToast('Silmek için en az bir kayıt seç.', 'warning', 3000);
+        return;
+      }
+      delBtn.disabled = true;
+      delBtn.textContent = 'Siliniyor...';
+      fetch(cfg.deleteUrl || '/api/assistant/delete', {
+        method: 'POST',
+        headers: csrfHeaders(),
+        body: JSON.stringify({ transaction_ids: selectedIds })
+      })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          if (res.ok && res.d && res.d.ok) {
+            listWrap.classList.add('opacity-50', 'pointer-events-none');
+            actions.textContent = '';
+            var okMsg = document.createElement('p');
+            okMsg.className = 'text-xs sm:text-sm text-green-300 font-medium whitespace-pre-wrap';
+            okMsg.textContent = res.d.reply || '🗑️ Kayıt silindi.';
+            actions.appendChild(okMsg);
+            if (window.showToast) window.showToast('Kayıt silindi ve bakiye güncellendi!', 'success', 3200);
+          } else {
+            delBtn.disabled = false;
+            delBtn.textContent = matches.length === 1 ? '🗑️ Onayla ve Sil' : '🗑️ Seçileni Sil';
+            if (window.showToast) window.showToast((res.d && res.d.error) || 'Silinemedi.', 'error', 3500);
+          }
+        })
+        .catch(function () {
+          delBtn.disabled = false;
+          delBtn.textContent = matches.length === 1 ? '🗑️ Onayla ve Sil' : '🗑️ Seçileni Sil';
+          if (window.showToast) window.showToast('Bağlantı hatası.', 'error', 3500);
+        });
+    });
+
+    actions.appendChild(delBtn);
+    actions.appendChild(cancelBtn);
+    container.appendChild(actions);
+    scrollChat();
+  }
+
   function renderPreviewCards(container, items, serverAccounts) {
     if (Array.isArray(serverAccounts) && serverAccounts.length) {
       accounts = serverAccounts;
@@ -331,7 +442,13 @@
         replyP.textContent = d.reply || '';
         botBubble.appendChild(replyP);
 
-        if (d.committed) {
+        if (d.mode === 'delete') {
+          if (d.deleted) {
+            if (window.showToast) window.showToast('Kayıt silindi ve bakiye güncellendi!', 'success', 3200);
+          } else if (Array.isArray(d.matches) && d.matches.length) {
+            renderDeleteCards(botBubble, d.matches);
+          }
+        } else if (d.committed) {
           appendUndoButton(botBubble, d.transaction_ids);
           if (window.showToast) window.showToast('Otomatik kaydedildi!', 'success', 3000);
         } else if (d.mode === 'transaction' && Array.isArray(d.items) && d.items.length) {

@@ -218,6 +218,130 @@ def _answer_query(uid: int, q_intent: Dict[str, str]) -> Dict[str, Any]:
     }
 
 
+def _find_delete_candidates(uid: int, del_q: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Find user-owned transactions matching a voice/text delete request (strict IDOR safety)."""
+    from sqlalchemy import or_
+    from sqlalchemy.orm import joinedload
+
+    def _run_query(use_category: bool) -> List[Transaction]:
+        q = (
+            Transaction.query.options(joinedload(Transaction.account))
+            .filter(Transaction.user_id == uid)
+        )
+        if del_q.get('type') in ('income', 'expense'):
+            q = q.filter(Transaction.type == del_q['type'])
+        if del_q.get('date'):
+            try:
+                target_d = datetime.strptime(str(del_q['date'])[:10], '%Y-%m-%d').date()
+                q = q.filter(Transaction.date == target_d)
+            except ValueError:
+                pass
+        if del_q.get('account_id'):
+            q = q.filter(Transaction.account_id == int(del_q['account_id']))
+        if del_q.get('amount') is not None:
+            amt = to_money(del_q['amount'])
+            q = q.filter(Transaction.amount == amt)
+        if use_category and del_q.get('category'):
+            cat = str(del_q['category']).strip()
+            like = f'%{cat}%'
+            q = q.filter(or_(Transaction.category.ilike(like), Transaction.description.ilike(like)))
+        limit_n = 1 if del_q.get('last_only') else 5
+        return q.order_by(Transaction.date.desc(), Transaction.id.desc()).limit(limit_n).all()
+
+    rows = _run_query(use_category=True)
+    # Smart relaxation: if user specified amount/date/type + a noisy category word that missed, retry without category.
+    if not rows and del_q.get('category') and (del_q.get('amount') is not None or del_q.get('date')):
+        rows = _run_query(use_category=False)
+
+    return [
+        {
+            'id': t.id,
+            'type': t.type,
+            'amount': float(to_money(t.amount)),
+            'category': t.category,
+            'description': t.description or '',
+            'date': t.date.isoformat(),
+            'date_tr': t.date.strftime('%d.%m.%Y'),
+            'account_id': t.account_id,
+            'account_name': t.account.name if t.account else '',
+            'is_transfer': (t.category == 'Transfer'),
+        }
+        for t in rows
+    ]
+
+
+def _delete_transactions_for_user(uid: int, raw_ids: List[Any]) -> Dict[str, Any]:
+    """Atomically delete user-owned transactions and reverse account balances."""
+    ids: List[int] = []
+    for x in (raw_ids or [])[:20]:
+        try:
+            ids.append(int(x))
+        except (TypeError, ValueError):
+            pass
+    if not ids:
+        return {'ok': False, 'error': 'Silinecek geçerli kayıt seçilmedi.', 'status': 400}
+
+    txns = (
+        Transaction.query.filter(
+            Transaction.user_id == uid,
+            Transaction.id.in_(ids),
+        )
+        .order_by(Transaction.id.desc())
+        .all()
+    )
+    if not txns:
+        return {'ok': False, 'error': 'Kayıt zaten silinmiş veya bulunamadı.', 'status': 404}
+
+    deleted_summary: List[Dict[str, Any]] = []
+    has_transfer = False
+    try:
+        for txn in txns:
+            acct = Account.query.filter_by(id=txn.account_id, user_id=uid).first()
+            amt = to_money(txn.amount)
+            if acct is not None:
+                if txn.type == 'income':
+                    acct.current_balance = to_money(acct.current_balance) - amt
+                else:
+                    acct.current_balance = to_money(acct.current_balance) + amt
+            if txn.category == 'Transfer':
+                has_transfer = True
+            deleted_summary.append({
+                'id': txn.id,
+                'type': txn.type,
+                'amount': float(amt),
+                'category': txn.category,
+                'description': txn.description or '',
+                'account_name': acct.name if acct else '',
+                'new_balance': float(acct.current_balance) if acct else 0.0,
+            })
+            db.session.delete(txn)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return {'ok': False, 'error': 'Kayıt silinirken bir hata oluştu.', 'status': 500}
+
+    if len(deleted_summary) == 1:
+        s = deleted_summary[0]
+        sign = '+' if s['type'] == 'income' else '-'
+        reply = (
+            f"🗑️ Silindi: {s['category']} · {sign}{format_tl(s['amount'])} "
+            f"({s['account_name']} — Güncel bakiye: {format_tl(s['new_balance'])})."
+        )
+    else:
+        reply = f"🗑️ {len(deleted_summary)} kayıt silindi ve hesap bakiyelerin güncellendi."
+    if has_transfer:
+        reply += "\nℹ️ Not: Transferin yalnız seçilen satırı silindi; gerekirse karşı hesaptaki eşini de kontrol et."
+
+    return {
+        'ok': True,
+        'deleted_count': len(deleted_summary),
+        'deleted_ids': [d['id'] for d in deleted_summary],
+        'deleted': deleted_summary,
+        'reply': reply,
+        'status': 200,
+    }
+
+
 def _commit_items_for_user(uid: int, raw_items: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Atomically save 1+ income/expense/transfer items for uid and update balances."""
     accounts = _user_accounts(uid)
@@ -406,6 +530,52 @@ def api_assistant_parse():
         custom_categories=custom_cats,
     )
 
+    if parsed['mode'] == 'delete':
+        matches = _find_delete_candidates(uid, parsed.get('delete_query') or {})
+        if not matches:
+            return jsonify(
+                ok=True,
+                mode='delete',
+                deleted=False,
+                committed=False,
+                matches=[],
+                items=[],
+                reply=(
+                    '🔍 Bu kritere uyan bir hareket bulamadım.\n'
+                    'Örnek: "Bugün girdiğim 1000 TL geliri sil" veya "Son hareketi sil".'
+                ),
+            ), 200
+
+        if auto_commit and len(matches) == 1:
+            del_res = _delete_transactions_for_user(uid, [matches[0]['id']])
+            if del_res['ok']:
+                return jsonify(
+                    ok=True,
+                    mode='delete',
+                    deleted=True,
+                    committed=True,
+                    deleted_ids=del_res['deleted_ids'],
+                    deleted_items=del_res['deleted'],
+                    matches=[],
+                    items=[],
+                    reply=del_res['reply'],
+                ), 200
+
+        reply_txt = (
+            '🗑️ Şu kaydı buldum — silmek için onayla:'
+            if len(matches) == 1
+            else f'🗑️ Kriterine uyan {len(matches)} kayıt buldum — silmek istediğini seçip onayla:'
+        )
+        return jsonify(
+            ok=True,
+            mode='delete',
+            deleted=False,
+            committed=False,
+            matches=matches,
+            items=[],
+            reply=reply_txt,
+        ), 200
+
     if parsed['mode'] == 'query':
         q_res = _answer_query(uid, parsed['query'])
         return jsonify(
@@ -491,6 +661,30 @@ def api_assistant_commit():
         transaction_ids=res['transaction_ids'],
         reply=res['reply'],
     ), 201
+
+
+@assistant_bp.route('/api/assistant/delete', methods=['POST'])
+def api_assistant_delete():
+    """Confirm deletion of one or more user-owned transactions found by the assistant."""
+    uid, _ = resolve_request_user_id()
+    if not uid:
+        return jsonify(error='authentication required'), 401
+
+    body = request.get_json(silent=True) or {}
+    raw_ids = body.get('transaction_ids') or []
+    if not isinstance(raw_ids, list) or not raw_ids:
+        return jsonify(error='Silinecek kayıt seçilmedi.'), 400
+
+    res = _delete_transactions_for_user(uid, raw_ids)
+    if not res['ok']:
+        return jsonify(error=res['error']), res['status']
+    return jsonify(
+        ok=True,
+        deleted_count=res['deleted_count'],
+        deleted_ids=res['deleted_ids'],
+        deleted=res['deleted'],
+        reply=res['reply'],
+    ), 200
 
 
 @assistant_bp.route('/api/assistant/undo', methods=['POST'])

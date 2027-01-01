@@ -250,4 +250,100 @@ def test_assistant_requires_auth(client):
     assert client.get('/asistan').status_code == 302
     assert client.post('/api/assistant/parse', json={'text': '100 TL harcadım'}).status_code == 401
     assert client.post('/api/assistant/commit', json={'items': []}).status_code == 401
+    assert client.post('/api/assistant/delete', json={'transaction_ids': [1]}).status_code == 401
     assert client.post('/api/assistant/undo', json={'transaction_ids': [1]}).status_code == 401
+
+
+def test_assistant_delete_intent_parser_and_false_positive_guard():
+    ref_today = date(2026, 12, 31)
+    # Bilal's exact phrasing: must parse as delete, NOT add a second +1000 TL income!
+    r1 = parse_assistant_command(
+        'Bugün gelir diye 1000 tl girdim yanlış yazdım sil',
+        accounts=SAMPLE_ACCOUNTS,
+        ref_today=ref_today,
+    )
+    assert r1['mode'] == 'delete'
+    assert r1['delete_query']['amount'] == 1000.0
+    assert r1['delete_query']['type'] == 'income'
+    assert r1['delete_query']['date'] == '2026-12-31'
+
+    r2 = parse_assistant_command('Son hareketi sil', accounts=SAMPLE_ACCOUNTS, ref_today=ref_today)
+    assert r2['mode'] == 'delete'
+    assert r2['delete_query']['last_only'] is True
+
+    # False-positive guard: buying "cam sil" or "silgi" must remain a normal expense transaction
+    r_prod = parse_assistant_command('Markette 85 TL cam sil aldım', accounts=SAMPLE_ACCOUNTS, ref_today=ref_today)
+    assert r_prod['mode'] == 'transaction'
+    assert r_prod['items'][0]['amount'] == 85.0
+
+
+def test_assistant_delete_end_to_end_balance_restore_and_idor(client, app, user):
+    # Create default account and seed 2 transactions via assistant
+    acc = client.post('/api/accounts', json={
+        'name': 'Nakit Cüzdan', 'type': 'Cash', 'initial_balance': 500, 'is_default': True,
+    }).get_json()
+    acc_id = acc['id']
+
+    c1 = client.post('/api/assistant/parse', json={
+        'text': 'Bugün işten 1000 TL gelir kazandım',
+        'auto_commit': True,
+    })
+    assert c1.status_code == 201
+    tx_inc_id = c1.get_json()['transaction_ids'][0]
+
+    c2 = client.post('/api/assistant/parse', json={
+        'text': 'Bugün markette 200 TL harcadım',
+        'auto_commit': True,
+    })
+    assert c2.status_code == 201
+    tx_exp_id = c2.get_json()['transaction_ids'][0]
+    # Balance is now 500 + 1000 - 200 = 1300
+    assert client.get('/api/accounts').get_json()[0]['current_balance'] == 1300.0
+
+    # 1) Preview delete for Bilal's exact sentence -> finds ONLY the 1000 TL income (not the 200 TL market expense)
+    p_del = client.post('/api/assistant/parse', json={
+        'text': 'Bugün gelir diye 1000 tl girdim yanlış yazdım sil',
+        'auto_commit': False,
+    })
+    assert p_del.status_code == 200
+    pd = p_del.get_json()
+    assert pd['mode'] == 'delete'
+    assert pd['deleted'] is False
+    assert len(pd['matches']) == 1
+    assert pd['matches'][0]['id'] == tx_inc_id
+
+    # 2) Confirm deletion via /api/assistant/delete -> balance drops from 1300 back to 300
+    d_ok = client.post('/api/assistant/delete', json={'transaction_ids': [tx_inc_id]})
+    assert d_ok.status_code == 200
+    assert d_ok.get_json()['deleted_count'] == 1
+    assert '1.000,00 ₺' in d_ok.get_json()['reply']
+    assert client.get('/api/accounts').get_json()[0]['current_balance'] == 300.0
+
+    # 3) Auto-commit "Son hareketi sil" -> deletes the 200 TL market expense and restores balance to 500
+    auto_del = client.post('/api/assistant/parse', json={
+        'text': 'Son hareketi sil',
+        'auto_commit': True,
+    })
+    assert auto_del.status_code == 200
+    ad = auto_del.get_json()
+    assert ad['mode'] == 'delete' and ad['deleted'] is True and ad['deleted_ids'] == [tx_exp_id]
+    assert client.get('/api/accounts').get_json()[0]['current_balance'] == 500.0
+
+    # 4) IDOR protection: a second user cannot delete first user's transaction
+    c3 = client.post('/api/assistant/parse', json={'text': 'Bugün 75 TL kahve aldım', 'auto_commit': True})
+    victim_tx_id = c3.get_json()['transaction_ids'][0]
+
+    attacker = app.test_client()
+    r_att = attacker.post('/api/auth/register', json={
+        'username': 'attacker_del', 'email': 'attacker_del@example.com', 'password': 'Password123!',
+    })
+    att_tok = r_att.get_json()['token']
+    r_idor = attacker.post(
+        '/api/assistant/delete',
+        json={'transaction_ids': [victim_tx_id]},
+        headers={'Authorization': f'Bearer {att_tok}'},
+    )
+    assert r_idor.status_code == 404
+    with app.app_context():
+        from models import Transaction
+        assert db.session.get(Transaction, victim_tx_id) is not None

@@ -390,6 +390,107 @@ def extract_amount(folded_clause: str) -> Tuple[Optional[Decimal], str]:
 
 
 # ---------------------------------------------------------------------------
+# Delete intent detection ("Bugün girdiğim 1000 TL geliri sil", "Son hareketi sil")
+# ---------------------------------------------------------------------------
+_DELETE_VERB_RE = re.compile(
+    r'\b(?:sil(?:sin|in|er|ebilir|iver|elim|sene|ebilir\s*misin|er\s*misin)?|'
+    r'kaldir(?:sin|in|ir\s*misin|abilir\s*misin)?|'
+    r'iptal\s+et(?:sin|tim|mek|meli|sek|sene|er\s*misin)?|'
+    r'geri\s+al(?:sin|alim|ir\s*misin|abilir\s*misin)?)\b'
+)
+_DELETE_LAST_RE = re.compile(
+    r'\b(?:en\s+son|son\s+(?:hareket\w*|kayd\w*|kayit\w*|islem\w*|ekledig\w*|girdig\w*|harcama\w*|gelir\w*|gider\w*|yazdig\w*|olan\w*)|sonuncuyu)\b'
+)
+_DELETE_FALSE_PRODUCT_RE = re.compile(r'\b(?:cam\s+sil|yuzey\s+sil|silgi|silecek)\b')
+_DELETE_CONTEXT_HINT_RE = re.compile(
+    r'\b(?:yanlis\w*|hatali|hata\s+yaptim|kayd\w*|kayit\w*|hareket\w*|islem\w*|girdim|yazdim|ekledim|son\s+|geliri|gideri|harcamayi)\b'
+)
+
+
+def detect_delete_intent(
+    raw: str,
+    accounts: Sequence[Dict[str, Any]] = (),
+    custom_categories: Sequence[str] = (),
+    ref_today: Optional[date] = None,
+) -> Optional[Dict[str, Any]]:
+    """Detect whether the user wants to delete an existing transaction via voice/text."""
+    today = ref_today or tr_today()
+    folded = tr_fold(raw)
+    if not _DELETE_VERB_RE.search(folded):
+        return None
+    # Guard against product names like "cam sil 100 TL aldım" unless user also gives delete context
+    if _DELETE_FALSE_PRODUCT_RE.search(folded) and not _DELETE_CONTEXT_HINT_RE.search(folded):
+        return None
+
+    found_date, folded_no_date = extract_date(raw, ref_today=today)
+    amount, rest_folded = extract_amount(folded_no_date)
+    last_only = bool(_DELETE_LAST_RE.search(folded))
+
+    # Detect explicit type filter ONLY if clearly mentioned
+    has_inc = bool(re.search(r'\b(?:gelir\w*|kazanc\w*|kazandim|maas\w*|ek\s+gelir\w*|iade\w*)\b', folded))
+    has_exp = bool(re.search(r'\b(?:gider\w*|harcama\w*|harcadim|masraf\w*|odedim)\b', folded))
+    txn_type: Optional[str] = None
+    if has_inc and not has_exp:
+        txn_type = 'income'
+    elif has_exp and not has_inc:
+        txn_type = 'expense'
+
+    # Match explicit category ONLY if a concrete category keyword (not generic "gelir"/"gider") appears
+    matched_cat: Optional[str] = None
+    for cat in custom_categories:
+        cf = tr_fold(cat).strip()
+        if len(cf) >= 3 and cf not in ('gelir', 'gider', 'genel') and re.search(r'\b' + re.escape(cf), folded_no_date):
+            matched_cat = cat
+            break
+    if matched_cat is None:
+        if re.search(r'\btransfer\w*\b|\bvirman\w*\b', folded_no_date):
+            matched_cat = 'Transfer'
+        else:
+            pools = _INCOME_CATEGORIES if txn_type == 'income' else (
+                _EXPENSE_CATEGORIES if txn_type == 'expense' else (_EXPENSE_CATEGORIES + _INCOME_CATEGORIES)
+            )
+            for cat_name, keywords in pools:
+                for kw in keywords:
+                    # Skip overly generic verbs/nouns during delete matching so "1000 TL gelir" stays broad
+                    if kw in ('is', 'isten', 'kazandim', 'yedim', 'ictim', 'aylik', 'ucret'):
+                        continue
+                    if (' ' in kw and kw in folded_no_date) or (' ' not in kw and re.search(r'\b' + re.escape(kw), folded_no_date)):
+                        matched_cat = cat_name
+                        break
+                if matched_cat:
+                    break
+
+    # Explicit account filter ONLY when user actually named an account (no fallback to default)
+    explicit_acc_id: Optional[int] = None
+    for acc in accounts:
+        name_f = tr_fold(acc.get('name', ''))
+        if len(name_f) >= 3 and name_f in folded:
+            explicit_acc_id = acc['id']
+            break
+        for tok in re.findall(r'[a-z0-9]{3,}', name_f):
+            if tok in ('hesap', 'hesabi', 'banka', 'bankasi', 'kredi', 'karti', 'kart', 'ana', 'cuzdan', 'nakit'):
+                continue
+            if re.search(r'\b' + re.escape(tok), folded):
+                explicit_acc_id = acc['id']
+                break
+        if explicit_acc_id is not None:
+            break
+
+    # If user gave NO amount, NO date, NO category, NO type, and NO account, default to last_only=True
+    if amount is None and found_date is None and matched_cat is None and txn_type is None and explicit_acc_id is None:
+        last_only = True
+
+    return {
+        'last_only': last_only,
+        'amount': float(amount) if amount is not None else None,
+        'type': txn_type,
+        'date': found_date.isoformat() if found_date is not None else None,
+        'category': matched_cat,
+        'account_id': explicit_acc_id,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Intent classification: Query vs Transfer vs Transaction
 # ---------------------------------------------------------------------------
 _QUERY_PATTERNS = [
@@ -796,6 +897,21 @@ def parse_assistant_command(
 
     today = ref_today or tr_today()
     folded_full = tr_fold(raw)
+
+    # 0) Check if the user wants to DELETE an existing transaction (must run BEFORE add/query!)
+    del_intent = detect_delete_intent(
+        raw,
+        accounts=accounts,
+        custom_categories=custom_categories,
+        ref_today=today,
+    )
+    if del_intent is not None:
+        return {
+            'mode': 'delete',
+            'delete_query': del_intent,
+            'items': [],
+            'reply': 'Silinecek kaydı arıyorum...',
+        }
 
     # 1) Check if it's a live balance / spending query
     q_intent = detect_query_intent(folded_full)
