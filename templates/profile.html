@@ -152,6 +152,7 @@
             <a href="{{ url_for('profile.export_json') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">⬇ Tam JSON Yedeği İndir</a>
             <a href="{{ url_for('transactions.import_csv') }}" class="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition">⬆ CSV İçe Aktar</a>
             <a href="{{ url_for('automation.guide') }}" class="bg-gray-700 hover:bg-gray-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition" title="Otomatik SMS & Mobil Kurulum">📱 Otomatik SMS Kurulumu</a>
+            <button type="button" onclick="window.openInstallHelper && window.openInstallHelper()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition">📲 Ana Ekrana Ekle</button>
         </div>
     </div>
     <form method="POST" action="{{ url_for('profile.import_json') }}" enctype="multipart/form-data"

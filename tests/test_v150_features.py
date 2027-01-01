@@ -435,8 +435,27 @@ def test_deep_audit_safe_spend_card_math_json_backup_and_edit_asset(client, app)
 
     # 5. sw.js cache version matches base.html CSS query version
     sw_text = client.get('/sw.js').get_data(as_text=True)
-    assert 'arma-kasam-static-v6' in sw_text
-    assert 'tailwind.css?v=20270101h' in sw_text
+    assert 'arma-kasam-static-v7' in sw_text
+    assert 'tailwind.css?v=20270101i' in sw_text
+
+    # 6. Logged-in user visiting /indir or /demo sees "Ana Sayfama Git" (NOT signup/login buttons!)
+    # AND smart "Ana Ekrana Ekle" modal is always available
+    indir_in = client.get('/indir').get_data(as_text=True)
+    assert 'Ana Sayfama Git' in indir_in
+    assert 'Ücretsiz Hesap Oluştur' not in indir_in
+    assert 'openInstallHelper' in indir_in
+    assert 'install-helper-modal' in indir_in
+
+    demo_in = client.get('/demo').get_data(as_text=True)
+    assert 'Kendi Hesabıma Dön' in demo_in
+    assert 'Ücretsiz Hesap Aç' not in demo_in
+    assert 'Zaten Hesabım Var' not in demo_in
+
+    # Logged-out visitor still sees signup/login on /indir
+    fresh_c = app.test_client()
+    indir_out = fresh_c.get('/indir').get_data(as_text=True)
+    assert 'Ücretsiz Hesap Oluştur' in indir_out
+    assert 'Giriş Yap' in indir_out
 
     # 6. Real-user UX polish: /transactions/add defaults to expense (Gider) with 1-tap category chips,
     # Turkish OCR categories, and /budgets/ + /accounts/<id> mobile cards

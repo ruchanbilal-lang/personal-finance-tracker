@@ -11,8 +11,13 @@
             <p class="text-xs sm:text-sm text-gray-300 mt-1">Aşağıdaki örnek veriler gerçek uygulama ekranıdır. Sesli asistanı hemen deneyip beğenirsen 10 saniyede kendi hesabını açabilirsin.</p>
         </div>
         <div class="flex flex-wrap gap-2">
+            {% if is_logged_in %}
+            <a href="{{ url_for('dashboard.dashboard') }}" class="px-4 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition shadow">🏠 Kendi Hesabıma Dön</a>
+            <button type="button" onclick="window.openInstallHelper && window.openInstallHelper()" class="px-3.5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-medium transition">📱 Ana Ekrana Ekle</button>
+            {% else %}
             <a href="{{ url_for('auth.register') }}" class="px-4 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition shadow">✨ Ücretsiz Hesap Aç</a>
             <a href="{{ url_for('automation.download_app') }}" class="px-3.5 py-2.5 rounded-xl bg-gray-700 hover:bg-gray-600 text-white text-sm font-medium transition">📱 Android / iPhone</a>
+            {% endif %}
         </div>
     </div>
 
@@ -96,8 +101,12 @@
     <div class="bg-gray-800 border border-gray-700 rounded-2xl p-5 text-center space-y-3">
         <p class="text-sm text-gray-300">Tamamen <strong>ücretsiz</strong>, <strong>reklamsız</strong> ve <strong>banka şifresi istemez</strong>.</p>
         <div class="flex flex-wrap justify-center gap-3">
+            {% if is_logged_in %}
+            <a href="{{ url_for('dashboard.dashboard') }}" class="px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition shadow">🏠 Kendi Hesabıma Dön</a>
+            {% else %}
             <a href="{{ url_for('auth.register') }}" class="px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition shadow">✨ 10 Saniyede Hesap Oluştur</a>
             <a href="{{ url_for('auth.login') }}" class="px-4 py-2.5 rounded-xl bg-gray-700 hover:bg-gray-600 text-white text-sm font-medium transition">Zaten Hesabım Var</a>
+            {% endif %}
         </div>
     </div>
 </div>

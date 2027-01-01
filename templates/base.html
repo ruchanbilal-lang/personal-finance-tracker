@@ -16,7 +16,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='apple-touch-icon.png') }}?v=20270101c">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <!-- Self-hosted compiled Tailwind CSS & Chart.js (zero external CDN dependency — reliable on iPhone Safari / WhatsApp WebView) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20270101h">
+    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20270101i">
     <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
     <!-- Theme & Privacy initialization (no flash of wrong theme or balances) -->
     <script>
@@ -177,6 +177,7 @@
                 {% if is_logged_in %}
                 <li><a href="{{ url_for('profile.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/profile') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Profil &amp; Şifre ({{ current_user.username }})</a></li>
                 <li><a href="{{ url_for('dashboard.dashboard') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path == '/' else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Ana Sayfa</a></li>
+                <li id="mobile-install-menu-item"><button type="button" onclick="document.getElementById('mobile-menu').classList.add('hidden'); window.openInstallHelper && window.openInstallHelper();" class="w-full text-left px-4 py-2.5 rounded-lg text-sm font-semibold bg-emerald-700 hover:bg-emerald-600 text-white transition">📱 Ana Ekrana Ekle (Uygulama Gibi Kur)</button></li>
                 <li><a href="{{ url_for('assistant.assistant_page') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-emerald-500 text-white' if request.path.startswith('/asistan') or request.path.startswith('/assistant') else 'bg-emerald-700 hover:bg-emerald-600 text-white' }}">🎙️ Akıllı Asistan (Sesli / Yazılı)</a></li>
                 <li><a href="{{ url_for('accounts.list_accounts') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/accounts') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hesaplar</a></li>
                 <li><a href="{{ url_for('transactions.list_transactions') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/transactions') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Hareketler</a></li>
@@ -195,8 +196,6 @@
                 <li><a href="{{ url_for('automation.guide') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-emerald-600 text-white' if request.path.startswith('/automation') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">📱 Otomatik SMS &amp; Mobil Kurulum</a></li>
                 <li><button type="button" data-simple-toggle onclick="window.toggleSimpleMode && window.toggleSimpleMode()" class="w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium bg-gray-700/70 hover:bg-gray-600 text-gray-100 transition">✨ Sade Menü Modu</button></li>
                 <li><button type="button" onclick="document.getElementById('mobile-menu').classList.add('hidden'); window.openCmdPalette && window.openCmdPalette();" class="w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium bg-gray-700/70 hover:bg-gray-600 text-gray-100 transition">⌘ Hızlı Arama</button></li>
-                <li id="pwa-install-item" class="hidden"><button id="pwa-install-btn" type="button" class="w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium bg-emerald-700 hover:bg-emerald-600 text-white transition">📱 Uygulamayı Ana Ekrana Ekle</button></li>
-                <li id="ios-install-item" class="hidden"><div class="px-4 py-2.5 rounded-lg text-xs bg-emerald-700 text-white leading-relaxed">📱 <strong>iPhone Ana Ekrana Ekle:</strong> Safari'de alttaki <strong>Paylaş (↑)</strong> butonuna basıp <strong>"Ana Ekrana Ekle"</strong> deyin.</div></li>
                 <li class="border-t border-gray-700 my-1"></li>
                 <li><a href="{{ url_for('auth.logout') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium bg-red-600/90 hover:bg-red-600 text-white transition">Çıkış</a></li>
                 {% else %}
@@ -265,6 +264,23 @@
         <span class="mx-2 text-gray-600">·</span>
         <small><a href="{{ url_for('automation.account_deletion') }}" class="hover:text-white transition">Hesap Silme</a></small>
     </footer>
+
+    <!-- Smart "Ana Ekrana Ekle" (PWA Install) Helper Modal (works on iPhone Safari, WhatsApp in-app browser, Android & Desktop) -->
+    <div id="install-helper-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+         onclick="if(event.target===this) window.closeInstallHelper()">
+        <div class="bg-gray-800 border border-gray-600 rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <h3 class="text-base font-bold text-white">📱 ARMA Kasam'ı Ana Ekrana Ekle</h3>
+                    <p id="install-helper-subtitle" class="text-xs text-gray-400 mt-0.5">Gerçek uygulama gibi tam ekran açılır, yer kaplamaz.</p>
+                </div>
+                <button type="button" onclick="window.closeInstallHelper()" aria-label="Kapat"
+                        class="text-gray-400 hover:text-white px-2 py-1 rounded-lg bg-gray-700 text-xs">✕</button>
+            </div>
+            <div id="install-helper-body" class="text-xs sm:text-sm text-gray-200 space-y-2.5"></div>
+            <div id="install-helper-actions" class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-gray-700"></div>
+        </div>
+    </div>
 
     {% if is_logged_in %}
     <!-- Ctrl+K Quick Command Palette -->
@@ -518,13 +534,136 @@
             });
           });
         });
-        // Show iOS Safari "Add to Home Screen" tip when running in mobile Safari browser
-        var iosInstallItem = document.getElementById('ios-install-item');
-        if (iosInstallItem) {
-          var isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-          var isStandalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-          if (isIos && !isStandalone) iosInstallItem.classList.remove('hidden');
+        // Smart "Ana Ekrana Ekle" helper (native Android prompt OR exact iOS Safari / WhatsApp / Android steps)
+        var deferredInstall = null;
+        var isStandalone = (window.navigator.standalone === true) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        var uaStr = navigator.userAgent || '';
+        var isIosDev = /iPad|iPhone|iPod/.test(uaStr) && !window.MSStream;
+        var isAndroidDev = /Android/i.test(uaStr);
+        var isInAppBrowser = /WhatsApp|FBAN|FBAV|Instagram|Line|Twitter|MicroMessenger|wv\b/i.test(uaStr) || (isIosDev && !/Safari/i.test(uaStr));
+
+        function hideInstallCues() {
+          var menuItem = document.getElementById('mobile-install-menu-item');
+          var dashBanner = document.getElementById('dash-install-banner');
+          if (menuItem) menuItem.classList.add('hidden');
+          if (dashBanner) dashBanner.classList.add('hidden');
         }
+        if (isStandalone) {
+          hideInstallCues();
+        } else {
+          var dashBanner = document.getElementById('dash-install-banner');
+          var dismissed = false;
+          try { dismissed = localStorage.getItem('fpu_install_dismissed') === '1'; } catch(e){}
+          if (dashBanner && !dismissed) {
+            dashBanner.classList.remove('hidden');
+          }
+        }
+        window.dismissInstallBanner = function(){
+          var dashBanner = document.getElementById('dash-install-banner');
+          if (dashBanner) dashBanner.classList.add('hidden');
+          try { localStorage.setItem('fpu_install_dismissed', '1'); } catch(e){}
+        };
+        window.closeInstallHelper = function(){
+          var m = document.getElementById('install-helper-modal');
+          if (m) m.classList.add('hidden');
+        };
+        window.openInstallHelper = function(){
+          if (deferredInstall) {
+            deferredInstall.prompt();
+            deferredInstall.userChoice.then(function(choice){
+              if (choice && choice.outcome === 'accepted') {
+                hideInstallCues();
+                if (window.showToast) window.showToast('ARMA Kasam ana ekranına eklendi!', 'success', 3500);
+              }
+              deferredInstall = null;
+            });
+            return;
+          }
+          var modal = document.getElementById('install-helper-modal');
+          var body = document.getElementById('install-helper-body');
+          var actions = document.getElementById('install-helper-actions');
+          if (!modal || !body || !actions) return;
+          body.textContent = '';
+          actions.textContent = '';
+
+          function addBox(cls, lines) {
+            var d = document.createElement('div');
+            d.className = cls;
+            lines.forEach(function(ln){
+              var p = document.createElement('p');
+              p.textContent = ln;
+              d.appendChild(p);
+            });
+            body.appendChild(d);
+          }
+
+          if (isInAppBrowser) {
+            addBox('bg-yellow-900/40 border border-yellow-600/60 rounded-xl p-3 text-yellow-200 space-y-1', [
+              '⚠️ Şu an WhatsApp / uygulama içi tarayıcıdasın — burada "Ana Ekrana Ekle" menüsü görünmez.',
+              isIosDev
+                ? '1. Sağ alttaki Safari (🧭) ikonuna dokunup sayfayı Safari\'de aç.'
+                : '1. Sağ üstteki (⋮) menüden "Chrome\'da aç" seçeneğine dokun.',
+              isIosDev
+                ? '2. Safari\'de alt ortadaki Paylaş (↑) → aşağı kaydır → "Ana Ekrana Ekle" → "Ekle".'
+                : '2. Chrome\'da sağ üst (⋮) → "Ana ekrana ekle" / "Uygulamayı yükle" de.'
+            ]);
+          } else if (isIosDev) {
+            addBox('bg-gray-900/60 border border-gray-700 rounded-xl p-3.5 space-y-2', [
+              '1. Safari\'nin alt ortasındaki Paylaş (kare + yukarı ok ↑) simgesine dokun.',
+              '2. Açılan menüyü biraz yukarı kaydırıp "Ana Ekrana Ekle" seçeneğine dokun.',
+              '3. Sağ üstten "Ekle"ye bas — Altın Kasa ikonu ana ekranına gelir!'
+            ]);
+          } else if (isAndroidDev) {
+            addBox('bg-gray-900/60 border border-gray-700 rounded-xl p-3.5 space-y-2', [
+              '1. Tarayıcının sağ üstündeki (⋮) menü butonuna dokun.',
+              '2. "Ana ekrana ekle" veya "Uygulamayı yükle" seçeneğine bas.',
+              'İpucu: Parmak izi, kamera fiş okuma ve bildirim yakalama için aşağıdaki Android APK dosyasını da kurabilirsin.'
+            ]);
+            var apkA = document.createElement('a');
+            apkA.href = '{{ url_for("automation.download_app") }}';
+            apkA.className = 'px-3.5 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-xs font-semibold';
+            apkA.textContent = '⬇ Android Uygulamasını İndir';
+            actions.appendChild(apkA);
+          } else {
+            addBox('bg-gray-900/60 border border-gray-700 rounded-xl p-3.5 space-y-2', [
+              'Bilgisayarda adres çubuğunun sağındaki Kur (⊕) ikonuna veya tarayıcı menüsünden "Uygulama olarak yükle / Kısayol oluştur" seçeneğine tıklayabilirsin.',
+              'Telefonda eklemek için bu adresi telefonunda Safari (iPhone) veya Chrome (Android) ile açman yeterli.'
+            ]);
+          }
+
+          var copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold';
+          copyBtn.textContent = '📋 Bağlantıyı Kopyala';
+          copyBtn.onclick = function(){
+            var link = window.location.origin + '/';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(link).then(function(){
+                if (window.showToast) window.showToast('Uygulama linki kopyalandı — Safari veya Chrome\'a yapıştırabilirsin.', 'success', 3000);
+              });
+            }
+          };
+          actions.appendChild(copyBtn);
+
+          var okBtn = document.createElement('button');
+          okBtn.type = 'button';
+          okBtn.className = 'px-3.5 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-xs font-semibold';
+          okBtn.textContent = 'Tamam';
+          okBtn.onclick = window.closeInstallHelper;
+          actions.appendChild(okBtn);
+
+          modal.classList.remove('hidden');
+        };
+        window.addEventListener('beforeinstallprompt', function(e){
+          e.preventDefault();
+          deferredInstall = e;
+          var dashBanner = document.getElementById('dash-install-banner');
+          if (dashBanner && !isStandalone) dashBanner.classList.remove('hidden');
+        });
+        window.addEventListener('appinstalled', function(){
+          deferredInstall = null;
+          hideInstallCues();
+        });
         if ('serviceWorker' in navigator) {
           window.addEventListener('load', function(){
             navigator.serviceWorker.register('/sw.js').catch(function(){});
@@ -536,25 +675,6 @@
         window.addEventListener('online', syncOnline);
         window.addEventListener('offline', syncOnline);
         syncOnline();
-        // PWA Install prompt button
-        var deferredInstall = null;
-        var installItem = document.getElementById('pwa-install-item');
-        var installBtn = document.getElementById('pwa-install-btn');
-        window.addEventListener('beforeinstallprompt', function(e){
-          e.preventDefault();
-          deferredInstall = e;
-          if (installItem) installItem.classList.remove('hidden');
-        });
-        if (installBtn) {
-          installBtn.addEventListener('click', function(){
-            if (!deferredInstall) return;
-            deferredInstall.prompt();
-            deferredInstall.userChoice.finally(function(){
-              deferredInstall = null;
-              if (installItem) installItem.classList.add('hidden');
-            });
-          });
-        }
       })();
     </script>
     {% block scripts %}{% endblock %}
