@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Gizlilik Politikası & KVKK - Finans Takip{% endblock %}
+{% block title %}Gizlilik Politikası & KVKK — ARMA Kasam{% endblock %}
 
 {% block content %}
 <div class="max-w-3xl mx-auto bg-gray-800 border border-gray-700 rounded-xl shadow p-6 sm:p-8 text-sm text-gray-300 leading-relaxed space-y-6">
     <div class="text-center mb-2">
         <h1 class="text-2xl font-bold text-white">Gizlilik Politikası &amp; KVKK Aydınlatma Metni</h1>
-        <p class="text-xs text-gray-400 mt-1">Uygulama: <strong>Finans Takip</strong> (Web &amp; Android — <code>com.bilal.finanstakip.finans_mobile</code>) &bull; Son güncelleme: 31.12.2026</p>
+        <p class="text-xs text-gray-400 mt-1">Uygulama: <strong>ARMA Kasam</strong> (Web &amp; Android — <code>com.bilal.finanstakip.finans_mobile</code>) &bull; Son güncelleme: 01.01.2027</p>
     </div>
 
     <section>
         <h2 class="text-lg font-semibold text-white mb-2">1. Genel İlkeler ve Geliştirici Bilgisi</h2>
-        <p><strong>Finans Takip</strong>, kişisel gelir-gider, bütçe, kredi kartı taksit ve varlık portföyü verilerinizi yalnızca sizin talimatınızla işleyen bir kişisel finans uygulamasıdır. Verileriniz üçüncü taraf reklam ağları, veri komisyoncuları veya analitik takipçilerle <strong>kesinlikle paylaşılmaz ve satılmaz</strong>. Uygulama; banka giriş şifrenizi, kart PIN/CVC kodunuzu veya tek kullanımlık doğrulama (OTP / 3D Secure) şifrelerinizi hiçbir hâlde toplamaz ve depolamaz.</p>
+        <p><strong>ARMA Kasam</strong>, kişisel gelir-gider, bütçe, aile ortak kasası, kredi kartı taksit ve varlık portföyü verilerinizi yalnızca sizin talimatınızla işleyen bir kişisel finans uygulamasıdır. Verileriniz üçüncü taraf reklam ağları, veri komisyoncuları veya analitik takipçilerle <strong>kesinlikle paylaşılmaz ve satılmaz</strong>. Uygulama; banka giriş şifrenizi, kart PIN/CVC kodunuzu veya tek kullanımlık doğrulama (OTP / 3D Secure) şifrelerinizi hiçbir hâlde toplamaz ve depolamaz.</p>
     </section>
 
     <section>
@@ -56,7 +56,7 @@
 
     <section class="border-t border-gray-700 pt-5 text-xs text-gray-400 space-y-2">
         <h2 class="text-sm font-semibold text-gray-200">English Summary (Google Play Privacy Policy)</h2>
-        <p><strong>Finans Takip</strong> (<code>com.bilal.finanstakip.finans_mobile</code>) processes personal finance records (accounts, transactions, installments, budgets, goals, portfolio assets) strictly to provide the app's core functionality to the signed-in user. We do <strong>not</strong> sell user data, show third-party ads, or share personal data with third parties. The Android app does <strong>not</strong> request <code>READ_SMS</code> or <code>RECEIVE_SMS</code>; optional bank notification capture is strictly opt-in and rejects all OTP / 3D Secure / verification codes strictly on-device. All traffic is encrypted in transit via HTTPS/TLS. Users may export all data as JSON or permanently delete their account and all associated records at any time via <a href="{{ url_for('automation.account_deletion') }}" class="text-emerald-400 underline">/account-deletion</a> or by emailing <a href="mailto:ruchanbilal@gmail.com" class="text-emerald-400 underline">ruchanbilal@gmail.com</a>.</p>
+        <p><strong>ARMA Kasam</strong> (<code>com.bilal.finanstakip.finans_mobile</code>) processes personal finance records (accounts, transactions, shared household vaults, installments, budgets, goals, portfolio assets) strictly to provide the app's core functionality to the signed-in user. We do <strong>not</strong> sell user data, show third-party ads, or share personal data with third parties. The Android app does <strong>not</strong> request <code>READ_SMS</code>, <code>RECEIVE_SMS</code>, <code>CAMERA</code>, or <code>RECORD_AUDIO</code>; optional bank notification capture is strictly opt-in and rejects all OTP / 3D Secure / verification codes strictly on-device, and receipt OCR runs strictly on-device via ML Kit without uploading photos. All traffic is encrypted in transit via HTTPS/TLS. Users may export all data as JSON or permanently delete their account and all associated records at any time via <a href="{{ url_for('automation.account_deletion') }}" class="text-emerald-400 underline">/account-deletion</a> or by emailing <a href="mailto:ruchanbilal@gmail.com" class="text-emerald-400 underline">ruchanbilal@gmail.com</a>.</p>
     </section>
 </div>
 {% endblock %}

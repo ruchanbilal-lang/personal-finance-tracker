@@ -30,6 +30,7 @@ from routes.calendar_view import calendar_bp
 from routes.assets import assets_bp
 from routes.automation import automation_bp
 from routes.assistant import assistant_bp
+from routes.shared_vaults import shared_vaults_bp
 
 try:
     from dotenv import load_dotenv
@@ -188,6 +189,7 @@ def _ensure_v140_columns():
         ('transactions', 'scope', "VARCHAR(16) NOT NULL DEFAULT 'personal'"),
         ('upcoming_payments', 'paid_amount', 'NUMERIC(12, 2) NOT NULL DEFAULT 0.00'),
         ('assets', 'storage_type', "VARCHAR(20) NOT NULL DEFAULT 'bank'"),
+        ('users', 'google_sub', 'VARCHAR(64)'),
     ]
     altered = False
     for table, col, ddl in specs:
@@ -321,20 +323,20 @@ def _mail_transport_configured() -> bool:
 
 def _build_reset_email_content(link: str) -> tuple[str, str, str]:
     """Return (subject, plain_text, html_body) for password reset emails."""
-    subject = "[Finans Takip] Şifre Sıfırlama Bağlantınız"
+    subject = "[ARMA Kasam] Şifre Sıfırlama Bağlantınız"
     text_body = (
         "Merhaba,\n\n"
-        "Finans Takip hesabınız için şifre sıfırlama talebi aldık.\n"
+        "ARMA Kasam hesabınız için şifre sıfırlama talebi aldık.\n"
         "Yeni şifrenizi belirlemek için aşağıdaki bağlantıya dokunun:\n\n"
         f"{link}\n\n"
         "Bu bağlantı 1 saat boyunca geçerlidir.\n"
         "Eğer bu talebi siz oluşturmadıysanız bu e-postayı güvenle yok sayabilirsiniz.\n\n"
-        "— Finans Takip"
+        "— ARMA Kasam"
     )
     html_body = (
         '<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;'
         'max-width:520px;margin:0 auto;padding:24px;background:#111827;color:#f3f4f6;border-radius:14px;">'
-        '<h2 style="margin:0 0 12px;color:#10b981;font-size:20px;">₺ Finans Takip</h2>'
+        '<h2 style="margin:0 0 12px;color:#10b981;font-size:20px;">₺ ARMA Kasam</h2>'
         '<p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#e5e7eb;">'
         'Hesabınız için şifre sıfırlama talebi aldık. Yeni şifrenizi belirlemek için aşağıdaki butona dokunun:</p>'
         f'<p style="margin:22px 0;text-align:center;">'
@@ -373,7 +375,7 @@ def _send_reset_email(to_email: str, token: str) -> bool:
                 'subject': subject,
                 'text': text_body,
                 'html': html_body,
-                'name': os.environ.get('FPU_EMAIL_SENDER_NAME', 'Finans Takip'),
+                'name': os.environ.get('FPU_EMAIL_SENDER_NAME', 'ARMA Kasam'),
             }
             resp = _requests.post(webhook_url, json=payload, timeout=15, allow_redirects=True)
             if resp.status_code == 200:
@@ -514,6 +516,101 @@ def reset_password(token):
     return render_template('reset_password.html', token=token, error=None)
 
 
+@auth_bp.route('/auth/google', methods=['POST'])
+def google_web_login():
+    """Verify Google Identity Services ID token and sign user into web session."""
+    from services.google_auth import find_or_create_google_user, verify_google_id_token
+    if _rate_limit_active() and _rate_limited(f"gweb:{_client_ip()}"):
+        return jsonify(error='Çok fazla deneme. Lütfen 5 dakika sonra tekrar deneyin.'), 429
+    body = request.get_json(silent=True) or {}
+    credential = (body.get('credential') or request.form.get('credential') or '').strip()
+    if not credential:
+        return jsonify(error='Google oturum belirteci eksik.'), 400
+    try:
+        info = verify_google_id_token(credential)
+        user, created = find_or_create_google_user(info)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    session.clear()
+    session.permanent = True
+    session['user_id'] = user.id
+    session['username'] = user.username
+    session['email'] = user.email
+    next_url = body.get('next') or request.args.get('next') or '/'
+    if not _is_safe_redirect_url(next_url):
+        next_url = '/'
+    return jsonify(ok=True, created=created, redirect=next_url), 200
+
+
+@auth_bp.route('/auth/google/mobile', methods=['GET'])
+def google_mobile_start():
+    """Launch Google OAuth 2.0 Web flow from Android browser and return a Bearer token via deep link."""
+    from services.google_auth import get_google_client_id
+    cid = get_google_client_id()
+    csec = os.environ.get('GOOGLE_CLIENT_SECRET', '').strip()
+    if not cid or not csec:
+        flash('Google ile mobil giriş henüz yapılandırılmadı.', 'warning')
+        return redirect(url_for('auth.login'))
+    state_nonce = secrets.token_urlsafe(24)
+    session['_google_mobile_state'] = state_nonce
+    base_url = (os.environ.get('FPU_PUBLIC_URL') or request.host_url).rstrip('/')
+    redirect_uri = f"{base_url}{url_for('auth.google_mobile_callback', _external=False)}"
+    params = urllib.parse.urlencode({
+        'client_id': cid,
+        'redirect_uri': redirect_uri,
+        'response_type': 'code',
+        'scope': 'openid email profile',
+        'state': state_nonce,
+        'prompt': 'select_account',
+    })
+    return redirect(f'https://accounts.google.com/o/oauth2/v2/auth?{params}')
+
+
+@auth_bp.route('/auth/google/mobile/callback', methods=['GET'])
+def google_mobile_callback():
+    """Exchange Google OAuth code for ID token and bounce signed-in mobile user back to armakasam://."""
+    import requests as _requests
+    from routes._helpers import generate_api_token
+    from models import ApiToken
+    from services.google_auth import (
+        find_or_create_google_user,
+        get_google_client_id,
+        verify_google_id_token,
+    )
+    expected_state = session.pop('_google_mobile_state', None)
+    got_state = request.args.get('state', '')
+    code = request.args.get('code', '').strip()
+    if not expected_state or not got_state or not hmac.compare_digest(expected_state, got_state) or not code:
+        return redirect('armakasam://google-auth?error=invalid_state')
+    cid = get_google_client_id()
+    csec = os.environ.get('GOOGLE_CLIENT_SECRET', '').strip()
+    base_url = (os.environ.get('FPU_PUBLIC_URL') or request.host_url).rstrip('/')
+    redirect_uri = f"{base_url}{url_for('auth.google_mobile_callback', _external=False)}"
+    try:
+        tok_resp = _requests.post(
+            'https://oauth2.googleapis.com/token',
+            data={
+                'code': code,
+                'client_id': cid,
+                'client_secret': csec,
+                'redirect_uri': redirect_uri,
+                'grant_type': 'authorization_code',
+            },
+            timeout=15,
+        )
+        tok_data = tok_resp.json() if tok_resp.status_code == 200 else {}
+        id_token = (tok_data.get('id_token') or '').strip()
+        info = verify_google_id_token(id_token)
+        user, _ = find_or_create_google_user(info)
+    except Exception:
+        return redirect('armakasam://google-auth?error=google_verify_failed')
+    raw, digest, prefix = generate_api_token()
+    db.session.add(ApiToken(user_id=user.id, name='Android Google Giriş', token_hash=digest, prefix=prefix))
+    db.session.commit()
+    qs = urllib.parse.urlencode({'token': raw, 'username': user.username, 'email': user.email, 'uid': str(user.id)})
+    return redirect(f'armakasam://google-auth?{qs}')
+
+
 @auth_bp.route('/logout', methods=['GET', 'POST'])
 def logout():
     session.clear()
@@ -626,6 +723,7 @@ def create_app(database_uri=None, engine_options=None):
     app.register_blueprint(assets_bp, url_prefix='/assets')
     app.register_blueprint(automation_bp)
     app.register_blueprint(assistant_bp)
+    app.register_blueprint(shared_vaults_bp, url_prefix='/aile')
 
     # --- Content-Security-Policy header (production only, dev loosened) ---
     @app.after_request
@@ -633,10 +731,11 @@ def create_app(database_uri=None, engine_options=None):
         if is_production:
             resp.headers['Content-Security-Policy'] = (
                 "default-src 'self'; "
-                "script-src 'self' 'unsafe-inline'; "
-                "style-src 'self' 'unsafe-inline'; "
+                "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; "
+                "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; "
                 "img-src 'self' data: https:; "
-                "connect-src 'self'; "
+                "connect-src 'self' https://accounts.google.com/gsi/; "
+                "frame-src 'self' https://accounts.google.com/gsi/; "
                 "object-src 'none'; frame-ancestors 'self'; base-uri 'self'"
             )
             resp.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
@@ -695,7 +794,7 @@ def create_app(database_uri=None, engine_options=None):
     # Protect all data routes
     protected_prefixes = (
         '/accounts', '/transactions', '/payments', '/debts', '/budgets',
-        '/discounts', '/receipts', '/profile', '/goals', '/reports', '/recurring', '/tools', '/categories', '/calendar', '/assets', '/automation', '/asistan', '/assistant',
+        '/discounts', '/receipts', '/profile', '/goals', '/reports', '/recurring', '/tools', '/categories', '/calendar', '/assets', '/automation', '/asistan', '/assistant', '/aile',
     )
     protected_rules = ['/']
 
@@ -717,7 +816,13 @@ def create_app(database_uri=None, engine_options=None):
                 bool(request.headers.get('Authorization'))
                 or bool(request.headers.get('X-API-Key'))
                 or (
-                    request.path in ('/api/auth/token', '/api/auth/register', '/api/auth/forgot-password', '/api/demo/assistant')
+                    request.path in (
+                        '/api/auth/token',
+                        '/api/auth/register',
+                        '/api/auth/forgot-password',
+                        '/api/auth/google',
+                        '/api/demo/assistant',
+                    )
                     and not session.get('user_id')
                 )
             )
@@ -816,8 +921,13 @@ def create_app(database_uri=None, engine_options=None):
 
     @app.context_processor
     def inject_globals():
+        from services.google_auth import get_google_client_id
         tr_today = (datetime.now(timezone.utc) + timedelta(hours=3)).date()
-        return {'today': tr_today}
+        return {
+            'today': tr_today,
+            'google_client_id': get_google_client_id(),
+            'app_brand': 'ARMA Kasam',
+        }
 
     # PWA & browser root assets (eliminates 404 noise in Render logs)
     @app.route('/manifest.json')

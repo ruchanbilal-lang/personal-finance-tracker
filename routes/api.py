@@ -32,7 +32,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 from models import (
     db, Account, ApiToken, Asset, Transaction, UpcomingPayment,
-    Budget, SavingsGoal, RecurringTransaction, SmsInbox, User, to_money,
+    Budget, SavingsGoal, RecurringTransaction, SmsInbox,
+    SharedVault, SharedVaultMember, SharedVaultTransaction, User, to_money,
 )
 from routes._helpers import (
     csv_safe_cell, debt_category_filter, default_account,
@@ -98,6 +99,7 @@ def api_app_version():
     ).strip()
     return jsonify(
         platform='android',
+        app_name='ARMA Kasam',
         latest_version=latest_version,
         latest_build=latest_build,
         min_supported_build=min_build,
@@ -2407,3 +2409,166 @@ def api_statement_commit():
     db.session.add(account)
     db.session.commit()
     return jsonify(ok=True, imported=imported, current_balance=float(account.current_balance)), 201
+
+
+# --- Google Auth Providers & Mobile Token Exchange ---
+@api_bp.route('/auth/providers', methods=['GET'])
+def api_auth_providers():
+    """Public discovery endpoint telling mobile/web clients whether Google Sign-In is enabled."""
+    import os
+    from services.google_auth import get_google_client_id, is_google_auth_configured
+    cid = get_google_client_id()
+    mobile_browser_ready = bool(cid and os.environ.get('GOOGLE_CLIENT_SECRET', '').strip())
+    return jsonify(
+        google_enabled=is_google_auth_configured(),
+        google_mobile_web_ready=mobile_browser_ready,
+        google_client_id=cid if cid else None,
+    ), 200
+
+
+@api_bp.route('/auth/google', methods=['POST'])
+def api_auth_google():
+    """Stateless mobile Google Sign-In: verify Google ID token and issue Bearer API token."""
+    from services.google_auth import find_or_create_google_user, verify_google_id_token
+    try:
+        from app import _client_ip, _rate_limit_active, _rate_limited
+        if _rate_limit_active() and _rate_limited(f"gapi:{_client_ip()}"):
+            return jsonify(error='too many attempts; retry later'), 429
+    except ImportError:
+        pass
+    data = request.get_json(silent=True) or {}
+    id_token = (data.get('id_token') or data.get('credential') or '').strip()
+    device_name = (data.get('device_name') or 'Android Google Giriş').strip()[:80] or 'Android Google Giriş'
+    if not id_token:
+        return jsonify(error='id_token is required'), 400
+    try:
+        info = verify_google_id_token(id_token)
+        user, created = find_or_create_google_user(info)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    raw, digest, prefix = generate_api_token()
+    db.session.add(ApiToken(user_id=user.id, name=device_name, token_hash=digest, prefix=prefix))
+    db.session.commit()
+    return jsonify(
+        token=raw,
+        prefix=prefix,
+        created=created,
+        user={'id': user.id, 'username': user.username, 'email': user.email},
+    ), 201
+
+
+# --- Family / Shared Household Vaults (Aile & Ortak Kasa) ---
+@api_bp.route('/shared-vaults', methods=['GET'])
+def api_list_shared_vaults():
+    from routes.shared_vaults import list_user_shared_vaults
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    return jsonify(vaults=list_user_shared_vaults(uid)), 200
+
+
+@api_bp.route('/shared-vaults', methods=['POST'])
+def api_create_shared_vault():
+    from routes.shared_vaults import generate_invite_code, serialize_shared_vault
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    name = (data.get('name') or '').strip()[:100]
+    if not name:
+        return jsonify(error='Ortak kasa adı gerekli.'), 400
+    vault = SharedVault(name=name, invite_code=generate_invite_code(), owner_id=uid)
+    db.session.add(vault)
+    db.session.flush()
+    db.session.add(SharedVaultMember(vault_id=vault.id, user_id=uid, role='owner'))
+    db.session.commit()
+    return jsonify(vault=serialize_shared_vault(vault, uid)), 201
+
+
+@api_bp.route('/shared-vaults/join', methods=['POST'])
+def api_join_shared_vault():
+    from routes.shared_vaults import serialize_shared_vault
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    inv = (data.get('invite_code') or '').strip().upper()
+    if not inv:
+        return jsonify(error='Davet kodu gerekli.'), 400
+    vault = SharedVault.query.filter(db.func.upper(SharedVault.invite_code) == inv).first()
+    if vault is None:
+        return jsonify(error='Bu davet koduna ait ortak kasa bulunamadı.'), 404
+    existing = SharedVaultMember.query.filter_by(vault_id=vault.id, user_id=uid).first()
+    if existing is None:
+        db.session.add(SharedVaultMember(vault_id=vault.id, user_id=uid, role='member'))
+        db.session.commit()
+    return jsonify(vault=serialize_shared_vault(vault, uid)), 200
+
+
+@api_bp.route('/shared-vaults/<int:vault_id>/transactions', methods=['POST'])
+def api_add_shared_vault_txn(vault_id):
+    from routes.shared_vaults import serialize_shared_vault
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    vault = db.session.get(SharedVault, vault_id)
+    member = SharedVaultMember.query.filter_by(vault_id=vault_id, user_id=uid).first()
+    if vault is None or member is None:
+        return jsonify(error='Bu ortak kasaya erişim yetkiniz yok.'), 403
+    data = request.get_json(silent=True) or {}
+    tx_type = (data.get('type') or 'expense').strip().lower()
+    if tx_type not in ('income', 'expense'):
+        return jsonify(error='type must be income or expense'), 400
+    amt = parse_money(data.get('amount'))
+    if amt is None or amt <= 0:
+        return jsonify(error='Geçerli pozitif bir tutar girin.'), 400
+    cat = (data.get('category') or 'Market').strip()[:50] or 'Market'
+    desc = (data.get('description') or '').strip()[:200]
+    tx_date = _parse_date(str(data.get('date') or '')[:10]) or date.today()
+    tx = SharedVaultTransaction(
+        vault_id=vault_id,
+        user_id=uid,
+        type=tx_type,
+        amount=amt,
+        category=cat,
+        description=desc,
+        date=tx_date,
+    )
+    db.session.add(tx)
+    db.session.commit()
+    return jsonify(id=tx.id, vault=serialize_shared_vault(vault, uid)), 201
+
+
+@api_bp.route('/shared-vaults/<int:vault_id>/transactions/<int:tx_id>', methods=['DELETE'])
+def api_delete_shared_vault_txn(vault_id, tx_id):
+    from routes.shared_vaults import serialize_shared_vault
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    vault = db.session.get(SharedVault, vault_id)
+    member = SharedVaultMember.query.filter_by(vault_id=vault_id, user_id=uid).first()
+    if vault is None or member is None:
+        return jsonify(error='Bu ortak kasaya erişim yetkiniz yok.'), 403
+    tx = SharedVaultTransaction.query.filter_by(id=tx_id, vault_id=vault_id).first()
+    if tx is None:
+        return jsonify(error='Hareket bulunamadı.'), 404
+    if tx.user_id != uid and vault.owner_id != uid:
+        return jsonify(error='Yalnızca kendi hareketinizi veya kasa yöneticisi silebilir.'), 403
+    db.session.delete(tx)
+    db.session.commit()
+    return jsonify(deleted=tx_id, vault=serialize_shared_vault(vault, uid)), 200
+
+
+@api_bp.route('/shared-vaults/<int:vault_id>/leave', methods=['POST'])
+def api_leave_shared_vault(vault_id):
+    from routes.shared_vaults import leave_or_delete_vault
+    uid, err, code = _require_login()
+    if err:
+        return err, code
+    vault = db.session.get(SharedVault, vault_id)
+    if vault is None:
+        return jsonify(error='Ortak kasa bulunamadı.'), 404
+    outcome = leave_or_delete_vault(vault, uid)
+    if outcome == 'not_member':
+        return jsonify(error='Bu ortak kasaya üye değilsiniz.'), 403
+    return jsonify(ok=True, outcome=outcome), 200

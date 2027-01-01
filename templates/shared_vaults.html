@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Aile &amp; Ortak Kasa — ARMA Kasam{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl sm:text-3xl font-bold text-white">👨‍👩‍👧 Aile &amp; Ortak Kasa</h1>
+            <p class="text-xs sm:text-sm text-gray-400 mt-1">Eşinizle veya ailenizle ortak ev bütçesini aynı ekranda tutun, kimin ne kadar katkı verdiğini anında görün.</p>
+        </div>
+    </div>
+
+    <!-- Create or Join Row -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <form method="POST" action="{{ url_for('shared_vaults.create_vault') }}"
+              class="bg-gray-800 border border-gray-700 rounded-xl p-4 space-y-3 shadow">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <h2 class="text-sm font-bold text-white">✨ Yeni Ortak Kasa Oluştur</h2>
+            <div class="flex gap-2">
+                <input type="text" name="name" required maxlength="100" placeholder="Örn: Ev Bütçesi, Tatil Kasası"
+                       class="flex-1 min-w-0 bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-green-500">
+                <button type="submit" class="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm font-semibold shrink-0 transition">Oluştur</button>
+            </div>
+        </form>
+
+        <form method="POST" action="{{ url_for('shared_vaults.join_vault') }}"
+              class="bg-gray-800 border border-gray-700 rounded-xl p-4 space-y-3 shadow">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <h2 class="text-sm font-bold text-white">🔑 Davet Kodu ile Katıl</h2>
+            <div class="flex gap-2">
+                <input type="text" name="invite_code" required maxlength="16" placeholder="Örn: ARMA-7K4P"
+                       class="flex-1 min-w-0 uppercase bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shrink-0 transition">Katıl</button>
+            </div>
+        </form>
+    </div>
+
+    {% if not vaults %}
+    <div class="bg-gray-800 border border-gray-700 rounded-2xl p-8 text-center space-y-2">
+        <p class="text-3xl">🏠</p>
+        <h2 class="text-lg font-bold text-white">Henüz bir ortak kasanız yok</h2>
+        <p class="text-sm text-gray-400 max-w-md mx-auto">Yukarıdan yeni bir "Ev Bütçesi" oluşturup çıkan davet kodunu eşinize/ailenize WhatsApp'tan tek tıkla gönderebilirsiniz.</p>
+    </div>
+    {% endif %}
+
+    {% for v in vaults %}
+    <section class="bg-gray-800 border border-gray-700 rounded-2xl p-5 shadow-lg space-y-4">
+        <!-- Vault Header -->
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-gray-700">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-xl font-bold text-white">{{ v.name }}</h2>
+                    <span class="px-2.5 py-0.5 rounded-full bg-gray-700 text-xs text-gray-200">{{ v.member_count }} Üye</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-emerald-900/50 border border-emerald-600/50 text-xs font-mono text-emerald-300">Kod: {{ v.invite_code }}</span>
+                </div>
+                <p class="text-xs text-gray-400 mt-1">Bu ay net: <strong class="{{ 'text-green-400' if v.month_net >= 0 else 'text-red-400' }}">{{ v.month_net|tl }}</strong> · Toplam kasa bakiyesi: <strong class="{{ 'text-green-400' if v.balance >= 0 else 'text-red-400' }}">{{ v.balance|tl }}</strong></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ v.whatsapp_invite_url }}" target="_blank" rel="noopener"
+                   class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">📲 WhatsApp Davet</a>
+                <form method="POST" action="{{ url_for('shared_vaults.leave_vault', vault_id=v.id) }}"
+                      onsubmit="return confirm('Bu ortak kasadan ayrılmak istediğinize emin misiniz?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white text-xs font-semibold transition">Ayrıl</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Member Contributions -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {% for m in v.members %}
+            <div class="bg-gray-900/60 border border-gray-700 rounded-xl p-3 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-sm font-semibold text-white truncate">{{ m.username }} {% if m.role == 'owner' %}<span class="text-[11px] text-emerald-400">(Yönetici)</span>{% endif %}</p>
+                    <p class="text-xs text-gray-400">Gelir: {{ m.income|tl }} · Gider: {{ m.expense|tl }}</p>
+                </div>
+                <span class="text-xs font-bold shrink-0 {{ 'text-green-400' if m.net >= 0 else 'text-red-400' }}">{{ m.net|tl }}</span>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Quick Add Shared Transaction -->
+        <form method="POST" action="{{ url_for('shared_vaults.add_transaction', vault_id=v.id) }}"
+              class="bg-gray-900/50 border border-gray-700 rounded-xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div>
+                <label class="block text-xs text-gray-400 mb-1">Tür</label>
+                <select name="type" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-2.5 py-2 text-sm text-white">
+                    <option value="expense">Gider</option>
+                    <option value="income">Gelir / Katkı</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs text-gray-400 mb-1">Tutar (₺)</label>
+                <input type="number" step="0.01" min="0.01" name="amount" required placeholder="450,00"
+                       class="w-full bg-gray-700 border border-gray-600 rounded-lg px-2.5 py-2 text-sm text-white">
+            </div>
+            <div>
+                <label class="block text-xs text-gray-400 mb-1">Kategori</label>
+                <select name="category" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-2.5 py-2 text-sm text-white">
+                    {% for c in categories %}
+                    <option value="{{ c }}">{{ c }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs text-gray-400 mb-1">Açıklama</label>
+                <input type="text" name="description" maxlength="200" placeholder="Örn: Haftalık pazar"
+                       class="w-full bg-gray-700 border border-gray-600 rounded-lg px-2.5 py-2 text-sm text-white">
+            </div>
+            <div>
+                <label class="block text-xs text-gray-400 mb-1">Tarih</label>
+                <input type="date" name="date" value="{{ today.isoformat() }}"
+                       class="w-full bg-gray-700 border border-gray-600 rounded-lg px-2.5 py-2 text-sm text-white">
+            </div>
+            <button type="submit" class="w-full px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition">+ Ekle</button>
+        </form>
+
+        <!-- Shared Transactions List -->
+        {% if v.transactions %}
+        <div class="divide-y divide-gray-700/70">
+            {% for t in v.transactions[:25] %}
+            <div class="py-2.5 flex items-center justify-between gap-3 text-sm">
+                <div class="min-w-0">
+                    <p class="font-medium text-white truncate">{{ t.description or t.category }}</p>
+                    <p class="text-xs text-gray-400">{{ t.category }} · 👤 {{ t.username }} · {{ t.date }}</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span class="font-bold {{ 'text-green-400' if t.type == 'income' else 'text-red-400' }}">
+                        {{ '+' if t.type == 'income' else '-' }}{{ t.amount|tl }}
+                    </span>
+                    {% if t.can_delete %}
+                    <form method="POST" action="{{ url_for('shared_vaults.delete_transaction', vault_id=v.id, tx_id=t.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="text-xs text-gray-400 hover:text-red-400 px-1.5 py-1" title="Sil">🗑</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-xs text-gray-400 text-center py-2">Bu ortak kasada henüz hareket yok — yukarıdan ilk ortak harcamayı veya katkıyı ekleyin.</p>
+        {% endif %}
+    </section>
+    {% endfor %}
+</div>
+{% endblock %}

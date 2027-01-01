@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Hesap ve Veri Silme - Finans Takip{% endblock %}
+{% block title %}Hesap ve Veri Silme — ARMA Kasam{% endblock %}
 
 {% block content %}
 <div class="max-w-3xl mx-auto bg-gray-800 border border-gray-700 rounded-xl shadow p-6 sm:p-8 text-sm text-gray-300 leading-relaxed space-y-6">
     <div class="text-center mb-2">
         <h1 class="text-2xl font-bold text-white">Hesap ve Veri Silme (Account &amp; Data Deletion)</h1>
-        <p class="text-xs text-gray-400 mt-1">Uygulama: <strong>Finans Takip</strong> (<code>com.bilal.finanstakip.finans_mobile</code>)</p>
+        <p class="text-xs text-gray-400 mt-1">Uygulama: <strong>ARMA Kasam</strong> (<code>com.bilal.finanstakip.finans_mobile</code>)</p>
     </div>
 
     <section class="bg-gray-900/60 border border-emerald-700/50 rounded-lg p-4 space-y-3">
         <h2 class="text-base font-semibold text-emerald-400">1. Anında Self-Servis Hesap Silme (Önerilen)</h2>
         <ol class="list-decimal list-inside space-y-1.5">
-            <li>Finans Takip web panelinde hesabınızla oturum açın.</li>
+            <li>ARMA Kasam web panelinde hesabınızla oturum açın.</li>
             <li><a href="{{ url_for('profile.index') }}" class="text-emerald-400 underline font-semibold">Profil Ayarları (/profile)</a> sayfasına gidin.</li>
             <li>Sayfanın altındaki <strong>Tehlikeli Bölge &rarr; Hesabı Kalıcı Olarak Sil</strong> bölümüne mevcut şifrenizi girip onaylayın.</li>
         </ol>
@@ -38,7 +38,7 @@
 
     <section class="border-t border-gray-700 pt-5 text-xs text-gray-400 space-y-2">
         <h2 class="text-sm font-semibold text-gray-200">English Instructions (Google Play Data Deletion Policy)</h2>
-        <p>To permanently delete your <strong>Finans Takip</strong> (<code>com.bilal.finanstakip.finans_mobile</code>) account and all associated financial records immediately: sign in at <a href="{{ url_for('profile.index') }}" class="text-emerald-400 underline">/profile</a>, scroll to <strong>Danger Zone / Delete Account</strong>, confirm with your current password, and submit. All user profile data, accounts, transactions, budgets, debts, goals, portfolio holdings, and API tokens are permanently deleted from PostgreSQL immediately with <strong>zero retention period</strong>. Alternatively, email <a href="mailto:ruchanbilal@gmail.com" class="text-emerald-400 underline">ruchanbilal@gmail.com</a> from your registered address to request deletion within 7 business days. See our <a href="{{ url_for('automation.privacy') }}" class="text-emerald-400 underline">Privacy Policy</a> for full details.</p>
+        <p>To permanently delete your <strong>ARMA Kasam</strong> (<code>com.bilal.finanstakip.finans_mobile</code>) account and all associated financial records immediately: sign in at <a href="{{ url_for('profile.index') }}" class="text-emerald-400 underline">/profile</a>, scroll to <strong>Danger Zone / Delete Account</strong>, confirm with your current password, and submit. All user profile data, accounts, transactions, budgets, debts, goals, portfolio holdings, and API tokens are permanently deleted from PostgreSQL immediately with <strong>zero retention period</strong>. Alternatively, email <a href="mailto:ruchanbilal@gmail.com" class="text-emerald-400 underline">ruchanbilal@gmail.com</a> from your registered address to request deletion within 7 business days. See our <a href="{{ url_for('automation.privacy') }}" class="text-emerald-400 underline">Privacy Policy</a> for full details.</p>
     </section>
 </div>
 {% endblock %}

@@ -1,7 +1,7 @@
 {
-  "name": "Kişisel Finans Takip",
-  "short_name": "Finans",
-  "description": "Hesap, harcama, bütçe, portföy ve borç takibi yapan kişisel finans uygulaması.",
+  "name": "ARMA Kasam — Sesli Bütçe & Kişisel Finans",
+  "short_name": "ARMA Kasam",
+  "description": "Sesli asistan, fiş tarama, aile kasası, taksit ve altın/döviz takibi yapan reklamsız kişisel finans uygulaması.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

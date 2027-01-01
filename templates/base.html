@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>{% block title %}Kişisel Finans Takip{% endblock %}</title>
+    <title>{% block title %}ARMA Kasam — Sesli Bütçe &amp; Kişisel Finans{% endblock %}</title>
     <!-- PWA manifest + theme -->
     <link rel="manifest" href="{{ url_for('manifest_json') }}">
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icon.svg') }}">
@@ -11,11 +11,11 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Finans Takip">
+    <meta name="apple-mobile-web-app-title" content="ARMA Kasam">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <!-- Self-hosted compiled Tailwind CSS & Chart.js (zero external CDN dependency — reliable on iPhone Safari / WhatsApp WebView) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20270101a">
+    <link rel="stylesheet" href="{{ url_for('static', filename='tailwind.css') }}?v=20270101b">
     <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
     <!-- Theme & Privacy initialization (no flash of wrong theme or balances) -->
     <script>
@@ -84,7 +84,7 @@
         <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
             <!-- Brand -->
             <a href="{{ url_for('dashboard.dashboard') }}" class="font-bold text-green-400 text-lg shrink-0 flex items-center gap-1.5">
-                <span>₺</span><span>Finans</span>
+                <span>₺</span><span>ARMA Kasam</span>
             </a>
 
             <!-- Desktop pill nav -->
@@ -97,6 +97,7 @@
                 <li><a href="{{ url_for('debts.list_debts') }}" data-advanced-nav="1" class="px-3 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/debts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Borçlar</a></li>
                 <li><a href="{{ url_for('budgets.list_budgets') }}" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/budgets') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Bütçeler</a></li>
                 <li><a href="{{ url_for('goals.list_goals') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/goals') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Hedefler</a></li>
+                <li><a href="{{ url_for('shared_vaults.index') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/aile') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">👨‍👩‍👧 Aile Kasası</a></li>
                 <li><a href="{{ url_for('reports.index') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/reports') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">Raporlar</a></li>
                 <li><a href="{{ url_for('discounts.discounts') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-green-600 text-white font-medium' if request.path.startswith('/discounts') else 'bg-gray-700/80 text-gray-200 hover:bg-gray-600' }}">İndirimler</a></li>
                 <li><a href="{{ url_for('receipt.receipts_page') }}" data-advanced-nav="1" class="px-2.5 py-1.5 rounded-full text-sm transition {{ 'bg-purple-600 text-white font-medium ring-2 ring-purple-400/50' if request.path.startswith('/receipts') else 'bg-purple-700/90 text-white hover:bg-purple-600' }}">Akıllı Giriş</a></li>
@@ -170,6 +171,7 @@
                 <li><a href="{{ url_for('budgets.list_budgets') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/budgets') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Bütçeler</a></li>
                 <li><a href="{{ url_for('categories.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/categories') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Kategoriler</a></li>
                 <li><a href="{{ url_for('goals.list_goals') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/goals') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Birikim Hedefleri</a></li>
+                <li><a href="{{ url_for('shared_vaults.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/aile') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">👨‍👩‍👧 Aile &amp; Ortak Kasa</a></li>
                 <li><a href="{{ url_for('assets.list_assets') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/assets') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Portföy &amp; Varlıklar</a></li>
                 <li><a href="{{ url_for('reports.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/reports') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Raporlar</a></li>
                 <li><a href="{{ url_for('calendar.index') }}" class="block px-4 py-2.5 rounded-lg text-sm font-medium transition {{ 'bg-green-600 text-white' if request.path.startswith('/calendar') else 'bg-gray-700/70 hover:bg-gray-600 text-gray-100' }}">Finans Takvimi</a></li>
@@ -241,7 +243,7 @@
 
     <!-- Footer clears mobile bottom nav + iPhone home indicator cleanly -->
     <footer class="bg-gray-800 border-t border-gray-700/60 text-center text-gray-400 py-3 {{ 'footer-mobile-clear' if is_logged_in else '' }}">
-        <small>© 2026 Kişisel Finans Takip</small>
+        <small>© 2027 ARMA Kasam</small>
         <span class="mx-2 text-gray-600">·</span>
         <small><a href="{{ url_for('automation.download_app') }}" class="hover:text-white transition">Uygulamayı İndir</a></small>
         <span class="mx-2 text-gray-600">·</span>
@@ -283,6 +285,7 @@
           {label: 'Bütçeler', url: '{{ url_for("budgets.list_budgets") }}', keys: 'bütçeler limit harcama'},
           {label: 'Kategori Yönetimi (Birleştir / Türkçeleştir)', url: '{{ url_for("categories.index") }}', keys: 'kategori yönetim yeniden adlandır birleştir türkçeleştir'},
           {label: 'Birikim Hedefleri', url: '{{ url_for("goals.list_goals") }}', keys: 'hedefler birikim kumbara tasarruf'},
+          {label: '👨‍👩‍👧 Aile & Ortak Kasa', url: '{{ url_for("shared_vaults.index") }}', keys: 'aile ortak kasa ev bütçesi çift paylaşım davet'},
           {label: '💎 Portföy & Varlıklar (Altın / Döviz / Fon)', url: '{{ url_for("assets.list_assets") }}', keys: 'portföy varlık altın döviz usd eur hisse fon kripto'},
           {label: '+ Yeni Varlık Ekle', url: '{{ url_for("assets.add_asset") }}', keys: 'yeni varlık altın döviz ekle'},
           {label: '+ Yeni Birikim Hedefi', url: '{{ url_for("goals.add_goal") }}', keys: 'yeni hedef birikim ekle'},

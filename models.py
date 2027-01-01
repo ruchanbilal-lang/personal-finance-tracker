@@ -72,6 +72,7 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, default=_utcnow_naive)
     password_reset_token = db.Column(db.String(64), nullable=True)
     password_reset_sent_at = db.Column(db.DateTime, nullable=True)
+    google_sub = db.Column(db.String(64), nullable=True, unique=True)
 
     # Relationships
     accounts = db.relationship('Account', backref='owner', lazy=True, cascade='all, delete-orphan')
@@ -83,6 +84,8 @@ class User(db.Model):
     assets = db.relationship('Asset', backref='owner', lazy=True, cascade='all, delete-orphan')
     api_tokens = db.relationship('ApiToken', backref='owner', lazy=True, cascade='all, delete-orphan')
     sms_inbox = db.relationship('SmsInbox', backref='owner', lazy=True, cascade='all, delete-orphan')
+    shared_vault_memberships = db.relationship('SharedVaultMember', backref='user', lazy=True, cascade='all, delete-orphan')
+    shared_vault_transactions = db.relationship('SharedVaultTransaction', backref='author', lazy=True, cascade='all, delete-orphan')
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -266,6 +269,54 @@ class SmsInbox(db.Model):
     source = db.Column(db.String(40), default='api', nullable=False)
     status = db.Column(db.String(12), default='pending', nullable=False)  # pending|imported|ignored
     received_at = db.Column(db.DateTime, default=_utcnow_naive, nullable=False)
+
+
+class SharedVault(db.Model):
+    """Family / Couple Shared Household Budget Vault (Aile & Ortak Kasa)."""
+    __tablename__ = 'shared_vaults'
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    invite_code = db.Column(db.String(16), nullable=False, unique=True, index=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, default=_utcnow_naive, nullable=False)
+
+    members = db.relationship(
+        'SharedVaultMember', backref='vault', lazy=True, cascade='all, delete-orphan'
+    )
+    transactions = db.relationship(
+        'SharedVaultTransaction', backref='vault', lazy=True, cascade='all, delete-orphan'
+    )
+
+
+class SharedVaultMember(db.Model):
+    """Membership join table between User and SharedVault."""
+    __tablename__ = 'shared_vault_members'
+    __table_args__ = (
+        db.UniqueConstraint('vault_id', 'user_id', name='uq_shared_vault_member'),
+        db.Index('ix_shared_vault_members_user', 'user_id'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    vault_id = db.Column(db.Integer, db.ForeignKey('shared_vaults.id', ondelete='CASCADE'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    role = db.Column(db.String(16), default='member', nullable=False)  # 'owner' | 'member'
+    joined_at = db.Column(db.DateTime, default=_utcnow_naive, nullable=False)
+
+
+class SharedVaultTransaction(db.Model):
+    """Income/expense entry inside a SharedVault, attributed to the contributing member."""
+    __tablename__ = 'shared_vault_transactions'
+    __table_args__ = (
+        db.Index('ix_shared_vault_txns_vault_date', 'vault_id', 'date'),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    vault_id = db.Column(db.Integer, db.ForeignKey('shared_vaults.id', ondelete='CASCADE'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    type = db.Column(db.String(10), nullable=False)  # 'income' | 'expense'
+    amount = db.Column(MoneyType, nullable=False)
+    category = db.Column(db.String(50), nullable=False)
+    description = db.Column(db.String(200), default='', nullable=False)
+    date = db.Column(db.Date, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow_naive, nullable=False)
 
 
 class PromoDeal(db.Model):
